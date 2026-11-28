@@ -130,7 +130,7 @@ class CustomerStatsController extends Controller
             'totalExpenses' => $totalExpenses,
         ];
 
-        $customer = Customer::find($customer->id);
+        $customer->load(['billingAddress.country', 'shippingAddress.country', 'fields', 'company', 'currency']);
 
         return (new CustomerResource($customer))
             ->additional(['meta' => [

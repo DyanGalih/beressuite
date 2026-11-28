@@ -30,19 +30,19 @@ class CustomerResource extends JsonResource
             'formatted_created_at' => $this->formattedCreatedAt,
             'avatar' => $this->avatar,
             'prefix' => $this->prefix,
-            'billing' => $this->when($this->relationLoaded('billingAddress'), function () {
+            'billing' => $this->when($this->relationLoaded('billingAddress') && $this->billingAddress !== null, function () {
                 return new AddressResource($this->billingAddress);
             }),
-            'shipping' => $this->when($this->relationLoaded('shippingAddress'), function () {
+            'shipping' => $this->when($this->relationLoaded('shippingAddress') && $this->shippingAddress !== null, function () {
                 return new AddressResource($this->shippingAddress);
             }),
             'fields' => $this->when($this->relationLoaded('fields'), function () {
                 return CustomFieldValueResource::collection($this->fields);
             }),
-            'company' => $this->when($this->relationLoaded('company'), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company !== null, function () {
                 return new CompanyResource($this->company);
             }),
-            'currency' => $this->when($this->relationLoaded('currency'), function () {
+            'currency' => $this->when($this->relationLoaded('currency') && $this->currency !== null, function () {
                 return new CurrencyResource($this->currency);
             }),
         ];

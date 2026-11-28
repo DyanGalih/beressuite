@@ -34,6 +34,10 @@ test('get customers', function () {
 
 test('customer stats', function () {
     $customer = Customer::factory()->create();
+    $customer->addresses()->create([
+        'name' => 'Billing Address',
+        'type' => 'billing',
+    ]);
 
     $invoice = Invoice::factory()->create([
         'customer_id' => $customer->id,
@@ -41,7 +45,28 @@ test('customer stats', function () {
 
     $response = getJson("api/v1/customers/{$customer->id}/stats");
 
-    $response->assertStatus(200);
+    $response->assertStatus(200)
+        ->assertJsonStructure([
+            'data' => [
+                'id',
+                'name',
+                'billing',
+                'fields',
+                'company',
+                'currency',
+            ],
+        ]);
+});
+
+test('customer without address omits address keys rather than returning null', function () {
+    $customer = Customer::factory()->create();
+
+    $response = getJson("api/v1/customers/{$customer->id}");
+
+    $response->assertOk();
+    $data = $response->json('data');
+    $this->assertArrayNotHasKey('billing', $data);
+    $this->assertArrayNotHasKey('shipping', $data);
 });
 
 test('create customer', function () {
