@@ -78,6 +78,11 @@ class ExpensesController extends Controller
     {
         $this->authorize('view', $expense);
 
+        $expense->load([
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new ExpenseResource($expense);
     }
 

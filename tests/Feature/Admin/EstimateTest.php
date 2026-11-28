@@ -6,6 +6,7 @@ use App\Http\Requests\DeleteEstimatesRequest;
 use App\Http\Requests\EstimatesRequest;
 use App\Http\Requests\SendEstimatesRequest;
 use App\Mail\SendEstimateMail;
+use App\Models\CustomField;
 use App\Models\Estimate;
 use App\Models\EstimateItem;
 use App\Models\Tax;
@@ -475,4 +476,24 @@ test('show estimate loads tax type for taxes', function () {
                 ],
             ],
         ]);
+});
+
+test('show estimate with document-level custom fields loads custom field definition', function () {
+    $estimate = Estimate::factory()->create();
+    $customField = CustomField::factory()->create([
+        'company_id' => $estimate->company_id,
+    ]);
+    $estimate->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $estimate->company_id,
+        'type' => 'string',
+        'string_answer' => 'Estimate custom value',
+    ]);
+
+    $response = getJson("api/v1/estimates/{$estimate->id}");
+    $response->assertOk();
+    $fields = $response->json('data.fields');
+    expect($fields)->toHaveCount(1);
+    expect($fields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($fields[0]['company']['id'])->toBe($estimate->company_id);
 });

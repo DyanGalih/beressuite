@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\V1\Admin\RecurringInvoice\RecurringInvoiceController;
 use App\Http\Requests\RecurringInvoiceRequest;
+use App\Models\CustomField;
 use App\Models\InvoiceItem;
 use App\Models\RecurringInvoice;
 use App\Models\User;
@@ -185,4 +186,24 @@ test('calculate frequency for recurring invoice', function () {
 
     getJson("api/v1/recurring-invoice-frequency?".$queryString)
         ->assertOk();
+});
+
+test('show recurring invoice with document-level custom fields loads custom field definition', function () {
+    $recurringInvoice = RecurringInvoice::factory()->create();
+    $customField = CustomField::factory()->create([
+        'company_id' => $recurringInvoice->company_id,
+    ]);
+    $recurringInvoice->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $recurringInvoice->company_id,
+        'type' => 'string',
+        'string_answer' => 'Recurring invoice custom value',
+    ]);
+
+    $response = getJson("api/v1/recurring-invoices/{$recurringInvoice->id}");
+    $response->assertOk();
+    $fields = $response->json('data.fields');
+    expect($fields)->toHaveCount(1);
+    expect($fields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($fields[0]['company']['id'])->toBe($recurringInvoice->company_id);
 });

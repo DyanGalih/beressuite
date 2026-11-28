@@ -47,6 +47,11 @@ class PaymentsController extends Controller
             return response()->json(['error' => 'payment_not_found'], 404);
         }
 
+        $payment->load([
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new PaymentResource($payment);
     }
 }

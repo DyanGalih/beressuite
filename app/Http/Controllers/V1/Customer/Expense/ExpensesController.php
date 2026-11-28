@@ -45,6 +45,11 @@ class ExpensesController extends Controller
             return response()->json(['error' => 'expense_not_found'], 404);
         }
 
+        $expense->load([
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new ExpenseResource($expense);
     }
 }

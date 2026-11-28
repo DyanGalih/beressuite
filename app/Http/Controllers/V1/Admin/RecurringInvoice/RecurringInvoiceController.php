@@ -66,6 +66,8 @@ class RecurringInvoiceController extends Controller
             'items.taxes.taxType',
             'items.fields.customField',
             'items.fields.company',
+            'fields.customField',
+            'fields.company',
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
             'customer.currency',

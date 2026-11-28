@@ -81,6 +81,11 @@ class PaymentsController extends Controller
     {
         $this->authorize('view', $payment);
 
+        $payment->load([
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new PaymentResource($payment);
     }
 
