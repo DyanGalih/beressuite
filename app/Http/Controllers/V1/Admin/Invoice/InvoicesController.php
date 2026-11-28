@@ -83,11 +83,13 @@ class InvoicesController extends Controller
         $invoice->load([
             'taxes.taxType',
             'items.taxes.taxType',
-            'items.fields',
-            'customer.billingAddress',
-            'customer.shippingAddress',
+            'items.fields.customField',
+            'items.fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
             'customer.currency',
-            'customer.fields',
+            'customer.fields.customField',
+            'customer.fields.company',
             'customer.company',
         ]);
 

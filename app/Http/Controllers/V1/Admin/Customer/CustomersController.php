@@ -79,7 +79,7 @@ class CustomersController extends Controller
     {
         $this->authorize('view', $customer);
 
-        $customer->load(['billingAddress', 'shippingAddress', 'fields', 'company', 'currency']);
+        $customer->load(['billingAddress.country', 'shippingAddress.country', 'fields.customField', 'fields.company', 'company', 'currency']);
 
         return new CustomerResource($customer);
     }

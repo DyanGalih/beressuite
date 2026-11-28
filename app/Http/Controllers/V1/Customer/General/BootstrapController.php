@@ -25,7 +25,7 @@ class BootstrapController extends Controller
             }
         }
 
-        $customer?->load(['billingAddress.country', 'shippingAddress.country', 'fields', 'company', 'currency']);
+        $customer?->load(['billingAddress.country', 'shippingAddress.country', 'fields.customField', 'fields.company', 'company', 'currency']);
 
         return (new CustomerResource($customer))
             ->additional(['meta' => [
