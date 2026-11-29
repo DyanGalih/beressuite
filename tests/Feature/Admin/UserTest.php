@@ -148,3 +148,16 @@ test('show user endpoint includes scoped roles matching user companies', functio
     expect($c2Role)->not->toBeNull()
         ->and($c2Role['name'])->toBe('accountant');
 });
+
+test('users index lists multiple users with companies without lazy loading violations under strict mode', function () {
+    $company = \App\Models\Company::first();
+    $extraUser1 = User::factory()->create();
+    $extraUser2 = User::factory()->create();
+    $extraUser1->companies()->attach($company->id);
+    $extraUser2->companies()->attach($company->id);
+
+    $response = getJson('/api/v1/users')
+        ->assertOk();
+
+    expect($response->json('data'))->not->toBeEmpty();
+});
