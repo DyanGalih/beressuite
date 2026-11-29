@@ -31,6 +31,20 @@ test('get customer payments', function () {
     getJson("api/v1/{$customer->company->slug}/customer/payments?page=1")->assertOk();
 });
 
+test('get customer payments with multiple records loads without lazy loading violation', function () {
+    $customer = Auth::guard('customer')->user();
+    Payment::factory()->count(3)->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+    ]);
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/payments?page=1");
+    $response->assertOk()
+        ->assertJsonCount(3, 'data');
+    expect($response->json('data.0.company'))->not->toBeNull();
+    expect($response->json('data.0.currency'))->not->toBeNull();
+});
+
 test('get customer payment', function () {
     $customer = Auth::guard('customer')->user();
 
