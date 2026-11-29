@@ -101,6 +101,8 @@ class CompanyController extends Controller
                 ->toMediaCollection('admin_avatar');
         }
 
+        $user->load('companies');
+
         return new UserResource($user);
     }
 }

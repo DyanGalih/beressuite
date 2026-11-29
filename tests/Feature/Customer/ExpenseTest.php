@@ -31,14 +31,20 @@ test('get customer expenses', function () {
 
 test('get customer expense', function () {
     $customer = Auth::guard('customer')->user();
+    $category = \App\Models\ExpenseCategory::factory()->create(['company_id' => $customer->company->id]);
 
     $expense = Expense::factory()->create([
         'customer_id' => $customer->id,
-        'company_id' => $customer->company->id
+        'company_id' => $customer->company->id,
+        'expense_category_id' => $category->id,
     ]);
 
-    getJson("/api/v1/{$customer->company->slug}/customer/expenses/{$expense->id}")
+    $response = getJson("/api/v1/{$customer->company->slug}/customer/expenses/{$expense->id}")
         ->assertOk();
+
+    expect($response->json('data.expense_category'))->not->toBeNull();
+    expect($response->json('data.company'))->not->toBeNull();
+    expect($response->json('data.currency'))->not->toBeNull();
 });
 
 test('get customer expenses with multiple distinct categories loads without lazy loading violations under strict mode', function () {

@@ -26,6 +26,7 @@ class UsersController extends Controller
 
         $users = User::applyFilters($request->all())
             ->where('id', '<>', $user->id)
+            ->with('companies')
             ->latest()
             ->paginate($limit);
 

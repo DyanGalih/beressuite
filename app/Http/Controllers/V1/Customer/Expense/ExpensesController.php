@@ -53,6 +53,11 @@ class ExpensesController extends Controller
         }
 
         $expense->load([
+            'category',
+            'customer.currency',
+            'company',
+            'currency',
+            'paymentMethod',
             'fields.customField',
             'fields.company',
         ]);

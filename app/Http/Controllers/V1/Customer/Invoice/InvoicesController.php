@@ -18,7 +18,7 @@ class InvoicesController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $invoices = Invoice::with([
-                'items',
+                'items.taxes.taxType',
                 'customer.currency',
                 'creator',
                 'taxes.taxType',

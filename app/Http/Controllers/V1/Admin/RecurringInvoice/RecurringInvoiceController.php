@@ -74,6 +74,8 @@ class RecurringInvoiceController extends Controller
             'customer.fields.customField',
             'customer.fields.company',
             'customer.company',
+            'company',
+            'currency',
             'invoices.customer',
             'invoices.currency',
             'invoices.items',

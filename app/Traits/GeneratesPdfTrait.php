@@ -174,10 +174,18 @@ trait GeneratesPdfTrait
             $customFields = $this->relationLoaded('fields') ? $this->fields : collect();
         }
 
+        if ($this->relationLoaded('fields') && $this->fields) {
+            $this->fields->loadMissing('customField');
+        }
+
         try {
             $customerCustomFields = $customer?->fields ?? collect();
         } catch (\Illuminate\Database\LazyLoadingViolationException) {
             $customerCustomFields = ($customer?->relationLoaded('fields') ? $customer->fields : collect());
+        }
+
+        if ($customer && $customer->relationLoaded('fields') && $customer->fields) {
+            $customer->fields->loadMissing('customField');
         }
 
         foreach ($customFields as $customField) {

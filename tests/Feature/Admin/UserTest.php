@@ -165,4 +165,5 @@ test('users index lists multiple users with companies without lazy loading viola
         ->assertOk();
 
     expect($response->json('data'))->not->toBeEmpty();
+    expect($response->json('data.0.companies'))->not->toBeNull();
 });
