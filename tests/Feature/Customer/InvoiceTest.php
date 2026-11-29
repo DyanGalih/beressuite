@@ -79,3 +79,56 @@ test('rejects an estimate token on the invoice endpoint', function () {
 
     getJson("/customer/invoices/{$emailLog->token}")->assertForbidden();
 });
+
+test('public invoice link endpoint loads required relations without strict mode violations', function () {
+    $customer = Customer::factory()->create();
+    $invoice = Invoice::factory()->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+        'notes' => null,
+    ]);
+
+    $emailLog = EmailLog::factory()->create([
+        'mailable_type' => Invoice::class,
+        'mailable_id' => $invoice->id,
+        'token' => 'valid-public-invoice-token',
+    ]);
+
+    $response = getJson("/customer/invoices/{$emailLog->token}")
+        ->assertOk();
+
+    expect($response->json('data.company'))->not->toBeNull();
+    expect($response->json('data.customer'))->not->toBeNull();
+    expect($response->json('data.currency'))->not->toBeNull();
+});
+
+test('get customer invoices with multiple distinct tax types loads without lazy loading violation', function () {
+    $customer = Auth::guard('customer')->user();
+    $taxType1 = \App\Models\TaxType::factory()->create(['company_id' => $customer->company_id]);
+    $taxType2 = \App\Models\TaxType::factory()->create(['company_id' => $customer->company_id]);
+
+    $invoice1 = Invoice::factory()->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+        'status' => 'SENT',
+    ]);
+    \App\Models\Tax::factory()->create([
+        'invoice_id' => $invoice1->id,
+        'tax_type_id' => $taxType1->id,
+        'company_id' => $customer->company_id,
+    ]);
+
+    $invoice2 = Invoice::factory()->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+        'status' => 'SENT',
+    ]);
+    \App\Models\Tax::factory()->create([
+        'invoice_id' => $invoice2->id,
+        'tax_type_id' => $taxType2->id,
+        'company_id' => $customer->company_id,
+    ]);
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/invoices?page=1");
+    $response->assertOk();
+});

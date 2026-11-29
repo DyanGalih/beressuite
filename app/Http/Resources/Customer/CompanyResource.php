@@ -21,7 +21,7 @@ class CompanyResource extends JsonResource
             'logo_path' => $this->logo_path,
             'unique_hash' => $this->unique_hash,
             'owner_id' => $this->owner_id,
-            'address' => $this->when($this->address()->exists(), function () {
+            'address' => $this->when($this->relationLoaded('address') && $this->address !== null, function () {
                 return new AddressResource($this->address);
             }),
         ];

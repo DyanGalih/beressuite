@@ -54,6 +54,19 @@ class InvoicePdfController extends Controller
         $invoice = $emailLog->validMailable(Invoice::class);
         abort_unless($invoice, 403, 'Invalid or expired document link.');
 
+        $invoice->load([
+            'items.taxes.taxType',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.fields.customField',
+            'taxes.taxType',
+            'taxes.currency',
+            'company',
+            'currency',
+            'fields.customField',
+        ]);
+
         return new CustomerInvoiceResource($invoice);
     }
 }
