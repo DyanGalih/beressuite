@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Company;
 use App\Models\ExchangeRateProvider;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
