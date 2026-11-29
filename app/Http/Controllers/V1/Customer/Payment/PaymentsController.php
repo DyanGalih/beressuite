@@ -24,6 +24,7 @@ class PaymentsController extends Controller
                 'creator',
                 'company',
                 'currency',
+                'transaction',
                 'fields.customField',
                 'fields.company',
             ])
@@ -57,6 +58,12 @@ class PaymentsController extends Controller
         }
 
         $payment->load([
+            'customer.currency',
+            'invoice',
+            'paymentMethod',
+            'company',
+            'currency',
+            'transaction',
             'fields.customField',
             'fields.company',
         ]);

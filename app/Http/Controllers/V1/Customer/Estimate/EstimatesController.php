@@ -19,8 +19,9 @@ class EstimatesController extends Controller
 
         $estimates = Estimate::with([
                 'items',
-                'customer',
-                'taxes',
+                'customer.currency',
+                'taxes.taxType',
+                'taxes.currency',
                 'creator',
                 'company',
                 'currency',
@@ -56,6 +57,8 @@ class EstimatesController extends Controller
         }
 
         $estimate->load([
+            'company',
+            'currency',
             'taxes.taxType',
             'items.taxes.taxType',
             'items.fields.customField',

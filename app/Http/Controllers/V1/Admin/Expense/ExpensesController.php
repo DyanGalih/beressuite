@@ -79,6 +79,8 @@ class ExpensesController extends Controller
         $this->authorize('view', $expense);
 
         $expense->load([
+            'customer.billingAddress',
+            'customer.shippingAddress',
             'fields.customField',
             'fields.company',
         ]);

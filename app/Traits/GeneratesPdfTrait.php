@@ -106,10 +106,11 @@ trait GeneratesPdfTrait
 
     public function getFieldsArray(): array
     {
-        $customer = $this->customer;
-        $shippingAddress = $customer->shippingAddress ?? new Address();
-        $billingAddress = $customer->billingAddress ?? new Address();
-        $companyAddress = $this->company->address ?? new Address();
+        $customer = $this->relationLoaded('customer') ? $this->customer : null;
+        $shippingAddress = ($customer?->relationLoaded('shippingAddress') ? $customer->shippingAddress : null) ?? new Address();
+        $billingAddress = ($customer?->relationLoaded('billingAddress') ? $customer->billingAddress : null) ?? new Address();
+        $company = $this->relationLoaded('company') ? $this->company : null;
+        $companyAddress = ($company?->relationLoaded('address') ? $company->address : null) ?? new Address();
 
         $fields = [
             '{SHIPPING_ADDRESS_NAME}' => $shippingAddress->name,
@@ -128,7 +129,7 @@ trait GeneratesPdfTrait
             '{BILLING_ADDRESS_STREET_2}' => $billingAddress->address_street_2,
             '{BILLING_PHONE}' => $billingAddress->phone,
             '{BILLING_ZIP_CODE}' => $billingAddress->zip,
-            '{COMPANY_NAME}' => $this->company->name,
+            '{COMPANY_NAME}' => $company?->name,
             '{COMPANY_COUNTRY}' => $companyAddress->country_name,
             '{COMPANY_STATE}' => $companyAddress->state,
             '{COMPANY_CITY}' => $companyAddress->city,
@@ -136,22 +137,26 @@ trait GeneratesPdfTrait
             '{COMPANY_ADDRESS_STREET_2}' => $companyAddress->address_street_2,
             '{COMPANY_PHONE}' => $companyAddress->phone,
             '{COMPANY_ZIP_CODE}' => $companyAddress->zip,
-            '{CONTACT_DISPLAY_NAME}' => $customer->name,
-            '{PRIMARY_CONTACT_NAME}' => $customer->contact_name,
-            '{CONTACT_EMAIL}' => $customer->email,
-            '{CONTACT_PHONE}' => $customer->phone,
-            '{CONTACT_WEBSITE}' => $customer->website,
+            '{CONTACT_DISPLAY_NAME}' => $customer?->name,
+            '{PRIMARY_CONTACT_NAME}' => $customer?->contact_name,
+            '{CONTACT_EMAIL}' => $customer?->email,
+            '{CONTACT_PHONE}' => $customer?->phone,
+            '{CONTACT_WEBSITE}' => $customer?->website,
         ];
 
-        $customFields = $this->fields;
-        $customerCustomFields = $this->customer->fields;
+        $customFields = $this->relationLoaded('fields') ? $this->fields : collect();
+        $customerCustomFields = ($customer?->relationLoaded('fields') ? $customer->fields : collect());
 
         foreach ($customFields as $customField) {
-            $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            if ($customField->relationLoaded('customField') && $customField->customField) {
+                $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            }
         }
 
         foreach ($customerCustomFields as $customField) {
-            $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            if ($customField->relationLoaded('customField') && $customField->customField) {
+                $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            }
         }
 
         foreach ($fields as $key => $field) {
@@ -167,13 +172,11 @@ trait GeneratesPdfTrait
             return '';
         }
 
-        if (str_contains($format, '{')) {
-            $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
-            $format = strtr($format, $values);
-            $format = preg_replace('/{(.*?)}/', '', $format);
-        }
+        $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
 
-        $str = nl2br($format);
+        $str = nl2br(strtr($format, $values));
+
+        $str = preg_replace('/{(.*?)}/', '', $str);
 
         $str = preg_replace("/<[^\/>]*>([\s]?)*<\/[^>]*>/", '', $str);
 

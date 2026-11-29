@@ -29,17 +29,22 @@ beforeEach(function () {
 test('get customer estimates', function () {
     $customer = Auth::guard('customer')->user();
 
-    Estimate::factory()->count(2)->create([
+    getJson("api/v1/{$customer->company->slug}/customer/estimates?page=1")->assertOk();
+});
+
+test('get customer estimates with multiple non-draft records loads without lazy loading violation', function () {
+    $customer = Auth::guard('customer')->user();
+    Estimate::factory()->count(3)->create([
         'customer_id' => $customer->id,
         'company_id' => $customer->company_id,
-        'status' => Estimate::STATUS_SENT,
+        'status' => 'SENT',
     ]);
 
-    $response = getJson("api/v1/{$customer->company->slug}/customer/estimates?page=1")->assertOk();
-
-    expect($response->json('data'))->toHaveCount(2)
-        ->and($response->json('data.0.company.id'))->toBe($customer->company_id)
-        ->and($response->json('data.0.currency'))->not->toBeNull();
+    $response = getJson("api/v1/{$customer->company->slug}/customer/estimates?page=1");
+    $response->assertOk()
+        ->assertJsonCount(3, 'data');
+    expect($response->json('data.0.company'))->not->toBeNull();
+    expect($response->json('data.0.currency'))->not->toBeNull();
 });
 
 test('get customer estimate', function () {

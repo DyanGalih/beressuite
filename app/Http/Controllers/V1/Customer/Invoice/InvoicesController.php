@@ -19,9 +19,10 @@ class InvoicesController extends Controller
 
         $invoices = Invoice::with([
                 'items',
-                'customer',
+                'customer.currency',
                 'creator',
-                'taxes',
+                'taxes.taxType',
+                'taxes.currency',
                 'company',
                 'currency',
             ])
@@ -49,6 +50,8 @@ class InvoicesController extends Controller
         }
 
         $invoice->load([
+            'company',
+            'currency',
             'taxes.taxType',
             'items.taxes.taxType',
             'items.fields.customField',
