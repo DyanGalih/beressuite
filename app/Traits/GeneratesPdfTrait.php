@@ -167,11 +167,13 @@ trait GeneratesPdfTrait
             return '';
         }
 
-        $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
+        if (str_contains($format, '{')) {
+            $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
+            $format = strtr($format, $values);
+            $format = preg_replace('/{(.*?)}/', '', $format);
+        }
 
-        $str = nl2br(strtr($format, $values));
-
-        $str = preg_replace('/{(.*?)}/', '', $str);
+        $str = nl2br($format);
 
         $str = preg_replace("/<[^\/>]*>([\s]?)*<\/[^>]*>/", '', $str);
 

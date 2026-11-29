@@ -28,7 +28,17 @@ beforeEach(function () {
 test('get customer invoices', function () {
     $customer = Auth::guard('customer')->user();
 
-    getJson("api/v1/{$customer->company->slug}/customer/invoices?page=1")->assertOk();
+    Invoice::factory()->count(2)->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+        'status' => Invoice::STATUS_SENT,
+    ]);
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/invoices?page=1")->assertOk();
+
+    expect($response->json('data'))->toHaveCount(2)
+        ->and($response->json('data.0.company.id'))->toBe($customer->company_id)
+        ->and($response->json('data.0.currency'))->not->toBeNull();
 });
 
 test('get customer invoice', function () {

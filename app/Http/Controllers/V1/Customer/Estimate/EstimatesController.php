@@ -22,6 +22,8 @@ class EstimatesController extends Controller
                 'customer',
                 'taxes',
                 'creator',
+                'company',
+                'currency',
             ])
             ->where('status', '<>', 'DRAFT')
             ->whereCustomer(Auth::guard('customer')->id())
