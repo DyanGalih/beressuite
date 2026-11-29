@@ -383,6 +383,15 @@ class Estimate extends Model implements HasMedia
 
     public function getPDFData(): View|\Barryvdh\DomPDF\PDF
     {
+        $this->loadMissing([
+            'items.taxes',
+            'customer.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'company.address.country',
+        ]);
+
         $taxes = collect();
 
         if ($this->tax_per_item === 'YES') {

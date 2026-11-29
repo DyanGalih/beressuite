@@ -497,3 +497,47 @@ test('show estimate with document-level custom fields loads custom field definit
     expect($fields[0]['custom_field']['id'])->toBe($customField->id);
     expect($fields[0]['company']['id'])->toBe($estimate->company_id);
 });
+
+test('preview estimate pdf loads line item taxes under strict mode when tax_per_item is YES', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $company->id,
+    ]);
+    $taxType = \App\Models\TaxType::factory()->create([
+        'company_id' => $company->id,
+    ]);
+
+    $estimate = Estimate::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'tax_per_item' => 'YES',
+    ]);
+
+    $item1 = EstimateItem::factory()->create([
+        'company_id' => $company->id,
+        'estimate_id' => $estimate->id,
+    ]);
+    $item1->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 10,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $item2 = EstimateItem::factory()->create([
+        'company_id' => $company->id,
+        'estimate_id' => $estimate->id,
+    ]);
+    $item2->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 20,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $response = $this->get("/estimates/pdf/{$estimate->unique_hash}?preview=true");
+    $response->assertOk();
+});

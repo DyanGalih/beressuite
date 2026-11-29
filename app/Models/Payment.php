@@ -306,6 +306,14 @@ class Payment extends Model implements HasMedia
 
     public function getPDFData(): View|\Barryvdh\DomPDF\PDF
     {
+        $this->loadMissing([
+            'customer.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'company.address.country',
+        ]);
+
         $company = Company::find($this->company_id);
         $locale = CompanySetting::getSetting('language', $company->id);
 
