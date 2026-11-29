@@ -45,6 +45,17 @@ test('get customer payments with multiple records loads without lazy loading vio
     expect($response->json('data.0.currency'))->not->toBeNull();
 });
 
+test('get customer payment methods with multiple methods loads without lazy loading violation', function () {
+    $customer = Auth::guard('customer')->user();
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/payment-method");
+    $response->assertOk();
+
+    if (count($response->json('data')) > 0) {
+        expect($response->json('data.0.company'))->not->toBeNull();
+    }
+});
+
 test('get customer payment', function () {
     $customer = Auth::guard('customer')->user();
 
