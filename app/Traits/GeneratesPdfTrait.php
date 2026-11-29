@@ -106,11 +106,35 @@ trait GeneratesPdfTrait
 
     public function getFieldsArray(): array
     {
-        $customer = $this->relationLoaded('customer') ? $this->customer : null;
-        $shippingAddress = ($customer?->relationLoaded('shippingAddress') ? $customer->shippingAddress : null) ?? new Address();
-        $billingAddress = ($customer?->relationLoaded('billingAddress') ? $customer->billingAddress : null) ?? new Address();
-        $company = $this->relationLoaded('company') ? $this->company : null;
-        $companyAddress = ($company?->relationLoaded('address') ? $company->address : null) ?? new Address();
+        try {
+            $customer = $this->customer;
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $customer = $this->relationLoaded('customer') ? $this->customer : null;
+        }
+
+        try {
+            $company = $this->company;
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $company = $this->relationLoaded('company') ? $this->company : null;
+        }
+
+        try {
+            $shippingAddress = $customer?->shippingAddress ?? new Address();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $shippingAddress = ($customer?->relationLoaded('shippingAddress') ? $customer->shippingAddress : null) ?? new Address();
+        }
+
+        try {
+            $billingAddress = $customer?->billingAddress ?? new Address();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $billingAddress = ($customer?->relationLoaded('billingAddress') ? $customer->billingAddress : null) ?? new Address();
+        }
+
+        try {
+            $companyAddress = $company?->address ?? new Address();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $companyAddress = ($company?->relationLoaded('address') ? $company->address : null) ?? new Address();
+        }
 
         $fields = [
             '{SHIPPING_ADDRESS_NAME}' => $shippingAddress->name,
@@ -144,18 +168,41 @@ trait GeneratesPdfTrait
             '{CONTACT_WEBSITE}' => $customer?->website,
         ];
 
-        $customFields = $this->relationLoaded('fields') ? $this->fields : collect();
-        $customerCustomFields = ($customer?->relationLoaded('fields') ? $customer->fields : collect());
+        try {
+            $customFields = $this->fields ?? collect();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $customFields = $this->relationLoaded('fields') ? $this->fields : collect();
+        }
+
+        try {
+            $customerCustomFields = $customer?->fields ?? collect();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $customerCustomFields = ($customer?->relationLoaded('fields') ? $customer->fields : collect());
+        }
 
         foreach ($customFields as $customField) {
-            if ($customField->relationLoaded('customField') && $customField->customField) {
-                $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            try {
+                $cf = $customField->customField;
+                if ($cf) {
+                    $fields['{'.$cf->slug.'}'] = $customField->defaultAnswer;
+                }
+            } catch (\Illuminate\Database\LazyLoadingViolationException) {
+                if ($customField->relationLoaded('customField') && $customField->customField) {
+                    $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+                }
             }
         }
 
         foreach ($customerCustomFields as $customField) {
-            if ($customField->relationLoaded('customField') && $customField->customField) {
-                $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            try {
+                $cf = $customField->customField;
+                if ($cf) {
+                    $fields['{'.$cf->slug.'}'] = $customField->defaultAnswer;
+                }
+            } catch (\Illuminate\Database\LazyLoadingViolationException) {
+                if ($customField->relationLoaded('customField') && $customField->customField) {
+                    $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+                }
             }
         }
 
