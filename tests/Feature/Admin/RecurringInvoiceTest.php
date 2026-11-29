@@ -61,6 +61,21 @@ test('store recurring invoice', function () {
     $this->assertDatabaseHas('recurring_invoices', $recurringInvoice);
 });
 
+test('store recurring invoice with extra frontend store fields succeeds without mass assignment exception', function () {
+    $recurringInvoice = RecurringInvoice::factory()->raw([
+        'customFields' => [],
+        'selectedNote' => null,
+        'selectedFrequency' => ['label' => 'Weekly', 'value' => '7 days'],
+        'invoice_template_id' => 1,
+    ]);
+    $recurringInvoice['items'] = [
+        InvoiceItem::factory()->raw()
+    ];
+
+    postJson('api/v1/recurring-invoices', $recurringInvoice)
+        ->assertStatus(201);
+});
+
 test('get recurring invoice', function () {
     $taxType = \App\Models\TaxType::factory()->create(['type' => 'MODULE']);
     $customer = \App\Models\Customer::factory()->create();

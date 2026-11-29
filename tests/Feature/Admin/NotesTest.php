@@ -25,7 +25,13 @@ beforeEach(function () {
 });
 
 test('retrieve notes', function () {
-    getJson('/api/v1/notes')->assertStatus(200);
+    $company = \App\Models\Company::first();
+    Note::factory()->count(3)->create(['company_id' => $company->id]);
+
+    $response = getJson('/api/v1/notes')->assertStatus(200);
+
+    expect($response->json('data'))->not->toBeEmpty();
+    expect($response->json('data.0.company'))->not->toBeNull();
 });
 
 test('create note', function () {

@@ -19,7 +19,7 @@ class NoteResource extends JsonResource
             'type' => $this->type,
             'name' => $this->name,
             'notes' => $this->notes,
-            'company' => $this->when($this->company()->exists(), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company !== null, function () {
                 return new CompanyResource($this->company);
             }),
         ];
