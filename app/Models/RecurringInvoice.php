@@ -351,14 +351,14 @@ class RecurringInvoice extends Model
         $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
         $invoice->save();
 
-        $this->load('items.taxes');
+        $this->loadMissing(['items.taxes', 'taxes', 'fields', 'customer']);
         Invoice::createItems($invoice, $this->items->toArray());
 
-        if ($this->taxes()->exists()) {
+        if ($this->taxes->isNotEmpty()) {
             Invoice::createTaxes($invoice, $this->taxes->toArray());
         }
 
-        if ($this->fields()->exists()) {
+        if ($this->fields->isNotEmpty()) {
             $customField = [];
 
             foreach ($this->fields as $data) {
@@ -373,13 +373,15 @@ class RecurringInvoice extends Model
 
         //send automatically
         if ($this->send_automatically == true) {
+            $invoice->loadMissing('customer');
+
             $data = [
                 'body' => CompanySetting::getSetting('invoice_mail_body', $this->company_id),
                 'from' => config('mail.from.address'),
-                'to' => $this->customer->email,
+                'to' => $this->customer?->email,
                 'subject' => 'New Invoice',
                 'invoice' => $invoice->toArray(),
-                'customer' => $invoice->customer->toArray(),
+                'customer' => $invoice->customer?->toArray() ?? [],
                 'company' => Company::find($invoice->company_id)
             ];
 

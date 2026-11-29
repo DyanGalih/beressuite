@@ -26,7 +26,9 @@ app()->afterResolving(Schedule::class, function (Schedule $schedule) {
         $schedule->command('check:invoices:status')->daily();
         $schedule->command('check:estimates:status')->daily();
 
-        $recurringInvoices = RecurringInvoice::where('status', 'ACTIVE')->get();
+        $recurringInvoices = RecurringInvoice::with(['items.taxes', 'taxes', 'fields', 'customer'])
+            ->where('status', 'ACTIVE')
+            ->get();
         foreach ($recurringInvoices as $recurringInvoice) {
             $timeZone = CompanySetting::getSetting('time_zone', $recurringInvoice->company_id);
 
