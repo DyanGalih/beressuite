@@ -207,3 +207,22 @@ test('show recurring invoice with document-level custom fields loads custom fiel
     expect($fields[0]['custom_field']['id'])->toBe($customField->id);
     expect($fields[0]['company']['id'])->toBe($recurringInvoice->company_id);
 });
+
+test('show recurring invoice with multiple generated invoices loads without lazy loading violations under strict mode', function () {
+    $recurringInvoice = RecurringInvoice::factory()->create();
+    $invoice1 = \App\Models\Invoice::factory()->create([
+        'recurring_invoice_id' => $recurringInvoice->id,
+        'company_id' => $recurringInvoice->company_id,
+        'customer_id' => $recurringInvoice->customer_id,
+    ]);
+    $invoice2 = \App\Models\Invoice::factory()->create([
+        'recurring_invoice_id' => $recurringInvoice->id,
+        'company_id' => $recurringInvoice->company_id,
+        'customer_id' => $recurringInvoice->customer_id,
+    ]);
+
+    $response = getJson("api/v1/recurring-invoices/{$recurringInvoice->id}");
+    $response->assertOk();
+    $invoices = $response->json('data.invoices');
+    expect($invoices)->toHaveCount(2);
+});
