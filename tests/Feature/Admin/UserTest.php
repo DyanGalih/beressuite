@@ -60,8 +60,13 @@ test('store user', function () {
 
 test('get user', function () {
     $user = User::factory()->create();
+    $company = \App\Models\Company::first();
+    $user->companies()->attach($company->id);
 
-    getJson("/api/v1/users/{$user->id}")->assertOk();
+    $response = getJson("/api/v1/users/{$user->id}")->assertOk();
+
+    expect($response->json('data'))->toHaveKey('companies')
+        ->and($response->json('data.companies'))->not->toBeEmpty();
 });
 
 test('update user using a form request', function () {

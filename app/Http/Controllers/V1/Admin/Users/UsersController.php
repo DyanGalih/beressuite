@@ -44,6 +44,8 @@ class UsersController extends Controller
 
         $user = User::createFromRequest($request);
 
+        $user->load('companies');
+
         return new UserResource($user);
     }
 
@@ -53,6 +55,8 @@ class UsersController extends Controller
     public function show(User $user): UserResource
     {
         $this->authorize('view', $user);
+
+        $user->load('companies');
 
         return new UserResource($user);
     }
@@ -65,6 +69,8 @@ class UsersController extends Controller
         $this->authorize('update', $user);
 
         $user->updateFromRequest($request);
+
+        $user->load('companies');
 
         return new UserResource($user);
     }
