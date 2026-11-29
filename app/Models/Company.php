@@ -329,110 +329,121 @@ class Company extends Model implements HasMedia
 
     public function deleteCompany($user): bool
     {
-        if ($this->exchangeRateLogs()->exists()) {
-            $this->exchangeRateLogs()->delete();
-        }
+        return DB::transaction(function () use ($user) {
+            $this->loadMissing([
+                'invoices.items.taxes',
+                'recurringInvoices.items.taxes',
+                'estimates.items.taxes',
+                'customers.addresses',
+            ]);
 
-        if ($this->exchangeRateProviders()->exists()) {
-            $this->exchangeRateProviders()->delete();
-        }
+            if ($this->exchangeRateLogs()->exists()) {
+                $this->exchangeRateLogs()->delete();
+            }
 
-        if ($this->expenses()->exists()) {
-            $this->expenses()->delete();
-        }
+            if ($this->exchangeRateProviders()->exists()) {
+                $this->exchangeRateProviders()->delete();
+            }
 
-        if ($this->expenseCategories()->exists()) {
-            $this->expenseCategories()->delete();
-        }
+            if ($this->expenses()->exists()) {
+                $this->expenses()->delete();
+            }
 
-        if ($this->payments()->exists()) {
-            $this->payments()->delete();
-        }
+            if ($this->expenseCategories()->exists()) {
+                $this->expenseCategories()->delete();
+            }
 
-        if ($this->paymentMethods()->exists()) {
-            $this->paymentMethods()->delete();
-        }
+            if ($this->payments()->exists()) {
+                $this->payments()->delete();
+            }
 
-        if ($this->customFieldValues()->exists()) {
-            $this->customFieldValues()->delete();
-        }
+            if ($this->paymentMethods()->exists()) {
+                $this->paymentMethods()->delete();
+            }
+
+            if ($this->customFieldValues()->exists()) {
+                $this->customFieldValues()->delete();
+            }
 
 
-        if ($this->customFields()->exists()) {
-            $this->customFields()->delete();
-        }
+            if ($this->customFields()->exists()) {
+                $this->customFields()->delete();
+            }
 
-        if ($this->invoices()->exists()) {
-            $this->invoices->map(function ($invoice) {
-                $this->checkModelData($invoice);
+            if ($this->invoices()->exists()) {
+                $this->invoices->map(function ($invoice) {
+                    $this->checkModelData($invoice);
 
-                if ($invoice->transactions()->exists()) {
-                    $invoice->transactions()->delete();
-                }
-            });
+                    if ($invoice->transactions()->exists()) {
+                        $invoice->transactions()->delete();
+                    }
+                });
 
-            $this->invoices()->delete();
-        }
+                $this->invoices()->delete();
+            }
 
-        if ($this->recurringInvoices()->exists()) {
-            $this->recurringInvoices->map(function ($recurringInvoice) {
-                $this->checkModelData($recurringInvoice);
-            });
+            if ($this->recurringInvoices()->exists()) {
+                $this->recurringInvoices->map(function ($recurringInvoice) {
+                    $this->checkModelData($recurringInvoice);
+                });
 
-            $this->recurringInvoices()->delete();
-        }
+                $this->recurringInvoices()->delete();
+            }
 
-        if ($this->estimates()->exists()) {
-            $this->estimates->map(function ($estimate) {
-                $this->checkModelData($estimate);
-            });
+            if ($this->estimates()->exists()) {
+                $this->estimates->map(function ($estimate) {
+                    $this->checkModelData($estimate);
+                });
 
-            $this->estimates()->delete();
-        }
+                $this->estimates()->delete();
+            }
 
-        if ($this->items()->exists()) {
-            $this->items()->delete();
-        }
+            if ($this->items()->exists()) {
+                $this->items()->delete();
+            }
 
-        if ($this->taxTypes()->exists()) {
-            $this->taxTypes()->delete();
-        }
+            if ($this->taxTypes()->exists()) {
+                $this->taxTypes()->delete();
+            }
 
-        if ($this->customers()->exists()) {
-            $this->customers->map(function ($customer) {
-                if ($customer->addresses()->exists()) {
-                    $customer->addresses()->delete();
-                }
+            if ($this->customers()->exists()) {
+                $this->customers->map(function ($customer) {
+                    if ($customer->addresses()->exists()) {
+                        $customer->addresses()->delete();
+                    }
 
-                $customer->delete();
-            });
-        }
+                    $customer->delete();
+                });
+            }
 
-        $roles = Role::withoutGlobalScopes()->when($this->id, function ($query) {
-            return $query->where('scope', $this->id);
-        })->get();
+            $roles = Role::withoutGlobalScopes()->when($this->id, function ($query) {
+                return $query->where('scope', $this->id);
+            })->get();
 
-        if ($roles) {
-            $roles->map(function ($role) {
-                $role->delete();
-            });
-        }
+            if ($roles) {
+                $roles->map(function ($role) {
+                    $role->delete();
+                });
+            }
 
-        if ($this->users()->exists()) {
-            $user->companies()->detach($this->id);
-        }
+            if ($this->users()->exists()) {
+                $user->companies()->detach($this->id);
+            }
 
-        $this->settings()->delete();
+            $this->settings()->delete();
 
-        $this->address()->delete();
+            $this->address()->delete();
 
-        $this->delete();
+            $this->delete();
 
-        return true;
+            return true;
+        });
     }
 
     public function checkModelData($model): void
     {
+        $model->loadMissing(['items.taxes']);
+
         $model->items->map(function ($item) {
             if ($item->taxes()->exists()) {
                 $item->taxes()->delete();
