@@ -17,7 +17,11 @@ class CompanyController extends Controller
 {
     public function getUser(Request $request): UserResource
     {
-        return new UserResource($request->user());
+        $user = $request->user();
+
+        $user->load('companies');
+
+        return new UserResource($user);
     }
 
     public function updateProfile(ProfileRequest $request): UserResource
@@ -25,6 +29,8 @@ class CompanyController extends Controller
         $user = $request->user();
 
         $user->update($request->validated());
+
+        $user->load('companies');
 
         return new UserResource($user);
     }
