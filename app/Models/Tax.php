@@ -31,6 +31,8 @@ class Tax extends Model
         $nonColumnKeys = [
             'collective_tax',
             'type',
+            'tax_type',
+            'currency',
         ];
 
         return array_diff_key($payload, array_flip($nonColumnKeys));

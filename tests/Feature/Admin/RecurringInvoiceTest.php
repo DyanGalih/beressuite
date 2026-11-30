@@ -145,6 +145,7 @@ test('update user using a form request', function () {
 });
 
 test('update recurring invoice', function () {
+    $taxType = \App\Models\TaxType::factory()->create();
     $recurringInvoice = RecurringInvoice::factory()->create();
     $recurringInvoice['items'] = [
         InvoiceItem::factory()->raw()
@@ -152,7 +153,21 @@ test('update recurring invoice', function () {
 
     $new_recurringInvoice = RecurringInvoice::factory()->raw();
     $new_recurringInvoice['items'] = [
-        InvoiceItem::factory()->raw()
+        array_merge(InvoiceItem::factory()->raw(), [
+            'taxes' => [
+                array_merge(\App\Models\Tax::factory()->raw([
+                    'tax_type_id' => $taxType->id,
+                ]), [
+                    'type' => 'GENERAL',
+                    'tax_type' => [
+                        'id' => $taxType->id,
+                        'name' => $taxType->name,
+                        'percent' => $taxType->percent,
+                    ],
+                    'collective_tax' => 0,
+                ]),
+            ],
+        ])
     ];
 
     putJson("api/v1/recurring-invoices/{$recurringInvoice->id}", $new_recurringInvoice)
