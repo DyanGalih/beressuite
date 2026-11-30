@@ -200,6 +200,11 @@
         >
           {{ $t('estimates.no_matching_estimates') }}
         </p>
+
+        <BaseTablePagination
+          :pagination="pagination"
+          @pageChange="loadEstimates"
+        />
       </div>
     </div>
 
@@ -229,6 +234,7 @@ import moment from 'moment'
 import { useEstimateStore } from '@/scripts/customer/stores/estimate'
 import { useGlobalStore } from '@/scripts/customer/stores/global'
 import { useDialogStore } from '@/scripts/stores/dialog'
+import BaseTablePagination from '@/scripts/components/base/base-table/BaseTablePagination.vue'
 
 // Router
 const route = useRoute()
@@ -249,6 +255,12 @@ let searchData = reactive({
 })
 
 let isSearching = ref(false)
+let pagination = reactive({
+  currentPage: 1,
+  totalPages: 1,
+  totalCount: 0,
+  limit: 10,
+})
 
 //Utils
 
@@ -297,8 +309,31 @@ function hasActiveUrl(id) {
   return route.params.id == id
 }
 
-async function loadEstimates() {
-  await estimateStore.fetchEstimate({ limit: 'all' }, globalStore.companySlug)
+async function loadEstimates(page = 1) {
+  isSearching.value = true
+
+  try {
+    const response = await estimateStore.fetchEstimate(
+      {
+        page,
+        limit: 10,
+        estimate_number: searchData.estimate_number,
+        orderBy: searchData.orderBy,
+        orderByField: searchData.orderByField,
+      },
+      globalStore.companySlug
+    )
+    const meta = response.data.meta || {}
+
+    Object.assign(pagination, {
+      currentPage: meta.current_page || page,
+      totalPages: meta.last_page || 1,
+      totalCount: meta.total || 0,
+      limit: meta.per_page || 10,
+    })
+  } finally {
+    isSearching.value = false
+  }
 
   setTimeout(() => {
     scrollToEstimate()
@@ -330,41 +365,7 @@ function scrollToEstimate() {
 }
 
 async function onSearch() {
-  let data = {}
-
-  if (
-    searchData.estimate_number !== '' &&
-    searchData.estimate_number !== null &&
-    searchData.estimate_number !== undefined
-  ) {
-    data.estimate_number = searchData.estimate_number
-  }
-
-  if (searchData.orderBy !== null && searchData.orderBy !== undefined) {
-    data.orderBy = searchData.orderBy
-  }
-
-  if (
-    searchData.orderByField !== null &&
-    searchData.orderByField !== undefined
-  ) {
-    data.orderByField = searchData.orderByField
-  }
-
-  isSearching.value = true
-  try {
-    let response = await estimateStore.searchEstimate(
-      data,
-      globalStore.companySlug
-    )
-    isSearching.value = false
-
-    if (response.data.data) {
-      estimateStore.estimates = response.data.data
-    }
-  } catch (error) {
-    isSearching.value = false
-  }
+  await loadEstimates(1)
 }
 
 function sortData() {

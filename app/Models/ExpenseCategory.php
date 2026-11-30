@@ -48,14 +48,14 @@ class ExpenseCategory extends Model
         return $this->expenses()->sum('amount');
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        return $query->where('company_id', request()->header('company'));
+        return $query->where('company_id', $company);
     }
 
     public function scopeWhereCategory(Builder $query, $category_id): Builder
     {
-        return $query->orWhere('id', $category_id);
+        return $query->where('id', $category_id);
     }
 
     public function scopeWhereSearch(Builder $query, $search): Builder

@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkExchangeRateRequest;
 use App\Models\CompanySetting;
 use App\Models\Estimate;
+use App\Models\ExchangeRateProvider;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Tax;
+use Illuminate\Support\Facades\DB;
+use Silber\Bouncer\BouncerFacade;
 
 class BulkExchangeRateController extends Controller
 {
@@ -20,72 +23,78 @@ class BulkExchangeRateController extends Controller
      */
     public function __invoke(BulkExchangeRateRequest $request)
     {
-        $bulkExchangeRate = CompanySetting::getSetting('bulk_exchange_rate_configured', $request->header('company'));
+        abort_unless(
+            BouncerFacade::can('edit-exchange-rate-provider', ExchangeRateProvider::class),
+            403
+        );
+
+        $companyId = $request->header('company');
+        $bulkExchangeRate = CompanySetting::getSetting('bulk_exchange_rate_configured', $companyId);
 
         if ($bulkExchangeRate == 'NO') {
-            if ($request->currencies) {
+            DB::transaction(function () use ($request, $companyId) {
                 foreach ($request->currencies as $currency) {
                     $currency['exchange_rate'] = $currency['exchange_rate'] ?? 1;
 
-                    $invoices = Invoice::where('currency_id', $currency['id'])->get();
+                    $invoices = Invoice::whereCompany($companyId)
+                        ->where('currency_id', $currency['id'])
+                        ->get();
 
-                    if ($invoices) {
-                        foreach ($invoices as $invoice) {
-                            $invoice->update([
-                                'exchange_rate' => $currency['exchange_rate'],
-                                'base_discount_val' => $invoice->sub_total * $currency['exchange_rate'],
-                                'base_sub_total' => $invoice->sub_total * $currency['exchange_rate'],
-                                'base_total' => $invoice->total * $currency['exchange_rate'],
-                                'base_tax' => $invoice->tax * $currency['exchange_rate'],
-                                'base_due_amount' => $invoice->due_amount * $currency['exchange_rate']
-                            ]);
+                    foreach ($invoices as $invoice) {
+                        $invoice->update([
+                            'exchange_rate' => $currency['exchange_rate'],
+                            'base_discount_val' => $invoice->sub_total * $currency['exchange_rate'],
+                            'base_sub_total' => $invoice->sub_total * $currency['exchange_rate'],
+                            'base_total' => $invoice->total * $currency['exchange_rate'],
+                            'base_tax' => $invoice->tax * $currency['exchange_rate'],
+                            'base_due_amount' => $invoice->due_amount * $currency['exchange_rate']
+                        ]);
 
-                            $this->items($invoice);
-                        }
+                        $this->items($invoice, $companyId);
                     }
 
-                    $estimates = Estimate::where('currency_id', $currency['id'])->get();
+                    $estimates = Estimate::whereCompany($companyId)
+                        ->where('currency_id', $currency['id'])
+                        ->get();
 
-                    if ($estimates) {
-                        foreach ($estimates as $estimate) {
-                            $estimate->update([
-                                'exchange_rate' => $currency['exchange_rate'],
-                                'base_discount_val' => $estimate->sub_total * $currency['exchange_rate'],
-                                'base_sub_total' => $estimate->sub_total * $currency['exchange_rate'],
-                                'base_total' => $estimate->total * $currency['exchange_rate'],
-                                'base_tax' => $estimate->tax * $currency['exchange_rate']
-                            ]);
+                    foreach ($estimates as $estimate) {
+                        $estimate->update([
+                            'exchange_rate' => $currency['exchange_rate'],
+                            'base_discount_val' => $estimate->sub_total * $currency['exchange_rate'],
+                            'base_sub_total' => $estimate->sub_total * $currency['exchange_rate'],
+                            'base_total' => $estimate->total * $currency['exchange_rate'],
+                            'base_tax' => $estimate->tax * $currency['exchange_rate']
+                        ]);
 
-                            $this->items($estimate);
-                        }
+                        $this->items($estimate, $companyId);
                     }
 
-                    $taxes = Tax::where('currency_id', $currency['id'])->get();
+                    $taxes = Tax::whereCompany($companyId)
+                        ->where('currency_id', $currency['id'])
+                        ->get();
 
-                    if ($taxes) {
-                        foreach ($taxes as $tax) {
-                            $tax->base_amount = $tax->base_amount * $currency['exchange_rate'];
-                            $tax->save();
-                        }
+                    foreach ($taxes as $tax) {
+                        $tax->base_amount = $tax->base_amount * $currency['exchange_rate'];
+                        $tax->save();
                     }
 
-                    $payments = Payment::where('currency_id', $currency['id'])->get();
+                    $payments = Payment::whereCompany($companyId)
+                        ->where('currency_id', $currency['id'])
+                        ->get();
 
-                    if ($payments) {
-                        foreach ($payments as $payment) {
-                            $payment->exchange_rate = $currency['exchange_rate'];
-                            $payment->base_amount = $payment->amount * $currency['exchange_rate'];
-                            $payment->save();
-                        }
+                    foreach ($payments as $payment) {
+                        $payment->exchange_rate = $currency['exchange_rate'];
+                        $payment->base_amount = $payment->amount * $currency['exchange_rate'];
+                        $payment->save();
                     }
                 }
-            }
+            });
 
             $settings = [
                 'bulk_exchange_rate_configured' => 'YES'
             ];
 
-            CompanySetting::setSettings($settings, $request->header('company'));
+            CompanySetting::setSettings($settings, $companyId);
 
             return response()->json([
                 'success' => true
@@ -97,9 +106,9 @@ class BulkExchangeRateController extends Controller
         ]);
     }
 
-    public function items($model)
+    public function items($model, int|string $companyId): void
     {
-        foreach ($model->items as $item) {
+        foreach ($model->items()->where('company_id', $companyId)->get() as $item) {
             $item->update([
                 'exchange_rate' => $model->exchange_rate,
                 'base_discount_val' => $item->discount_val * $model->exchange_rate,
@@ -108,21 +117,19 @@ class BulkExchangeRateController extends Controller
                 'base_total' => $item->total * $model->exchange_rate
             ]);
 
-            $this->taxes($item);
+            $this->taxes($item, $companyId);
         }
 
-        $this->taxes($model);
+        $this->taxes($model, $companyId);
     }
 
-    public function taxes($model)
+    public function taxes($model, int|string $companyId): void
     {
-        if ($model->taxes()->exists()) {
-            $model->taxes->map(function ($tax) use ($model) {
-                $tax->update([
-                    'exchange_rate' => $model->exchange_rate,
-                    'base_amount' => $tax->amount * $model->exchange_rate,
-                ]);
-            });
+        foreach ($model->taxes()->where('company_id', $companyId)->get() as $tax) {
+            $tax->update([
+                'exchange_rate' => $model->exchange_rate,
+                'base_amount' => $tax->amount * $model->exchange_rate,
+            ]);
         }
     }
 }

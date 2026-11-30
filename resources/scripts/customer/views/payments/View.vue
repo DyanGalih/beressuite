@@ -191,6 +191,11 @@
         >
           {{ $t('payments.no_matching_payments') }}
         </p>
+
+        <BaseTablePagination
+          :pagination="pagination"
+          @pageChange="loadPayments"
+        />
       </div>
     </div>
 
@@ -219,6 +224,7 @@ import { useNotificationStore } from '@/scripts/stores/notification'
 import moment from 'moment'
 import { usePaymentStore } from '@/scripts/customer/stores/payment'
 import { useGlobalStore } from '@/scripts/customer/stores/global'
+import BaseTablePagination from '@/scripts/components/base/base-table/BaseTablePagination.vue'
 
 // Router
 const route = useRoute()
@@ -226,8 +232,6 @@ const paymentStore = usePaymentStore()
 const globalStore = useGlobalStore()
 
 const { tm, t } = useI18n()
-// let id = ref(null)
-
 let payment = reactive({})
 let searchData = reactive({
   orderBy: '',
@@ -238,6 +242,12 @@ let searchData = reactive({
 let isSearching = ref(false)
 let isSendingEmail = ref(false)
 let isMarkingAsSent = ref(false)
+let pagination = reactive({
+  currentPage: 1,
+  totalPages: 1,
+  totalCount: 0,
+  limit: 10,
+})
 
 //Utils
 
@@ -286,13 +296,31 @@ function hasActiveUrl(id) {
   return route.params.id == id
 }
 
-async function loadPayments() {
-  await paymentStore.fetchPayments(
-    {
-      limit: 'all',
-    },
-    globalStore.companySlug
-  )
+async function loadPayments(page = 1) {
+  isSearching.value = true
+
+  try {
+    const response = await paymentStore.fetchPayments(
+      {
+        page,
+        limit: 10,
+        payment_number: searchData.payment_number,
+        orderBy: searchData.orderBy,
+        orderByField: searchData.orderByField,
+      },
+      globalStore.companySlug
+    )
+    const meta = response.data.meta || {}
+
+    Object.assign(pagination, {
+      currentPage: meta.current_page || page,
+      totalPages: meta.last_page || 1,
+      totalCount: meta.total || 0,
+      limit: meta.per_page || 10,
+    })
+  } finally {
+    isSearching.value = false
+  }
 
   setTimeout(() => {
     scrollToPayment()
@@ -324,41 +352,7 @@ function scrollToPayment() {
 }
 
 async function onSearch() {
-  let data = {}
-
-  if (
-    searchData.payment_number !== '' &&
-    searchData.payment_number !== null &&
-    searchData.payment_number !== undefined
-  ) {
-    data.payment_number = searchData.payment_number
-  }
-
-  if (searchData.orderBy !== null && searchData.orderBy !== undefined) {
-    data.orderBy = searchData.orderBy
-  }
-
-  if (
-    searchData.orderByField !== null &&
-    searchData.orderByField !== undefined
-  ) {
-    data.orderByField = searchData.orderByField
-  }
-
-  isSearching.value = true
-  try {
-    let response = await paymentStore.searchPayment(
-      data,
-      globalStore.companySlug
-    )
-    isSearching.value = false
-
-    if (response.data.data) {
-      paymentStore.payments = response.data.data
-    }
-  } catch (error) {
-    isSearching.value = false
-  }
+  await loadPayments(1)
 }
 
 function sortData() {

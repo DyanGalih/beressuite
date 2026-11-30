@@ -78,22 +78,26 @@ class Tax extends Model
         )->groupBy('tax_type_id');
     }
 
-    public function scopeInvoicesBetween(Builder $query, $start, $end): Builder
+    public function scopeInvoicesBetween(Builder $query, $start, $end, int|string|null $company = null): Builder
     {
-        return $query->whereHas('invoice', function ($subQuery) use ($start, $end) {
-            $subQuery->where('paid_status', Invoice::STATUS_PAID)
-                ->whereBetween(
-                    'invoice_date',
-                    [$start->format('Y-m-d'), $end->format('Y-m-d')]
-                );
-        })
-            ->orWhereHas('invoiceItem.invoice', function ($subQuery) use ($start, $end) {
+        return $query->where(function (Builder $query) use ($start, $end, $company) {
+            $query->whereHas('invoice', function ($subQuery) use ($start, $end, $company) {
                 $subQuery->where('paid_status', Invoice::STATUS_PAID)
+                    ->when($company !== null, fn ($query) => $query->where('invoices.company_id', $company))
                     ->whereBetween(
                         'invoice_date',
                         [$start->format('Y-m-d'), $end->format('Y-m-d')]
                     );
-            });
+            })
+                ->orWhereHas('invoiceItem.invoice', function ($subQuery) use ($start, $end, $company) {
+                    $subQuery->where('paid_status', Invoice::STATUS_PAID)
+                        ->when($company !== null, fn ($query) => $query->where('invoices.company_id', $company))
+                        ->whereBetween(
+                            'invoice_date',
+                            [$start->format('Y-m-d'), $end->format('Y-m-d')]
+                        );
+                });
+        });
     }
 
     public function scopeWhereInvoicesFilters(Builder $query, array $filters): void
@@ -103,7 +107,7 @@ class Tax extends Model
         if ($filters->get('from_date') && $filters->get('to_date')) {
             $start = Carbon::createFromFormat('Y-m-d', $filters->get('from_date'));
             $end = Carbon::createFromFormat('Y-m-d', $filters->get('to_date'));
-            $query->invoicesBetween($start, $end);
+            $query->invoicesBetween($start, $end, $filters->get('company_id'));
         }
     }
 }

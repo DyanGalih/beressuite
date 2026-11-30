@@ -119,7 +119,6 @@ export const useCategoryStore = (useWindow = false) => {
             })
             .catch((err) => {
               handleError(err)
-              console.error(err)
             })
         })
       },

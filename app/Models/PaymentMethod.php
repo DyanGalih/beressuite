@@ -57,14 +57,14 @@ class PaymentMethod extends Model
         return $query->where('company_id', $id);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        return $query->where('company_id', request()->header('company'));
+        return $query->where('company_id', $company);
     }
 
     public function scopeWherePaymentMethod(Builder $query, $payment_id): Builder
     {
-        return $query->orWhere('id', $payment_id);
+        return $query->where('id', $payment_id);
     }
 
     public function scopeWhereSearch(Builder $query, $search): Builder
@@ -96,15 +96,6 @@ class PaymentMethod extends Model
         }
 
         return $query->paginate($limit);
-    }
-
-    public static function createPaymentMethod($request): self
-    {
-        $data = $request->getPaymentMethodPayload();
-
-        $paymentMethod = self::create($data);
-
-        return $paymentMethod;
     }
 
     public static function getSettings($id): ?array

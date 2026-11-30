@@ -74,8 +74,8 @@ export default {
       return swap_currency_symbol
         ? combinedAmountText + ' ' + moneySymbol
         : moneySymbol + ' ' + combinedAmountText
-    } catch (e) {
-      console.error(e)
+    } catch {
+      return undefined
     }
   },
 
@@ -140,13 +140,12 @@ export default {
     textArea.focus()
     textArea.select()
     try {
-      var successful = document.execCommand('copy')
-      var msg = successful ? 'successful' : 'unsuccessful'
-      console.log('Fallback: Copying text command was ' + msg)
-    } catch (err) {
-      console.error('Fallback: Oops, unable to copy', err)
+      document.execCommand('copy')
+    } catch {
+      return
+    } finally {
+      document.body.removeChild(textArea)
     }
-    document.body.removeChild(textArea)
   },
   copyTextToClipboard(text) {
     if (!navigator.clipboard) {

@@ -3,8 +3,8 @@
 namespace App\Models;
 
 use App;
-use App\Mail\SendInvoiceMail;
-use App\Services\SerialNumberFormatter;
+use App\Actions\Invoice\CreateInvoice;
+use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -18,15 +18,18 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Nwidart\Modules\Facades\Module;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
-use Vinkla\Hashids\Facades\Hashids;
 
-class Invoice extends Model implements HasMedia
+class Invoice extends Model implements HasMedia, AuditableContract
 {
     use HasFactory;
     use InteractsWithMedia;
     use GeneratesPdfTrait;
+    use Auditable;
+    use FinancialAuditable;
     use HasCustomFieldsTrait;
 
     public const STATUS_DRAFT = 'DRAFT';
@@ -64,6 +67,11 @@ class Invoice extends Model implements HasMedia
             'viewed' => 'boolean',
             'sent' => 'boolean',
         ];
+    }
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
     }
 
     public function transactions(): HasMany
@@ -243,11 +251,9 @@ class Invoice extends Model implements HasMedia
         return $query->where('invoices.id', $invoice_id);
     }
 
-    public function scopeWhereCompany(Builder $query, int|string|null $company = null): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        $companyId = $company ?? request()->header('company');
-
-        return $query->where('invoices.company_id', $companyId);
+        return $query->where('invoices.company_id', $company);
     }
 
     public function scopeWhereCompanyId(Builder $query, int|string $company): Builder
@@ -320,232 +326,34 @@ class Invoice extends Model implements HasMedia
         }
     }
 
-    public static function createInvoice($request): self
-    {
-        $data = $request->getInvoicePayload();
-
-        if ($request->has('invoiceSend')) {
-            $data['status'] = Invoice::STATUS_SENT;
-        }
-
-        $invoice = Invoice::create($data);
-
-        $serial = (new SerialNumberFormatter())
-            ->setModel($invoice)
-            ->setCompany($invoice->company_id)
-            ->setCustomer($invoice->customer_id)
-            ->setNextNumbers();
-
-        $invoice->sequence_number = $serial->nextSequenceNumber;
-        $invoice->customer_sequence_number = $serial->nextCustomerSequenceNumber;
-        $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
-        $invoice->save();
-
-        self::createItems($invoice, $request->items);
-
-        $company_currency = CompanySetting::getSetting('currency', $request->header('company'));
-
-        if ((string)$data['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($invoice);
-        }
-
-        if ($request->has('taxes') && (! empty($request->taxes))) {
-            self::createTaxes($invoice, $request->taxes);
-        }
-
-        if ($request->customFields) {
-            $invoice->addCustomFields($request->customFields);
-        }
-
-        $invoice = Invoice::with([
-            'items',
-            'items.fields',
-            'items.fields.customField',
-            'customer',
-            'taxes'
-        ])
-            ->find($invoice->id);
-
-        return $invoice;
-    }
-
-    public function updateInvoice($request): self|string
-    {
-        $serial = (new SerialNumberFormatter())
-            ->setModel($this)
-            ->setCompany($this->company_id)
-            ->setCustomer($request->customer_id)
-            ->setModelObject($this->id)
-            ->setNextNumbers();
-
-        $data = $request->getInvoicePayload();
-        $oldTotal = $this->total;
-
-        $total_paid_amount = $this->total - $this->due_amount;
-
-        if ($total_paid_amount > 0 && $this->customer_id !== $request->customer_id) {
-            return 'customer_cannot_be_changed_after_payment_is_added';
-        }
-
-        if ($data['total'] < $total_paid_amount) {
-            return 'total_invoice_amount_must_be_more_than_paid_amount';
-        }
-
-        if ($oldTotal != $data['total']) {
-            $oldTotal = (int) round($data['total']) - (int) $oldTotal;
-        } else {
-            $oldTotal = 0;
-        }
-
-        $data['due_amount'] = ($this->due_amount + $oldTotal);
-        $data['base_due_amount'] = $data['due_amount'] * $data['exchange_rate'];
-        $data['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
-
-        $this->changeInvoiceStatus($data['due_amount']);
-
-        $this->update($data);
-
-        $company_currency = CompanySetting::getSetting('currency', $request->header('company'));
-
-        if ((string)$data['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($this);
-        }
-
-        $this->items->map(function ($item) {
-            $fields = $item->fields()->get();
-
-            $fields->map(function ($field) {
-                $field->delete();
-            });
-        });
-
-        $this->items()->delete();
-        $this->taxes()->delete();
-
-        self::createItems($this, $request->items);
-
-        if ($request->has('taxes') && (! empty($request->taxes))) {
-            self::createTaxes($this, $request->taxes);
-        }
-
-        if ($request->customFields) {
-            $this->updateCustomFields($request->customFields);
-        }
-
-        $invoice = Invoice::with([
-            'items',
-            'items.fields',
-            'items.fields.customField',
-            'customer',
-            'taxes'
-        ])
-            ->find($this->id);
-
-        return $invoice;
-    }
-
-    public function sendInvoiceData($data)
+    public function sendInvoiceData(array $data, bool $withAttachment = true): array
     {
         $data['invoice'] = $this->toArray();
         $data['customer'] = $this->customer->toArray();
-        $data['company'] = Company::find($this->company_id);
+        $data['company'] = $this->company->toArray();
         $data['subject'] = $this->getEmailString($data['subject']);
         $data['body'] = $this->getEmailString($data['body']);
-        $data['attach']['data'] = ($this->getEmailAttachmentSetting()) ? $this->getPDFData() : null;
+        $data['attach'] = [
+            'enabled' => $this->getEmailAttachmentSetting(),
+            'data' => $withAttachment && $this->getEmailAttachmentSetting()
+                ? $this->getPDFData()
+                : null,
+        ];
 
         return $data;
     }
 
-    public function preview($data)
+    public static function createItems(self $invoice, iterable $invoiceItems): void
     {
-        $data = $this->sendInvoiceData($data);
-
-        return [
-            'type' => 'preview',
-            'view' => new SendInvoiceMail($data)
-        ];
+        CreateInvoice::createItems($invoice, $invoiceItems);
     }
 
-    public function send($data)
+    public static function createTaxes(self $invoice, iterable $taxes): void
     {
-        $data = $this->sendInvoiceData($data);
-
-        \Mail::to($data['to'])->send(new SendInvoiceMail($data));
-
-        if ($this->status == Invoice::STATUS_DRAFT) {
-            $this->status = Invoice::STATUS_SENT;
-            $this->sent = true;
-            $this->save();
-        }
-
-        return [
-            'success' => true,
-            'type' => 'send',
-        ];
+        CreateInvoice::createTaxes($invoice, $taxes);
     }
 
-    public static function createItems($invoice, $invoiceItems)
-    {
-        $exchange_rate = $invoice->exchange_rate;
-
-        foreach ($invoiceItems as $invoiceItem) {
-            $invoiceItem['company_id'] = $invoice->company_id;
-            $invoiceItem['exchange_rate'] = $exchange_rate;
-            $invoiceItem['base_price'] = $invoiceItem['price'] * $exchange_rate;
-            $invoiceItem['base_discount_val'] = $invoiceItem['discount_val'] * $exchange_rate;
-            $invoiceItem['base_tax'] = $invoiceItem['tax'] * $exchange_rate;
-            $invoiceItem['base_total'] = $invoiceItem['total'] * $exchange_rate;
-
-            if (array_key_exists('recurring_invoice_id', $invoiceItem)) {
-                unset($invoiceItem['recurring_invoice_id']);
-            }
-
-            $item = $invoice->items()->create($invoiceItem);
-
-            if (array_key_exists('taxes', $invoiceItem) && $invoiceItem['taxes']) {
-                foreach ($invoiceItem['taxes'] as $tax) {
-                    $tax['company_id'] = $invoice->company_id;
-                    $tax['exchange_rate'] = $invoice->exchange_rate;
-                    $tax['base_amount'] = $tax['amount'] * $exchange_rate;
-                    $tax['currency_id'] = $invoice->currency_id;
-
-                    if (gettype($tax['amount']) !== "NULL") {
-                        if (array_key_exists('recurring_invoice_id', $invoiceItem)) {
-                            unset($invoiceItem['recurring_invoice_id']);
-                        }
-
-                        $item->taxes()->create($tax);
-                    }
-                }
-            }
-
-            if (array_key_exists('custom_fields', $invoiceItem) && $invoiceItem['custom_fields']) {
-                $item->addCustomFields($invoiceItem['custom_fields']);
-            }
-        }
-    }
-
-    public static function createTaxes($invoice, $taxes)
-    {
-        $exchange_rate = $invoice->exchange_rate;
-
-        foreach ($taxes as $tax) {
-            $tax['company_id'] = $invoice->company_id;
-            $tax['exchange_rate'] = $invoice->exchange_rate;
-            $tax['base_amount'] = $tax['amount'] * $exchange_rate;
-            $tax['currency_id'] = $invoice->currency_id;
-
-            if (gettype($tax['amount']) !== "NULL") {
-                if (array_key_exists('recurring_invoice_id', $tax)) {
-                    unset($tax['recurring_invoice_id']);
-                }
-
-                $invoice->taxes()->create($tax);
-            }
-        }
-    }
-
-    public function getPDFData()
+    public function getPDFData(bool $preview = false)
     {
         $taxes = collect();
 
@@ -573,7 +381,7 @@ class Invoice extends Model implements HasMedia
 
         App::setLocale($locale);
 
-        $logo = request()->has('preview') ? $company->logo : $company->logo_path;
+        $logo = $preview ? $company->logo : $company->logo_path;
 
         view()->share([
             'invoice' => $this,
@@ -586,7 +394,7 @@ class Invoice extends Model implements HasMedia
             'taxes' => $taxes,
         ]);
 
-        if (request()->has('preview')) {
+        if ($preview) {
             return view('app.pdf.invoice.'.$invoiceTemplate);
         }
 
@@ -691,7 +499,7 @@ class Invoice extends Model implements HasMedia
         $this->changeInvoiceStatus($this->due_amount);
     }
 
-    public function changeInvoiceStatus($amount)
+    public function changeInvoiceStatus($amount, bool $persist = true): ?array
     {
         if ($amount < 0) {
             return [
@@ -711,7 +519,11 @@ class Invoice extends Model implements HasMedia
             $this->paid_status = Invoice::STATUS_PARTIALLY_PAID;
         }
 
-        $this->save();
+        if ($persist) {
+            $this->save();
+        }
+
+        return null;
     }
 
     public static function deleteInvoices(iterable $ids): bool

@@ -31,6 +31,21 @@ test('get customer payments', function () {
     getJson("api/v1/{$customer->company->slug}/customer/payments?page=1")->assertOk();
 });
 
+test('customer payment history remains paginated for an all limit request', function () {
+    $customer = Auth::guard('customer')->user();
+
+    Payment::factory()->count(11)->create([
+        'company_id' => $customer->company_id,
+        'customer_id' => $customer->id,
+    ]);
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/payments?limit=all&page=1")
+        ->assertOk();
+
+    expect($response->json('data'))->toHaveCount(10)
+        ->and($response->json('meta.last_page'))->toBeGreaterThan(1);
+});
+
 test('get customer payment', function () {
     $customer = Auth::guard('customer')->user();
 

@@ -39,8 +39,8 @@ class Note extends Model
         return $query->where('type', $type);
     }
 
-    public function scopeWhereCompany($query)
+    public function scopeWhereCompany($query, int|string $company)
     {
-        $query->where('notes.company_id', request()->header('company'));
+        return $query->where('notes.company_id', $company);
     }
 }

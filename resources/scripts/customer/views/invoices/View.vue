@@ -206,6 +206,11 @@
         >
           {{ $t('invoices.no_matching_invoices') }}
         </p>
+
+        <BaseTablePagination
+          :pagination="pagination"
+          @pageChange="loadInvoices"
+        />
       </div>
     </div>
 
@@ -236,6 +241,7 @@ import { useNotificationStore } from '@/scripts/stores/notification'
 import moment from 'moment'
 import { useInvoiceStore } from '@/scripts/customer/stores/invoice'
 import { useGlobalStore } from '@/scripts/customer/stores/global'
+import BaseTablePagination from '@/scripts/components/base/base-table/BaseTablePagination.vue'
 
 // Router
 const route = useRoute()
@@ -259,6 +265,12 @@ let siteURL = ref(null)
 let isSearching = ref(false)
 let isSendingEmail = ref(false)
 let isMarkingAsSent = ref(false)
+let pagination = reactive({
+  currentPage: 1,
+  totalPages: 1,
+  totalCount: 0,
+  limit: 10,
+})
 
 //Utils
 const utils = inject('utils')
@@ -307,13 +319,31 @@ function hasActiveUrl(id) {
   return route.params.id == id
 }
 
-async function loadInvoices() {
-  await invoiceStore.fetchInvoices(
-    {
-      limit: 'all',
-    },
-    globalStore.companySlug
-  )
+async function loadInvoices(page = 1) {
+  isSearching.value = true
+
+  try {
+    const response = await invoiceStore.fetchInvoices(
+      {
+        page,
+        limit: 10,
+        invoice_number: searchData.invoice_number,
+        orderBy: searchData.orderBy,
+        orderByField: searchData.orderByField,
+      },
+      globalStore.companySlug
+    )
+    const meta = response.data.meta || {}
+
+    Object.assign(pagination, {
+      currentPage: meta.current_page || page,
+      totalPages: meta.last_page || 1,
+      totalCount: meta.total || 0,
+      limit: meta.per_page || 10,
+    })
+  } finally {
+    isSearching.value = false
+  }
 
   setTimeout(() => {
     scrollToInvoice()
@@ -345,41 +375,7 @@ function scrollToInvoice() {
 }
 
 async function onSearch() {
-  let data = {}
-
-  if (
-    searchData.invoice_number !== '' &&
-    searchData.invoice_number !== null &&
-    searchData.invoice_number !== undefined
-  ) {
-    data.invoice_number = searchData.invoice_number
-  }
-
-  if (searchData.orderBy !== null && searchData.orderBy !== undefined) {
-    data.orderBy = searchData.orderBy
-  }
-
-  if (
-    searchData.orderByField !== null &&
-    searchData.orderByField !== undefined
-  ) {
-    data.orderByField = searchData.orderByField
-  }
-
-  isSearching.value = true
-  try {
-    let response = await invoiceStore.searchInvoice(
-      data,
-      globalStore.companySlug
-    )
-    isSearching.value = false
-
-    if (response.data.data) {
-      invoiceStore.invoices = response.data.data
-    }
-  } catch (error) {
-    isSearching.value = false
-  }
+  await loadInvoices(1)
 }
 
 function sortData() {

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Actions\Invoice\CreateInvoice;
+use App\Actions\Invoice\SendInvoice;
 use App\Http\Requests\RecurringInvoiceRequest;
 use App\Services\SerialNumberFormatter;
 use App\Traits\HasCustomFieldsTrait;
@@ -112,9 +114,9 @@ class RecurringInvoice extends Model
         return $this->belongsTo(Currency::class);
     }
 
-    public function scopeWhereCompany($query)
+    public function scopeWhereCompany($query, int|string $company)
     {
-        $query->where('recurring_invoices.company_id', request()->header('company'));
+        return $query->where('recurring_invoices.company_id', $company);
     }
 
     public function scopePaginateData(Builder $query, int|string|null $limit = null): mixed
@@ -352,10 +354,10 @@ class RecurringInvoice extends Model
         $invoice->save();
 
         $this->load('items.taxes');
-        Invoice::createItems($invoice, $this->items->toArray());
+        CreateInvoice::createItems($invoice, $this->items->toArray());
 
         if ($this->taxes()->exists()) {
-            Invoice::createTaxes($invoice, $this->taxes->toArray());
+            CreateInvoice::createTaxes($invoice, $this->taxes->toArray());
         }
 
         if ($this->fields()->exists()) {
@@ -383,7 +385,7 @@ class RecurringInvoice extends Model
                 'company' => Company::find($invoice->company_id)
             ];
 
-            $invoice->send($data);
+            app(SendInvoice::class)($invoice, $data);
         }
     }
 

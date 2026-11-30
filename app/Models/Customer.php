@@ -253,9 +253,9 @@ class Customer extends Authenticatable implements HasMedia
         return $query->paginate($limit);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string|null $company): Builder
     {
-        return $query->where('customers.company_id', request()->header('company'));
+        return $query->where('customers.company_id', $company);
     }
 
     public function scopeWhereContactName(Builder $query, string $contactName): Builder
@@ -289,9 +289,9 @@ class Customer extends Authenticatable implements HasMedia
         return $query->where('phone', 'LIKE', '%'.$phone.'%');
     }
 
-    public function scopeWhereCustomer(Builder $query, int|string $customer_id): void
+    public function scopeWhereCustomer(Builder $query, int|string $customer_id): Builder
     {
-        $query->orWhere('customers.id', $customer_id);
+        return $query->where('customers.id', $customer_id);
     }
 
     public function scopeApplyInvoiceFilters(Builder $query, array $filters): void

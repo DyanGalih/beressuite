@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\V1\Admin\Payment;
 
+use App\Actions\Payment\CreatePayment;
+use App\Actions\Payment\UpdatePayment;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DeletePaymentsRequest;
 use App\Http\Requests\PaymentRequest;
@@ -22,10 +24,19 @@ class PaymentsController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $payments = Payment::whereCompany()
-            ->join('customers', 'customers.id', '=', 'payments.customer_id')
-            ->leftJoin('invoices', 'invoices.id', '=', 'payments.invoice_id')
-            ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
+        $payments = Payment::whereCompany($request->header('company'))
+            ->join('customers', function ($join) use ($request) {
+                $join->on('customers.id', '=', 'payments.customer_id')
+                    ->where('customers.company_id', $request->header('company'));
+            })
+            ->leftJoin('invoices', function ($join) use ($request) {
+                $join->on('invoices.id', '=', 'payments.invoice_id')
+                    ->where('invoices.company_id', $request->header('company'));
+            })
+            ->leftJoin('payment_methods', function ($join) use ($request) {
+                $join->on('payment_methods.id', '=', 'payments.payment_method_id')
+                    ->where('payment_methods.company_id', $request->header('company'));
+            })
             ->applyFilters($request->all())
             ->select('payments.*', 'customers.name', 'invoices.invoice_number', 'payment_methods.name as payment_mode')
             ->latest()
@@ -33,7 +44,7 @@ class PaymentsController extends Controller
 
         return (PaymentResource::collection($payments))
             ->additional(['meta' => [
-                'payment_total_count' => Payment::whereCompany()->count(),
+                'payment_total_count' => Payment::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
@@ -44,7 +55,10 @@ class PaymentsController extends Controller
     {
         $this->authorize('create', Payment::class);
 
-        $payment = Payment::createPayment($request);
+        $payment = app(CreatePayment::class)(
+            $request->getPaymentPayload(),
+            $request->input('customFields')
+        );
 
         return new PaymentResource($payment);
     }
@@ -66,7 +80,11 @@ class PaymentsController extends Controller
     {
         $this->authorize('update', $payment);
 
-        $payment = $payment->updatePayment($request);
+        $payment = app(UpdatePayment::class)(
+            $payment,
+            $request->getPaymentPayload(),
+            $request->input('customFields')
+        );
 
         return new PaymentResource($payment);
     }

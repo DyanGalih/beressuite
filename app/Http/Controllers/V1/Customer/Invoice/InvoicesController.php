@@ -13,11 +13,19 @@ use Illuminate\Support\Facades\Auth;
 
 class InvoicesController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, Company $company): AnonymousResourceCollection
     {
-        $limit = $request->has('limit') ? $request->limit : 10;
+        $requestedLimit = $request->input('limit', 10);
+        $limit = is_numeric($requestedLimit)
+            ? min(max((int) $requestedLimit, 1), 10)
+            : 10;
 
-        $invoices = Invoice::with(['items', 'customer', 'creator', 'taxes'])
+        $invoices = Invoice::whereCompany($company->id)
+            ->with([
+                'items' => fn ($query) => $query->where('invoice_items.company_id', $company->id),
+                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
+                'taxes' => fn ($query) => $query->where('taxes.company_id', $company->id),
+            ])
             ->where('status', '<>', 'DRAFT')
             ->applyFilters($request->all())
             ->whereCustomer(Auth::guard('customer')->id())
@@ -26,8 +34,8 @@ class InvoicesController extends Controller
 
         return (InvoiceResource::collection($invoices))
             ->additional(['meta' => [
-                'invoiceTotalCount' => Invoice::where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
-            ]]);
+            'invoiceTotalCount' => Invoice::whereCompany($company->id)->where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
+        ]]);
     }
 
     public function show(Company $company, int|string $id): InvoiceResource|JsonResponse

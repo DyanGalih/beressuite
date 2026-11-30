@@ -280,8 +280,6 @@
 </template>
 
 <script>
-// Todo: Need to convert this to Composition API
-
 export default {
   props: {
     pagination: {

@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Mail\SendEstimateMail;
-use App\Services\SerialNumberFormatter;
+use App\Actions\Estimate\CreateEstimate;
+use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -17,20 +17,21 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
-use Vinkla\Hashids\Facades\Hashids;
 
-class Estimate extends Model implements HasMedia
+class Estimate extends Model implements HasMedia, AuditableContract
 {
     use HasFactory;
     use InteractsWithMedia;
     use GeneratesPdfTrait;
+    use Auditable;
+    use FinancialAuditable;
     use HasCustomFieldsTrait;
 
     public const STATUS_DRAFT = 'DRAFT';
@@ -83,6 +84,11 @@ class Estimate extends Model implements HasMedia
             'discount_val' => 'integer',
             'exchange_rate' => 'float',
         ];
+    }
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
     }
 
     public function getEstimatePdfUrlAttribute(): string
@@ -217,9 +223,9 @@ class Estimate extends Model implements HasMedia
         return $query->orderBy($orderByField, $orderBy);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        return $query->where('estimates.company_id', request()->header('company'));
+        return $query->where('estimates.company_id', $company);
     }
 
     public function scopeWhereCustomer(Builder $query, int|string $customer_id): Builder
@@ -236,175 +242,39 @@ class Estimate extends Model implements HasMedia
         return $query->paginate($limit);
     }
 
-    public static function createEstimate(Request $request): self
-    {
-        $data = $request->getEstimatePayload();
-
-        if ($request->has('estimateSend')) {
-            $data['status'] = self::STATUS_SENT;
-        }
-
-        $estimate = self::create($data);
-        $estimate->unique_hash = Hashids::connection(Estimate::class)->encode($estimate->id);
-        $serial = (new SerialNumberFormatter())
-            ->setModel($estimate)
-            ->setCompany($estimate->company_id)
-            ->setCustomer($estimate->customer_id)
-            ->setNextNumbers();
-
-        $estimate->sequence_number = $serial->nextSequenceNumber;
-        $estimate->customer_sequence_number = $serial->nextCustomerSequenceNumber;
-        $estimate->save();
-
-        $company_currency = CompanySetting::getSetting('currency', $request->header('company'));
-
-        if ((string)$data['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($estimate);
-        }
-
-        self::createItems($estimate, $request, $estimate->exchange_rate);
-
-        if ($request->has('taxes') && (! empty($request->taxes))) {
-            self::createTaxes($estimate, $request, $estimate->exchange_rate);
-        }
-
-        $customFields = $request->customFields;
-
-        if ($customFields) {
-            $estimate->addCustomFields($customFields);
-        }
-
-        return $estimate;
-    }
-
-    public function updateEstimate(Request $request): self
-    {
-        $data = $request->getEstimatePayload();
-
-        $serial = (new SerialNumberFormatter())
-            ->setModel($this)
-            ->setCompany($this->company_id)
-            ->setCustomer($request->customer_id)
-            ->setModelObject($this->id)
-            ->setNextNumbers();
-
-        $data['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
-
-        $this->update($data);
-
-        $company_currency = CompanySetting::getSetting('currency', $request->header('company'));
-
-        if ((string)$data['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($this);
-        }
-
-        $this->items->map(function ($item) {
-            $fields = $item->fields()->get();
-
-            $fields->map(function ($field) {
-                $field->delete();
-            });
-        });
-
-        $this->items()->delete();
-        $this->taxes()->delete();
-
-        self::createItems($this, $request, $this->exchange_rate);
-
-        if ($request->has('taxes') && (! empty($request->taxes))) {
-            self::createTaxes($this, $request, $this->exchange_rate);
-        }
-
-        if ($request->customFields) {
-            $this->updateCustomFields($request->customFields);
-        }
-
-        return Estimate::with([
-                'items.taxes',
-                'items.fields',
-                'items.fields.customField',
-                'customer',
-                'taxes'
-            ])
-            ->find($this->id);
-    }
-
-    public static function createItems(self $estimate, Request $request, float|int|null $exchange_rate = 1.0): void
-    {
-        $estimateItems = $request->items;
-        $exchange_rate = (float) ($exchange_rate ?? $estimate->exchange_rate ?? 1.0);
-
-        foreach ($estimateItems as $estimateItem) {
-            $estimateItem['company_id'] = $request->header('company');
-            $estimateItem['exchange_rate'] = $exchange_rate;
-            $estimateItem['base_price'] = $estimateItem['price'] * $exchange_rate;
-            $estimateItem['base_discount_val'] = $estimateItem['discount_val'] * $exchange_rate;
-            $estimateItem['base_tax'] = $estimate['tax'] * $exchange_rate;
-            $estimateItem['base_total'] = $estimateItem['total'] * $exchange_rate;
-
-            $item = $estimate->items()->create($estimateItem);
-
-            if (array_key_exists('taxes', $estimateItem) && $estimateItem['taxes']) {
-                foreach ($estimateItem['taxes'] as $tax) {
-                    if (gettype($tax['amount']) !== "NULL") {
-                        $tax['company_id'] = $request->header('company');
-                        $item->taxes()->create($tax);
-                    }
-                }
-            }
-
-            if (array_key_exists('custom_fields', $estimateItem) && $estimateItem['custom_fields']) {
-                $item->addCustomFields($estimateItem['custom_fields']);
-            }
-        }
-    }
-
-    public static function createTaxes(self $estimate, Request $request, float|int|null $exchange_rate = 1.0): void
-    {
-        $estimateTaxes = $request->taxes;
-        $exchange_rate = (float) ($exchange_rate ?? $estimate->exchange_rate ?? 1.0);
-
-        foreach ($estimateTaxes as $tax) {
-            if (gettype($tax['amount']) !== "NULL") {
-                $tax['company_id'] = $request->header('company');
-                $tax['exchange_rate'] = $exchange_rate;
-                $tax['base_amount'] = $tax['amount'] * $exchange_rate;
-                $tax['currency_id'] = $estimate->currency_id;
-
-                $estimate->taxes()->create($tax);
-            }
-        }
-    }
-
-    public function sendEstimateData(array $data): array
+    public function sendEstimateData(array $data, bool $withAttachment = true): array
     {
         $data['estimate'] = $this->toArray();
         $data['user'] = $this->customer->toArray();
         $data['company'] = $this->company->toArray();
         $data['body'] = $this->getEmailBody($data['body']);
-        $data['attach']['data'] = ($this->getEmailAttachmentSetting()) ? $this->getPDFData() : null;
+        $data['attach'] = [
+            'enabled' => $this->getEmailAttachmentSetting(),
+            'data' => $withAttachment && $this->getEmailAttachmentSetting()
+                ? $this->getPDFData()
+                : null,
+        ];
 
         return $data;
     }
 
-    public function send(array $data): array
-    {
-        $data = $this->sendEstimateData($data);
-
-        if ($this->status == Estimate::STATUS_DRAFT) {
-            $this->status = Estimate::STATUS_SENT;
-            $this->save();
-        }
-
-        Mail::to($data['to'])->send(new SendEstimateMail($data));
-
-        return [
-            'success' => true,
-            'type' => 'send',
-        ];
+    public static function createItems(
+        self $estimate,
+        iterable $estimateItems,
+        float|int|null $exchangeRate = null
+    ): void {
+        CreateEstimate::createItems($estimate, $estimateItems, $exchangeRate);
     }
 
-    public function getPDFData(): View|\Barryvdh\DomPDF\PDF
+    public static function createTaxes(
+        self $estimate,
+        iterable $taxes,
+        float|int|null $exchangeRate = null
+    ): void {
+        CreateEstimate::createTaxes($estimate, $taxes, $exchangeRate);
+    }
+
+    public function getPDFData(bool $preview = false): View|\Barryvdh\DomPDF\PDF
     {
         $taxes = collect();
 
@@ -432,7 +302,7 @@ class Estimate extends Model implements HasMedia
 
         App::setLocale($locale);
 
-        $logo = request()->has('preview') ? $company->logo : $company->logo_path;
+        $logo = $preview ? $company->logo : $company->logo_path;
 
         view()->share([
             'estimate' => $this,
@@ -445,7 +315,7 @@ class Estimate extends Model implements HasMedia
             'taxes' => $taxes,
         ]);
 
-        if (request()->has('preview')) {
+        if ($preview) {
             return view('app.pdf.estimate.'.$estimateTemplate);
         }
 

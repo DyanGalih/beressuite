@@ -19,7 +19,7 @@ class CustomFieldsController extends Controller
         $limit = $request->has('limit') ? $request->limit : 5;
 
         $customFields = CustomField::applyFilters($request->all())
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
 

@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Vinkla\Hashids\Facades\Hashids;
 
 class EmailLog extends Model
 {
@@ -22,7 +23,52 @@ class EmailLog extends Model
     {
         return [
             'revoked_at' => 'datetime',
+            'sent_at' => 'datetime',
+            'failed_at' => 'datetime',
         ];
+    }
+
+    public static function createPending(
+        string $mailableType,
+        int|string $mailableId,
+        array $data
+    ): self {
+        $log = self::create([
+            'from' => $data['from'],
+            'to' => $data['to'],
+            'subject' => $data['subject'],
+            'body' => $data['body'],
+            'mailable_type' => $mailableType,
+            'mailable_id' => $mailableId,
+            'status' => 'pending',
+        ]);
+        $log->token = Hashids::connection(self::class)->encode($log->id);
+        $log->save();
+
+        return $log;
+    }
+
+    public function markSent(): self
+    {
+        $this->update([
+            'status' => 'sent',
+            'sent_at' => now(),
+            'failed_at' => null,
+            'failure_message' => null,
+        ]);
+
+        return $this;
+    }
+
+    public function markFailed(\Throwable $exception): self
+    {
+        $this->update([
+            'status' => 'failed',
+            'failed_at' => now(),
+            'failure_message' => mb_substr($exception->getMessage(), 0, 65535),
+        ]);
+
+        return $this;
     }
 
     public function mailable(): MorphTo

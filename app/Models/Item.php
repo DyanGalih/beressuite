@@ -122,9 +122,9 @@ class Item extends Model
             ->where('estimate_item_id', null);
     }
 
-    public function scopeWhereCompany(Builder $query): void
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        $query->where('items.company_id', request()->header('company'));
+        return $query->where('items.company_id', $company);
     }
 
     public function invoiceItems(): HasMany

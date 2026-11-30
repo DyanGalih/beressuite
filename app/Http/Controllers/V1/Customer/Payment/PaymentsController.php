@@ -13,13 +13,25 @@ use Illuminate\Support\Facades\Auth;
 
 class PaymentsController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, Company $company): AnonymousResourceCollection
     {
-        $limit = $request->has('limit') ? $request->limit : 10;
+        $requestedLimit = $request->input('limit', 10);
+        $limit = is_numeric($requestedLimit)
+            ? min(max((int) $requestedLimit, 1), 10)
+            : 10;
 
-        $payments = Payment::with(['customer', 'invoice', 'paymentMethod', 'creator'])
+        $payments = Payment::whereCompany($company->id)
+            ->with([
+                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
+                'invoice' => fn ($query) => $query->where('invoices.company_id', $company->id),
+                'paymentMethod' => fn ($query) => $query->where('payment_methods.company_id', $company->id),
+                'creator',
+            ])
             ->whereCustomer(Auth::guard('customer')->id())
-            ->leftJoin('invoices', 'invoices.id', '=', 'payments.invoice_id')
+            ->leftJoin('invoices', function ($join) use ($company) {
+                $join->on('invoices.id', '=', 'payments.invoice_id')
+                    ->where('invoices.company_id', $company->id);
+            })
             ->applyFilters($request->only([
                 'payment_number',
                 'payment_method_id',
@@ -32,7 +44,7 @@ class PaymentsController extends Controller
 
         return (PaymentResource::collection($payments))
             ->additional(['meta' => [
-                'paymentTotalCount' => Payment::whereCustomer(Auth::guard('customer')->id())->count(),
+                'paymentTotalCount' => Payment::whereCompany($company->id)->whereCustomer(Auth::guard('customer')->id())->count(),
             ]]);
     }
 

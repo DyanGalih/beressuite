@@ -21,7 +21,7 @@ class ExchangeRateProviderController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 5;
 
-        $exchangeRateProviders = ExchangeRateProvider::whereCompany()->paginate($limit);
+        $exchangeRateProviders = ExchangeRateProvider::whereCompany($request->header('company'))->paginate($limit);
 
         return ExchangeRateProviderResource::collection($exchangeRateProviders);
     }

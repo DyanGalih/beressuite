@@ -20,7 +20,7 @@ class GetUsedCurrenciesController extends Controller
         $providerId = $request->provider_id;
 
         $activeExchangeRateProviders = ExchangeRateProvider::where('active', true)
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->when($providerId, function ($query) use ($providerId) {
                 return $query->where('id', '<>', $providerId);
             })
@@ -35,7 +35,7 @@ class GetUsedCurrenciesController extends Controller
             }
         }
 
-        $allExchangeRateProviders = ExchangeRateProvider::whereCompany()->pluck('currencies');
+        $allExchangeRateProviders = ExchangeRateProvider::whereCompany($request->header('company'))->pluck('currencies');
         $allExchangeRateProvider = [];
 
         foreach ($allExchangeRateProviders as $data) {

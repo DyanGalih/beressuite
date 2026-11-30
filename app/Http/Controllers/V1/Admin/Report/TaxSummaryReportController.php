@@ -29,9 +29,16 @@ class TaxSummaryReportController extends Controller
 
         App::setLocale($locale);
 
-        $taxTypes = Tax::with('taxType', 'invoice', 'invoiceItem')
+        $taxTypes = Tax::with([
+                'taxType' => fn ($query) => $query->where('tax_types.company_id', $company->id),
+                'invoice' => fn ($query) => $query->where('invoices.company_id', $company->id),
+                'invoiceItem' => fn ($query) => $query->where('invoice_items.company_id', $company->id),
+            ])
             ->whereCompany($company->id)
-            ->whereInvoicesFilters($request->only(['from_date', 'to_date']))
+            ->whereInvoicesFilters([
+                ...$request->only(['from_date', 'to_date']),
+                'company_id' => $company->id,
+            ])
             ->taxAttributes()
             ->get();
 

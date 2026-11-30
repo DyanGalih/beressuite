@@ -32,6 +32,21 @@ test('get customer estimates', function () {
     getJson("api/v1/{$customer->company->slug}/customer/estimates?page=1")->assertOk();
 });
 
+test('customer estimate history remains paginated for an all limit request', function () {
+    $customer = Auth::guard('customer')->user();
+
+    Estimate::factory()->sent()->count(11)->create([
+        'company_id' => $customer->company_id,
+        'customer_id' => $customer->id,
+    ]);
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/estimates?limit=all&page=1")
+        ->assertOk();
+
+    expect($response->json('data'))->toHaveCount(10)
+        ->and($response->json('meta.last_page'))->toBeGreaterThan(1);
+});
+
 test('get customer estimate', function () {
     $customer = Auth::guard('customer')->user();
 

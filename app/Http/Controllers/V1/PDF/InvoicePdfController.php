@@ -17,7 +17,7 @@ class InvoicePdfController extends Controller
         abort_unless($user && $user->hasCompany($invoice->company_id), 403, 'Unauthorized company access.');
 
         if ($request->has('preview')) {
-            return $invoice->getPDFData();
+            return $invoice->getPDFData(true);
         }
 
         return $invoice->getGeneratedPDFOrStream('invoice');

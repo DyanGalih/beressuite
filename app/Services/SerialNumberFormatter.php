@@ -81,15 +81,13 @@ class SerialNumberFormatter
     /**
      * @return string
      */
-    public function getNextNumber($data = null)
+    public function getNextNumber(?string $format = null)
     {
         $modelName = strtolower(class_basename($this->model));
         $settingKey = $modelName.'_number_format';
         $companyId = $this->company;
 
-        if (request()->has('format')) {
-            $format = request()->format;
-        } else {
+        if ($format === null) {
             $format = CompanySetting::getSetting(
                 $settingKey,
                 $companyId

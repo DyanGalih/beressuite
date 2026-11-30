@@ -20,7 +20,7 @@ class TaxTypesController extends Controller
 
         $taxTypes = TaxType::applyFilters($request->all())
             ->where('type', TaxType::TYPE_GENERAL)
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
 

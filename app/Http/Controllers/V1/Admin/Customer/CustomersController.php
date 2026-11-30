@@ -24,7 +24,7 @@ class CustomersController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $customers = Customer::with('creator')
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->applyFilters($request->all())
             ->select(
                 'customers.*',
@@ -32,12 +32,15 @@ class CustomersController extends Controller
                 DB::raw('sum(invoices.due_amount) as due_amount'),
             )
             ->groupBy('customers.id')
-            ->leftJoin('invoices', 'customers.id', '=', 'invoices.customer_id')
+            ->leftJoin('invoices', function ($join) use ($request) {
+                $join->on('customers.id', '=', 'invoices.customer_id')
+                    ->where('invoices.company_id', $request->header('company'));
+            })
             ->paginateData($limit);
 
         return (CustomerResource::collection($customers))
             ->additional(['meta' => [
-                'customer_total_count' => Customer::whereCompany()->count(),
+                'customer_total_count' => Customer::whereCompany($request->header('company'))->count(),
             ]]);
     }
 

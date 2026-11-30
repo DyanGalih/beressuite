@@ -270,7 +270,6 @@ async function submitForm() {
       return true
     }
   } catch (error) {
-    console.error(error)
     isLoading.value = false
     notificationStore.showNotification({
       type: 'error',

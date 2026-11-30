@@ -22,7 +22,7 @@ class NotesController extends Controller
         $limit = $request->limit ?? 10;
 
         $notes = Note::latest()
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->applyFilters($request->all())
             ->paginate($limit);
 

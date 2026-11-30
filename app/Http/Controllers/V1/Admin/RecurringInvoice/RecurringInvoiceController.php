@@ -18,13 +18,13 @@ class RecurringInvoiceController extends Controller
 
         $limit = $request->input('limit', 10);
 
-        $recurringInvoices = RecurringInvoice::whereCompany()
+        $recurringInvoices = RecurringInvoice::whereCompany($request->header('company'))
             ->applyFilters($request->all())
             ->paginateData($limit);
 
         return (RecurringInvoiceResource::collection($recurringInvoices))
             ->additional(['meta' => [
-                'recurring_invoice_total_count' => RecurringInvoice::whereCompany()->count(),
+                'recurring_invoice_total_count' => RecurringInvoice::whereCompany($request->header('company'))->count(),
             ]]);
     }
 

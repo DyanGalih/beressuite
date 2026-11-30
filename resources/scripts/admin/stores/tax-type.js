@@ -112,28 +112,6 @@ export const useTaxTypeStore = (useWindow = false) => {
         })
       },
 
-      fetchSalesTax(data) {
-        return new Promise((resolve, reject) => {
-          axios
-            .post('/api/m/sales-tax-us/current-tax', data)
-            .then((response) => {
-              if (response.data) {
-                let pos = this.taxTypes.findIndex(
-                  (_t) => _t.name === 'SalesTaxUs'
-                )
-                pos > -1 ? this.taxTypes.splice(pos, 1) : ''
-                this.taxTypes.push({ ...response.data.data, tax_type_id: response.data.data.id })
-              }
-
-              resolve(response)
-            })
-            .catch((err) => {
-              handleError(err)
-              reject(err)
-            })
-        })
-      },
-
       deleteTaxType(id) {
         return new Promise((resolve, reject) => {
           axios

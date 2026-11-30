@@ -1,10 +1,10 @@
 <?php
 
-use App\Http\Requests\EstimatesRequest;
+use App\Actions\Estimate\CreateEstimate;
+use App\Actions\Estimate\UpdateEstimate;
 use App\Models\Estimate;
 use App\Models\EstimateItem;
 use App\Models\Tax;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 
 beforeEach(function () {
@@ -47,11 +47,7 @@ test('create estimate', function () {
     $estimate['taxes'] = [];
     array_push($estimate['taxes'], Tax::factory()->raw());
 
-    $request = new EstimatesRequest();
-
-    $request->replace($estimate);
-
-    $response = Estimate::createEstimate($request);
+    $response = app(CreateEstimate::class)($estimate, $estimate['items'], $estimate['taxes']);
 
     $this->assertDatabaseHas('estimate_items', [
         'estimate_id' => $response->id,
@@ -86,15 +82,11 @@ test('update estimate', function () {
     array_push($newEstimate['items'], $item);
     array_push($newEstimate['taxes'], Tax::factory()->raw());
 
-    $request = new EstimatesRequest();
-
-    $request->replace($newEstimate);
-
     $estimate_number = explode("-", $newEstimate['estimate_number']);
 
     $number_attributes['estimate_number'] = $estimate_number[0].'-'.sprintf('%06d', intval($estimate_number[1]));
 
-    $estimate->updateEstimate($request);
+    app(UpdateEstimate::class)($estimate, $newEstimate, $newEstimate['items'], $newEstimate['taxes']);
 
     $this->assertDatabaseHas('estimate_items', [
         'estimate_id' => $estimate->id,
@@ -125,11 +117,7 @@ test('create items', function () {
 
     array_push($items, $item);
 
-    $request = new Request();
-
-    $request->replace(['items' => $items ]);
-
-    Estimate::createItems($estimate, $request, $estimate->exchange_rate);
+    CreateEstimate::createItems($estimate, $items, $estimate->exchange_rate);
 
     $this->assertDatabaseHas('estimate_items', [
         'estimate_id' => $estimate->id,
@@ -158,11 +146,7 @@ test('create taxes', function () {
     array_push($taxes, $tax1);
     array_push($taxes, $tax2);
 
-    $request = new Request();
-
-    $request->replace(['taxes' => $taxes ]);
-
-    Estimate::createTaxes($estimate, $request, $estimate->exchange_rate);
+    CreateEstimate::createTaxes($estimate, $taxes, $estimate->exchange_rate);
 
     $this->assertCount(2, $estimate->taxes);
 

@@ -62,9 +62,9 @@ class CustomField extends Model
         return $this->hasMany(CustomFieldValue::class);
     }
 
-    public function scopeWhereCompany($query)
+    public function scopeWhereCompany($query, int|string $company)
     {
-        return $query->where('custom_fields.company_id', request()->header('company'));
+        return $query->where('custom_fields.company_id', $company);
     }
 
     public function scopeWhereSearch($query, $search)

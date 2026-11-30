@@ -14,6 +14,7 @@ class ProfileController extends Controller
     public function updateProfile(Company $company, CustomerProfileRequest $request): CustomerResource
     {
         $customer = Auth::guard('customer')->user();
+        abort_unless((int) $customer->company_id === (int) $company->id, 403);
 
         $customer->update($request->validated());
 
@@ -40,9 +41,10 @@ class ProfileController extends Controller
         return new CustomerResource($customer);
     }
 
-    public function getUser(Request $request): CustomerResource
+    public function getUser(Request $request, Company $company): CustomerResource
     {
         $customer = Auth::guard('customer')->user();
+        abort_unless((int) $customer->company_id === (int) $company->id, 403);
 
         return new CustomerResource($customer);
     }

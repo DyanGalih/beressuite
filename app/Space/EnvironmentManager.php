@@ -77,15 +77,6 @@ class EnvironmentManager
         try {
             $conn = $this->checkDatabaseConnection($request);
 
-            // $requirement = $this->checkVersionRequirements($request, $conn);
-
-            // if ($requirement) {
-            //     return [
-            //         'error' => 'minimum_version_requirement',
-            //         'requirement' => $requirement,
-            //     ];
-            // }
-
             if (\Schema::hasTable('users')) {
                 return [
                     'error' => 'database_should_be_empty',

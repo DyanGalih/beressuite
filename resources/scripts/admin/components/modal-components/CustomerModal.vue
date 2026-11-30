@@ -651,7 +651,6 @@ async function submitCustomerData() {
       closeCustomerModal()
     }
   } catch (err) {
-    console.error(err)
     isLoading.value = false
   }
 }

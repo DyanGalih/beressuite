@@ -60,14 +60,17 @@ class CompaniesController extends Controller
 
     public function transferOwnership(Request $request, User $user): JsonResponse
     {
-        $company = Company::find($request->header('company'));
+        $company = Company::findOrFail($request->header('company'));
         $this->authorize('transfer company ownership', $company);
 
-        if ($user->hasCompany($company->id)) {
+        if (! $user->hasCompany($company->id)) {
             return response()->json([
                 'success' => false,
-                'message' => 'User does not belongs to this company.'
-            ]);
+                'message' => 'The selected user must belong to this company.',
+                'errors' => [
+                    'user' => ['The selected user must belong to this company.'],
+                ],
+            ], 422);
         }
 
         $company->update(['owner_id' => $user->id]);

@@ -52,9 +52,10 @@ class DashboardController extends Controller
         $rangeStart = $startDate->format('Y-m-d');
         $rangeEnd = $startDate->copy()->addMonths(11)->endOfMonth()->format('Y-m-d');
 
-        $invoiceByMonth = $this->monthlySumByColumn(Invoice::query(), 'invoice_date', 'base_total', $rangeStart, $rangeEnd);
-        $expenseByMonth = $this->monthlySumByColumn(Expense::query(), 'expense_date', 'base_amount', $rangeStart, $rangeEnd);
-        $receiptByMonth = $this->monthlySumByColumn(Payment::query(), 'payment_date', 'base_amount', $rangeStart, $rangeEnd);
+        $companyId = $company->id;
+        $invoiceByMonth = $this->monthlySumByColumn(Invoice::query(), 'invoice_date', 'base_total', $rangeStart, $rangeEnd, $companyId);
+        $expenseByMonth = $this->monthlySumByColumn(Expense::query(), 'expense_date', 'base_amount', $rangeStart, $rangeEnd, $companyId);
+        $receiptByMonth = $this->monthlySumByColumn(Payment::query(), 'payment_date', 'base_amount', $rangeStart, $rangeEnd, $companyId);
 
         $cursor = $startDate->copy();
         for ($monthCounter = 0; $monthCounter < 12; $monthCounter++) {
@@ -85,20 +86,25 @@ class DashboardController extends Controller
             'net_income_totals' => $net_income_totals,
         ];
 
-        $total_customer_count = Customer::whereCompany()->count();
-        $total_invoice_count = Invoice::whereCompany()
+        $total_customer_count = Customer::whereCompany($companyId)->count();
+        $total_invoice_count = Invoice::whereCompany($companyId)
             ->count();
-        $total_estimate_count = Estimate::whereCompany()->count();
-        $total_amount_due = Invoice::whereCompany()
+        $total_estimate_count = Estimate::whereCompany($companyId)->count();
+        $total_amount_due = Invoice::whereCompany($companyId)
             ->sum('base_due_amount');
 
-        $recent_due_invoices = Invoice::with('customer')
-            ->whereCompany()
-            ->where('base_due_amount', '>', 0)
-            ->take(5)
-            ->latest()
-            ->get();
-        $recent_estimates = Estimate::with('customer')->whereCompany()->take(5)->latest()->get();
+        $recent_due_invoices = BouncerFacade::can('view-invoice', Invoice::class)
+            ? Invoice::with(['customer' => fn ($query) => $query->where('customers.company_id', $companyId)])
+                ->whereCompany($companyId)
+                ->where('base_due_amount', '>', 0)
+                ->take(5)
+                ->latest()
+                ->get()
+            : [];
+        $recent_estimates = BouncerFacade::can('view-estimate', Estimate::class)
+            ? Estimate::with(['customer' => fn ($query) => $query->where('customers.company_id', $companyId)])
+                ->whereCompany($companyId)->take(5)->latest()->get()
+            : [];
 
         return response()->json([
             'total_amount_due' => $total_amount_due,
@@ -106,8 +112,8 @@ class DashboardController extends Controller
             'total_invoice_count' => $total_invoice_count,
             'total_estimate_count' => $total_estimate_count,
 
-            'recent_due_invoices' => BouncerFacade::can('view-invoice', Invoice::class) ? $recent_due_invoices : [],
-            'recent_estimates' => BouncerFacade::can('view-estimate', Estimate::class) ? $recent_estimates : [],
+            'recent_due_invoices' => $recent_due_invoices,
+            'recent_estimates' => $recent_estimates,
 
             'chart_data' => $chart_data,
 
@@ -124,7 +130,7 @@ class DashboardController extends Controller
      * @param  \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query
      * @return array<string, mixed>
      */
-    private function monthlySumByColumn($query, string $dateColumn, string $sumColumn, string $rangeStart, string $rangeEnd): array
+    private function monthlySumByColumn($query, string $dateColumn, string $sumColumn, string $rangeStart, string $rangeEnd, int|string $companyId): array
     {
         $bucketExpr = $this->monthBucketExpression($dateColumn);
         $allowedSumColumns = ['base_total', 'base_amount'];
@@ -135,7 +141,7 @@ class DashboardController extends Controller
         // Raw SQL required: Eloquent has no portable cross-driver YYYY-MM date-bucket grouping builder.
         return $query
             ->whereBetween($dateColumn, [$rangeStart, $rangeEnd])
-            ->whereCompany()
+            ->whereCompany($companyId)
             ->selectRaw("{$bucketExpr} as ym, SUM({$sumColumn}) as total")
             ->groupByRaw($bucketExpr)
             ->pluck('total', 'ym')

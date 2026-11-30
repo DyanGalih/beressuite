@@ -19,7 +19,7 @@ class SearchController extends Controller
         $user = $request->user();
 
         $customers = Customer::applyFilters($request->only(['search']))
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginate(10);
 

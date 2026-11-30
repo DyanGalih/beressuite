@@ -36,9 +36,9 @@ class ExchangeRateProvider extends Model
         $this->attributes['driver_config'] = json_encode($value);
     }
 
-    public function scopeWhereCompany($query)
+    public function scopeWhereCompany($query, int|string $company)
     {
-        $query->where('exchange_rate_providers.company_id', request()->header('company'));
+        return $query->where('exchange_rate_providers.company_id', $company);
     }
 
     public static function createFromRequest(ExchangeRateProviderRequest $request)
@@ -58,6 +58,7 @@ class ExchangeRateProvider extends Model
     public static function checkActiveCurrencies($request)
     {
         $query = ExchangeRateProvider::whereJsonContains('currencies', $request->currencies)
+            ->whereCompany($request->header('company'))
             ->where('active', true)
             ->get();
 
@@ -67,6 +68,7 @@ class ExchangeRateProvider extends Model
     public function checkUpdateActiveCurrencies($request)
     {
         $query = ExchangeRateProvider::where('active', $request->active)
+            ->whereCompany($request->header('company'))
             ->where('id', '<>', $this->id)
             ->whereJsonContains('currencies', $request->currencies)
             ->get();

@@ -275,8 +275,7 @@ async function getNextInvoiceDate() {
 
   try {
     await recurringInvoiceStore.fetchRecurringInvoiceFrequencyDate(data)
-  } catch (error) {
-    console.error(error)
+  } catch {
     isLoadingNextDate.value = false
   }
 

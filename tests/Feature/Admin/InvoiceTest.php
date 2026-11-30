@@ -2,12 +2,17 @@
 
 use App\Http\Controllers\V1\Admin\Invoice\InvoicesController;
 use App\Http\Requests\InvoicesRequest;
+use App\Jobs\GenerateInvoicePdfJob;
+use App\Jobs\SendInvoiceMailJob;
 use App\Mail\SendInvoiceMail;
+use App\Models\CompanySetting;
+use App\Models\EmailLog;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Tax;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 
 use function Pest\Laravel\getJson;
@@ -149,6 +154,41 @@ test('send invoice to customer', function () {
 
     $this->assertEquals($invoice2->status, Invoice::STATUS_SENT);
     Mail::assertSent(SendInvoiceMail::class);
+});
+
+test('failed invoice mail keeps the invoice and records delivery failure', function () {
+    $invoice = Invoice::factory()->create();
+    $data = [
+        'from' => 'john@example.com',
+        'to' => 'doe@example.com',
+        'subject' => 'email subject',
+        'body' => 'email body',
+    ];
+    $log = EmailLog::createPending(Invoice::class, $invoice->id, $data);
+
+    Mail::shouldReceive('to')
+        ->once()
+        ->andThrow(new RuntimeException('SMTP unavailable'));
+
+    expect(fn () => (new SendInvoiceMailJob($invoice->id, $data, $log->id))->handle())
+        ->toThrow(RuntimeException::class, 'SMTP unavailable');
+
+    expect($log->refresh()->status)->toBe('failed')
+        ->and($log->failed_at)->not->toBeNull()
+        ->and($invoice->refresh()->status)->toBe(Invoice::STATUS_DRAFT);
+});
+
+test('failed invoice pdf generation does not remove the invoice', function () {
+    $invoice = Invoice::factory()->create();
+    CompanySetting::setSettings([
+        'save_pdf_to_disk' => 'YES',
+    ], $invoice->company_id);
+
+    expect(fn () => (new GenerateInvoicePdfJob($invoice))->handle())
+        ->toThrow(RuntimeException::class);
+
+    expect(Invoice::find($invoice->id))->not->toBeNull()
+        ->and(Invoice::find($invoice->id)->status)->toBe(Invoice::STATUS_DRAFT);
 });
 
 test('invoice mark as paid', function () {

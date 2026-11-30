@@ -274,8 +274,9 @@ async function submitForm() {
     if (res.data.data) {
       router.push(`/admin/estimates/${res.data.data.id}/view`)
     }
-  } catch (err) {
-    console.error(err)
+  } catch {
+    isSaving.value = false
+    return
   }
 
   isSaving.value = false

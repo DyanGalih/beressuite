@@ -13,7 +13,7 @@ class RequirementsChecker
      *
      * @var _minPhpVersion
      */
-    private $_minPhpVersion = '7.0.0';
+    private $_minPhpVersion = '8.3.0';
 
     /**
      * Check for the server requirements.
@@ -39,10 +39,8 @@ class RequirementsChecker
                     }
 
                     break;
-                    // check apache requirements
                 case 'apache':
                     foreach ($requirements[$type] as $requirement) {
-                        // if function doesn't exist we can't check apache modules
                         if (function_exists('apache_get_modules')) {
                             $results['requirements'][$type][$requirement] = true;
 

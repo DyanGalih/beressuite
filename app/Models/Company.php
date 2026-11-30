@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Storage;
 use Silber\Bouncer\BouncerFacade;
 use Silber\Bouncer\Database\Role;
 use Spatie\MediaLibrary\HasMedia;
@@ -43,32 +44,62 @@ class Company extends Model implements HasMedia
             return null;
         }
 
-        $defaultDisk = FileDisk::whereCompany($this->id)->whereSetAsDefault(true)->first();
-        $isSystem = $defaultDisk ? $defaultDisk->isSystem() : false;
-        $isLocalDisk = config("filesystems.disks.{$logo->disk}.driver") === 'local';
-
-        if ($isSystem || $isLocalDisk) {
-            $localPath = $logo->getPath();
-
-            if (is_string($localPath) && $localPath !== '' && is_file($localPath)) {
-                return $localPath;
-            }
-
-            return null;
-        }
-
-        return $logo->getFullUrl();
+        return $this->resolveLogo($logo, true);
     }
 
     public function getLogoAttribute()
     {
         $logo = $this->getMedia('logo')->first();
 
-        if ($logo) {
+        return $logo ? $this->resolveLogo($logo) : null;
+    }
+
+    private function resolveLogo($logo, bool $path = false): ?string
+    {
+        $customProperties = $logo->custom_properties ?? [];
+        $hasPersistedDisk = array_key_exists('file_disk_id', $customProperties);
+        $defaultDisk = FileDisk::whereCompany($this->id)->whereSetAsDefault(true)->first();
+        $fileDisk = FileDisk::forCompany(
+            $this->id,
+            $customProperties['file_disk_id'] ?? $defaultDisk?->id
+        );
+
+        if (! $fileDisk) {
+            if ($hasPersistedDisk || ! is_array(config('filesystems.disks.'.$logo->disk))) {
+                return null;
+            }
+
+            if ((config('filesystems.disks.'.$logo->disk.'.driver') ?? null) === 'local') {
+                $localPath = $logo->getPath();
+
+                return $path
+                    ? (is_file($localPath) ? $localPath : null)
+                    : $logo->getFullUrl();
+            }
+
             return $logo->getFullUrl();
         }
 
-        return null;
+        try {
+            return $fileDisk->withStorage(function (string $disk) use ($fileDisk, $logo, $path): ?string {
+                $relativePath = $logo->getPathRelativeToRoot();
+                $storage = Storage::disk($disk);
+
+                if ($path && $fileDisk->driver === 'local') {
+                    $localPath = $storage->path($relativePath);
+
+                    return is_file($localPath) ? $localPath : null;
+                }
+
+                if ($fileDisk->driver === 'local') {
+                    return $storage->url($relativePath);
+                }
+
+                return $storage->temporaryUrl($relativePath, now()->addMinutes(5));
+            });
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function customers(): HasMany

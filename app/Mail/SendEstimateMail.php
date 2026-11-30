@@ -7,7 +7,6 @@ use App\Models\Estimate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
-use Vinkla\Hashids\Facades\Hashids;
 
 class SendEstimateMail extends Mailable
 {
@@ -19,41 +18,31 @@ class SendEstimateMail extends Mailable
     /**
      * Create a new message instance.
      *
-     * @return void
      */
-    public function __construct($data)
-    {
+    public function __construct(
+        array $data,
+        public Estimate $estimate,
+        public EmailLog $emailLog
+    ) {
         $this->data = $data;
     }
 
     /**
      * Build the message.
      *
-     * @return $this
      */
-    public function build()
+    public function build(): self
     {
-        $log = EmailLog::create([
-            'from' => $this->data['from'],
-            'to' => $this->data['to'],
-            'subject' => $this->data['subject'],
-            'body' => $this->data['body'],
-            'mailable_type' => Estimate::class,
-            'mailable_id' => $this->data['estimate']['id'],
-        ]);
-
-        $log->token = Hashids::connection(EmailLog::class)->encode($log->id);
-        $log->save();
-
-        $this->data['url'] = route('estimate', ['email_log' => $log->token]);
+        $this->data['url'] = route('estimate', ['email_log' => $this->emailLog->token]);
 
         $mailContent = $this->from($this->data['from'], config('mail.from.name'))
-                    ->subject($this->data['subject'])
-                    ->markdown('emails.send.estimate', ['data', $this->data]);
+            ->subject($this->data['subject'])
+            ->markdown('emails.send.estimate', ['data' => $this->data]);
 
-        if ($this->data['attach']['data']) {
+        if ($this->data['attach']['enabled'] ?? false) {
+            $pdf = $this->estimate->getPDFData();
             $mailContent->attachData(
-                $this->data['attach']['data']->output(),
+                $pdf->output(),
                 $this->data['estimate']['estimate_number'].'.pdf'
             );
         }

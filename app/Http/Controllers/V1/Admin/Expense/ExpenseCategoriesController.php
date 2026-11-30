@@ -22,7 +22,7 @@ class ExpenseCategoriesController extends Controller
         $limit = $request->has('limit') ? $request->limit : 5;
 
         $categories = ExpenseCategory::applyFilters($request->all())
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
 

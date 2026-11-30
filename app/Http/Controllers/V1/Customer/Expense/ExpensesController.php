@@ -13,11 +13,18 @@ use Illuminate\Support\Facades\Auth;
 
 class ExpensesController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, Company $company): AnonymousResourceCollection
     {
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $expenses = Expense::with('category', 'creator', 'fields')
+        $expenses = Expense::whereCompany($company->id)
+            ->with([
+                'category' => fn ($query) => $query->where('expense_categories.company_id', $company->id),
+                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
+                'paymentMethod' => fn ($query) => $query->where('payment_methods.company_id', $company->id),
+                'creator',
+                'fields',
+            ])
             ->whereUser(Auth::guard('customer')->id())
             ->applyFilters($request->only([
                 'expense_category_id',
@@ -30,7 +37,7 @@ class ExpensesController extends Controller
 
         return (ExpenseResource::collection($expenses))
             ->additional(['meta' => [
-                'expenseTotalCount' => Expense::whereCustomer(Auth::guard('customer')->id())->count(),
+                'expenseTotalCount' => Expense::whereCompany($company->id)->whereCustomer(Auth::guard('customer')->id())->count(),
             ]]);
     }
 

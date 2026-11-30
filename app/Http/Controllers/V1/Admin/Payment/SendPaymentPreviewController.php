@@ -20,7 +20,7 @@ class SendPaymentPreviewController extends Controller
 
         $markdown = new Markdown(view(), config('mail.markdown'));
 
-        $data = $payment->sendPaymentData($request->all());
+        $data = $payment->sendPaymentData($request->all(), false);
         $data['url'] = $payment->paymentPdfUrl;
 
         return $markdown->render('emails.send.payment', ['data' => $data]);

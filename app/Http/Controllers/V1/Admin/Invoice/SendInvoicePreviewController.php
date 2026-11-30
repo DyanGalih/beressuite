@@ -16,7 +16,7 @@ class SendInvoicePreviewController extends Controller
 
         $markdown = new Markdown(view(), config('mail.markdown'));
 
-        $data = $invoice->sendInvoiceData($request->all());
+        $data = $invoice->sendInvoiceData($request->validated(), false);
         $data['url'] = $invoice->invoicePdfUrl;
 
         return $markdown->render('emails.send.invoice', ['data' => $data]);

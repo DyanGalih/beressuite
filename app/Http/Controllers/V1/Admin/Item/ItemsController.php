@@ -23,8 +23,11 @@ class ItemsController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $items = Item::whereCompany()
-            ->leftJoin('units', 'units.id', '=', 'items.unit_id')
+        $items = Item::whereCompany($request->header('company'))
+            ->leftJoin('units', function ($join) use ($request) {
+                $join->on('units.id', '=', 'items.unit_id')
+                    ->where('units.company_id', $request->header('company'));
+            })
             ->applyFilters($request->all())
             ->select('items.*', 'units.name as unit_name')
             ->latest()
@@ -32,8 +35,8 @@ class ItemsController extends Controller
 
         return (ItemResource::collection($items))
             ->additional(['meta' => [
-                'tax_types' => TaxType::whereCompany()->latest()->get(),
-                'item_total_count' => Item::whereCompany()->count(),
+                'tax_types' => TaxType::whereCompany($request->header('company'))->latest()->get(),
+                'item_total_count' => Item::whereCompany($request->header('company'))->count(),
             ]]);
     }
 

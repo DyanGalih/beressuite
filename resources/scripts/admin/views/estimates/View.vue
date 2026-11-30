@@ -520,9 +520,7 @@ async function removeEstimate(id) {
           .then(() => {
             router.push('/admin/estimates')
           })
-          .catch((err) => {
-            console.error(err)
-          })
+          .catch(() => undefined)
       }
     })
 }

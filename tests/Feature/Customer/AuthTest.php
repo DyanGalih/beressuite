@@ -5,7 +5,9 @@ namespace Tests\Feature\Customer;
 use App\Models\Company;
 use App\Models\Customer;
 use Illuminate\Support\Facades\Artisan;
+use Laravel\Sanctum\Sanctum;
 
+use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
 
 beforeEach(function () {
@@ -70,4 +72,18 @@ test('customer login rejected when portal access is disabled', function () {
     $response->assertStatus(422)
         ->assertJsonValidationErrors(['email'])
         ->assertJsonPath('errors.email.0', 'Customer portal not available for this user.');
+});
+
+test('customer portal rejects a URL company that does not match the authenticated customer', function () {
+    $customerCompany = Company::factory()->create();
+    $urlCompany = Company::factory()->create();
+    $customer = Customer::factory()->create([
+        'company_id' => $customerCompany->id,
+        'enable_portal' => true,
+    ]);
+
+    Sanctum::actingAs($customer, ['*'], 'customer');
+
+    getJson("/api/v1/{$urlCompany->slug}/customer/dashboard")
+        ->assertForbidden();
 });

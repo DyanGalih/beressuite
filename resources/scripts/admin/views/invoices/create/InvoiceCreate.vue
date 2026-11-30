@@ -273,8 +273,9 @@ async function submitForm() {
     const response = await action(data)
 
     router.push(`/admin/invoices/${response.data.data.id}/view`)
-  } catch (err) {
-    console.error(err)
+  } catch {
+    isSaving.value = false
+    return
   }
 
   isSaving.value = false

@@ -13,14 +13,18 @@ use Illuminate\Support\Facades\Auth;
 
 class EstimatesController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, Company $company): AnonymousResourceCollection
     {
-        $limit = $request->input('limit', 10);
+        $requestedLimit = $request->input('limit', 10);
+        $limit = is_numeric($requestedLimit)
+            ? min(max((int) $requestedLimit, 1), 10)
+            : 10;
 
-        $estimates = Estimate::with([
-                'items',
-                'customer',
-                'taxes',
+        $estimates = Estimate::whereCompany($company->id)
+            ->with([
+                'items' => fn ($query) => $query->where('estimate_items.company_id', $company->id),
+                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
+                'taxes' => fn ($query) => $query->where('taxes.company_id', $company->id),
                 'creator',
             ])
             ->where('status', '<>', 'DRAFT')
@@ -38,8 +42,8 @@ class EstimatesController extends Controller
 
         return (EstimateResource::collection($estimates))
             ->additional(['meta' => [
-                'estimateTotalCount' => Estimate::where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
-            ]]);
+                'estimateTotalCount' => Estimate::whereCompany($company->id)->where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
+        ]]);
     }
 
     public function show(Company $company, int|string $id): EstimateResource|JsonResponse

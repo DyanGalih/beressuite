@@ -22,15 +22,19 @@ class GetExchangeRateController extends Controller
      */
     public function __invoke(Request $request, Currency $currency)
     {
-        $settings = CompanySetting::getSettings(['currency'], $request->header('company'));
+        $this->authorize('viewAny', ExchangeRateProvider::class);
+        $companyId = $request->header('company');
+        $settings = CompanySetting::getSettings(['currency'], $companyId);
         $baseCurrency = Currency::findOrFail($settings['currency']);
 
-        $query = ExchangeRateProvider::whereJsonContains('currencies', $currency->code)
+        $query = ExchangeRateProvider::whereCompany($companyId)
+                ->whereJsonContains('currencies', $currency->code)
                 ->where('active', true)
                 ->get()
                 ->toArray();
 
-        $exchange_rate = ExchangeRateLog::where('base_currency_id', $currency->id)
+        $exchange_rate = ExchangeRateLog::where('company_id', $companyId)
+                ->where('base_currency_id', $currency->id)
                 ->where('currency_id', $baseCurrency->id)
                 ->orderBy('created_at', 'desc')
                 ->value('exchange_rate');

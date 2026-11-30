@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\V1\Admin\Invoice;
 
+use App\Actions\Invoice\CreateInvoice;
+use App\Actions\Invoice\UpdateInvoice;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DeleteInvoiceRequest;
 use App\Http\Requests\InvoicesRequest;
@@ -20,8 +22,11 @@ class InvoicesController extends Controller
 
         $limit = $request->input('limit', 10);
 
-        $invoices = Invoice::whereCompany()
-            ->join('customers', 'customers.id', '=', 'invoices.customer_id')
+        $invoices = Invoice::whereCompany($request->header('company'))
+            ->join('customers', function ($join) use ($request) {
+                $join->on('customers.id', '=', 'invoices.customer_id')
+                    ->where('customers.company_id', $request->header('company'));
+            })
             ->applyFilters($request->all())
             ->select('invoices.*', 'customers.name')
             ->latest()
@@ -29,7 +34,7 @@ class InvoicesController extends Controller
 
         return (InvoiceResource::collection($invoices))
             ->additional(['meta' => [
-                'invoice_total_count' => Invoice::whereCompany()->count(),
+                'invoice_total_count' => Invoice::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
@@ -37,13 +42,23 @@ class InvoicesController extends Controller
     {
         $this->authorize('create', Invoice::class);
 
-        $invoice = Invoice::createInvoice($request);
+        $invoice = app(CreateInvoice::class)(
+            $request->getInvoicePayload(),
+            $request->input('items', []),
+            $request->input('taxes', []),
+            $request->input('customFields')
+        );
 
         if ($request->has('invoiceSend')) {
-            $invoice->send($request->subject, $request->body);
+            app(\App\Actions\Invoice\SendInvoice::class)($invoice, $request->only([
+                'from',
+                'to',
+                'subject',
+                'body',
+            ]));
         }
 
-        GenerateInvoicePdfJob::dispatch($invoice);
+        GenerateInvoicePdfJob::dispatch($invoice)->afterCommit();
 
         return new InvoiceResource($invoice);
     }
@@ -59,13 +74,19 @@ class InvoicesController extends Controller
     {
         $this->authorize('update', $invoice);
 
-        $invoice = $invoice->updateInvoice($request);
+        $invoice = app(UpdateInvoice::class)(
+            $invoice,
+            $request->getInvoicePayload(),
+            $request->input('items', []),
+            $request->input('taxes', []),
+            $request->input('customFields')
+        );
 
         if (is_string($invoice)) {
             return respondJson($invoice, $invoice);
         }
 
-        GenerateInvoicePdfJob::dispatch($invoice, true);
+        GenerateInvoicePdfJob::dispatch($invoice, true)->afterCommit();
 
         return new InvoiceResource($invoice);
     }

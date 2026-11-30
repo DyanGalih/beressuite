@@ -44,7 +44,7 @@ test('exchange-rate providers are company scoped and do not serialize raw API ke
     ]);
     request()->headers->set('company', $company->id);
 
-    expect(ExchangeRateProvider::whereCompany()->pluck('id')->all())->toBe([$provider->id]);
+    expect(ExchangeRateProvider::whereCompany($company->id)->pluck('id')->all())->toBe([$provider->id]);
 
     $payload = (new ExchangeRateProviderResource($provider))->toArray(request());
     expect($payload)->not->toHaveKey('key')
