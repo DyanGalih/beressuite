@@ -96,7 +96,7 @@ class ExpensesController extends Controller
         $this->authorize('update', $expense);
 
         $data = ExpenseData::fromRequest($request);
-        (new UpdateExpense())($expense, $data, $request->file('attachment_receipt'));
+        $expense = (new UpdateExpense())($expense, $data, $request->file('attachment_receipt'));
 
         return new ExpenseResource($expense);
     }

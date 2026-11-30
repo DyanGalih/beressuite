@@ -25,6 +25,7 @@ class CreateItem implements Action
             $payload['company_id'] = $companyId;
             $payload['creator_id'] = $payload['creator_id'] ?? $creatorId;
             $payload['currency_id'] = CompanySetting::getSetting('currency', $companyId);
+            unset($payload['taxes']);
 
             $item = Item::create($payload);
 

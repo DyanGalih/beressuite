@@ -4,6 +4,7 @@ namespace App\Data\Item;
 
 use App\Data\Data;
 use App\Http\Requests\ItemsRequest;
+use Illuminate\Support\Arr;
 
 class ItemData extends Data
 {
@@ -19,7 +20,7 @@ class ItemData extends Data
 
     public static function fromRequest(ItemsRequest $request): self
     {
-        $payload = $request->validated();
+        $payload = Arr::except($request->validated(), ['taxes']);
         $payload['company_id'] = $request->header('company');
 
         return new self(

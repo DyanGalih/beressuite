@@ -77,7 +77,7 @@ test('update expense', function () {
 
     $expense2 = Expense::factory()->raw();
 
-    putJson('api/v1/expenses/'.$expense->id, $expense2)->assertOk();
+    $response = putJson('api/v1/expenses/'.$expense->id, $expense2)->assertOk();
 
     $this->assertDatabaseHas('expenses', [
         'id' => $expense->id,
@@ -85,6 +85,9 @@ test('update expense', function () {
         'expense_category_id' => $expense2['expense_category_id'],
         'amount' => $expense2['amount'],
     ]);
+
+    $this->assertEquals($expense2['notes'], $response->json('data.notes'));
+    $this->assertEquals($expense2['amount'], $response->json('data.amount'));
 });
 
 test('update validates using a form request', function () {
