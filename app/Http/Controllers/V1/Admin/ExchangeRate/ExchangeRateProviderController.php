@@ -104,22 +104,18 @@ class ExchangeRateProviderController extends Controller
             if (! ($isSameDriver && $isSameEndpoint)) {
                 return respondJson('key_required', 'A key is required when the driver or URL changes.');
             }
-
-            $request->merge(['key' => $exchangeRateProvider->key]);
         }
 
         $payload = $request->getExchangeRateProviderPayload();
-        $checkConverterApi = $this->checkProviderStatus($payload);
+        $statusCheckPayload = $payload;
+        if (! filled($providedKey)) {
+            $statusCheckPayload['key'] = $exchangeRateProvider->key;
+            unset($payload['key']);
+        }
+
+        $checkConverterApi = $this->checkProviderStatus($statusCheckPayload);
 
         if ($checkConverterApi->status() == 200) {
-            if (! filled($providedKey)) {
-                $request->merge(['key' => null]);
-            }
-
-            if (! filled($providedKey)) {
-                unset($payload['key']);
-            }
-
             $exchangeRateProvider->updateFromPayload($payload);
 
             $exchangeRateProvider->loadMissing('company');

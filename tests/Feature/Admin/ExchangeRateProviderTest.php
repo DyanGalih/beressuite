@@ -98,3 +98,37 @@ test('update loads exchange rate provider with company under strict mode', funct
     $response->assertStatus(200);
     expect($response->json('data.company.id'))->toBe($company->id);
 });
+
+test('update without supplying replacement key uses stored key for status check and preserves stored key', function () {
+    $requestedKey = null;
+    Http::fake([
+        'https://api.currencyfreaks.com/*' => function ($request) use (&$requestedKey) {
+            $url = $request->url();
+            parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $queryParams);
+            $requestedKey = $queryParams['apikey'] ?? null;
+
+            return Http::response(['rates' => ['INR' => 83.0]], 200);
+        },
+    ]);
+
+    $user = User::find(1);
+    $company = $user->companies()->first();
+
+    $provider = ExchangeRateProvider::factory()->create([
+        'company_id' => $company->id,
+        'driver' => 'currency_freak',
+        'key' => 'stored-secret-key',
+        'active' => false,
+    ]);
+
+    $response = putJson("/api/v1/exchange-rate-providers/{$provider->id}", [
+        'driver' => 'currency_freak',
+        'active' => true,
+        'currencies' => ['USD'],
+    ]);
+
+    $response->assertStatus(200);
+    expect($requestedKey)->toBe('stored-secret-key');
+    expect($provider->fresh()->key)->toBe('stored-secret-key');
+    expect($provider->fresh()->active)->toBeTrue();
+});
