@@ -50,6 +50,8 @@ class EstimatePdfController extends Controller
 
         $estimate->load([
             'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
             'customer.currency',
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
@@ -59,6 +61,7 @@ class EstimatePdfController extends Controller
             'company',
             'currency',
             'fields.customField',
+            'fields.company',
         ]);
 
         return new EstimateResource($estimate);

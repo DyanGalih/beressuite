@@ -24,6 +24,7 @@ class UpdateItem implements Action
                 foreach ($data->taxes as $tax) {
                     $item->tax_per_item = true;
                     $item->save();
+                    unset($tax['collective_tax']);
                     $tax['company_id'] = $companyId;
                     $item->taxes()->create($tax);
                 }

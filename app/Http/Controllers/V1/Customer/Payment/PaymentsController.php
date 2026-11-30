@@ -19,7 +19,8 @@ class PaymentsController extends Controller
 
         $payments = Payment::with([
                 'customer.currency',
-                'invoice',
+                'invoice.customer',
+                'invoice.company',
                 'paymentMethod',
                 'creator',
                 'company',

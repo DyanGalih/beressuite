@@ -76,9 +76,11 @@ class RecurringInvoiceController extends Controller
             'customer.company',
             'company',
             'currency',
+            'creator',
             'invoices.customer',
             'invoices.currency',
             'invoices.items',
+            'invoices.taxes.taxType',
         ]);
 
         return new RecurringInvoiceResource($recurringInvoice);

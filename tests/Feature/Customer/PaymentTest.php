@@ -75,11 +75,13 @@ test('get customer payments with multiple distinct transactions loads without la
     Payment::factory()->create([
         'customer_id' => $customer->id,
         'company_id' => $customer->company_id,
+        'invoice_id' => $invoice1->id,
         'transaction_id' => $tx1->id,
     ]);
     Payment::factory()->create([
         'customer_id' => $customer->id,
         'company_id' => $customer->company_id,
+        'invoice_id' => $invoice2->id,
         'transaction_id' => $tx2->id,
     ]);
 
@@ -88,6 +90,8 @@ test('get customer payments with multiple distinct transactions loads without la
         ->assertJsonCount(2, 'data');
     expect($response->json('data.0.transaction'))->not->toBeNull();
     expect($response->json('data.1.transaction'))->not->toBeNull();
+    expect($response->json('data.0.invoice.customer'))->not->toBeNull();
+    expect($response->json('data.0.invoice.company'))->not->toBeNull();
 });
 
 test('get customer payment methods with multiple methods loads without lazy loading violation', function () {

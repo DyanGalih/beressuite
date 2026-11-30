@@ -60,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $ignored = ['billing', 'shipping', 'taxes', 'companies', 'id'];
+            $ignored = ['billing', 'shipping', 'taxes', 'companies', 'id', 'collective_tax'];
             $filteredKeys = array_values(array_filter($keys, function ($key) use ($model, $ignored) {
                 return ! in_array($key, $ignored, true) && ! method_exists($model, $key);
             }));

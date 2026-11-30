@@ -72,6 +72,41 @@ test('rejects an invoice token on the estimate endpoint', function () {
     getJson("/customer/estimates/{$emailLog->token}")->assertForbidden();
 });
 
+test('get estimate via token loads custom fields and taxes without lazy loading violation under strict mode', function () {
+    $estimate = Estimate::factory()->create([
+        'customer_id' => Auth::guard('customer')->id(),
+    ]);
+
+    $item = \App\Models\EstimateItem::factory()->create([
+        'estimate_id' => $estimate->id,
+        'company_id' => $estimate->company_id,
+    ]);
+
+    $customField = \App\Models\CustomField::factory()->create([
+        'company_id' => $estimate->company_id,
+        'model_type' => 'EstimateItem',
+    ]);
+
+    \App\Models\CustomFieldValue::factory()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $estimate->company_id,
+        'custom_field_valuable_type' => \App\Models\EstimateItem::class,
+        'custom_field_valuable_id' => $item->id,
+        'type' => 'Input',
+        'string_answer' => 'Item Custom Value',
+    ]);
+
+    $emailLog = EmailLog::factory()->create([
+        'mailable_type' => Estimate::class,
+        'mailable_id' => $estimate->id,
+        'token' => 'estimate-token-test',
+    ]);
+
+    $response = getJson("/customer/estimates/{$emailLog->token}");
+    $response->assertOk();
+    expect($response->json('data.items.0.fields'))->not->toBeNull();
+});
+
 test('customer estimate mark as accepted', function () {
     $customer = Auth::guard('customer')->user();
 

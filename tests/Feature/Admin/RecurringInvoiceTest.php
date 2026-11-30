@@ -95,7 +95,7 @@ test('get recurring invoice', function () {
         'tax_type_id' => $taxType->id,
     ]);
 
-    getJson("api/v1/recurring-invoices/{$recurringInvoice->id}")
+    $response = getJson("api/v1/recurring-invoices/{$recurringInvoice->id}")
         ->assertOk()
         ->assertJsonPath('data.items.0.taxes.0.type', 'MODULE')
         ->assertJsonStructure([
@@ -113,6 +113,10 @@ test('get recurring invoice', function () {
                 ],
             ],
         ]);
+
+    if ($recurringInvoice->creator_id !== null) {
+        expect($response->json('data.creator.id'))->toBe($recurringInvoice->creator_id);
+    }
 });
 
 test('update user using a form request', function () {
@@ -236,8 +240,19 @@ test('show recurring invoice with multiple generated invoices loads without lazy
         'customer_id' => $recurringInvoice->customer_id,
     ]);
 
+    $taxType = \App\Models\TaxType::factory()->create(['company_id' => $recurringInvoice->company_id]);
+    $tax = \App\Models\Tax::factory()->create([
+        'invoice_id' => $invoice1->id,
+        'tax_type_id' => $taxType->id,
+        'invoice_item_id' => null,
+    ]);
+
     $response = getJson("api/v1/recurring-invoices/{$recurringInvoice->id}");
     $response->assertOk();
     $invoices = $response->json('data.invoices');
     expect($invoices)->toHaveCount(2);
+    expect($invoices[0]['taxes'][0]['id'])->toBe($tax->id);
+    if ($recurringInvoice->creator_id !== null) {
+        expect($response->json('data.creator.id'))->toBe($recurringInvoice->creator_id);
+    }
 });

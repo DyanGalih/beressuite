@@ -19,7 +19,9 @@ class ExpensesController extends Controller
 
         $expenses = Expense::with([
                 'category',
+                'customer.currency',
                 'creator',
+                'paymentMethod',
                 'fields.customField',
                 'fields.company',
                 'company',

@@ -18,9 +18,9 @@ class EstimatesController extends Controller
         $limit = $request->input('limit', 10);
 
         $estimates = Estimate::with([
-                'items.taxes.taxType',
+                'items.taxes.taxType.company',
                 'customer.currency',
-                'taxes.taxType',
+                'taxes.taxType.company',
                 'taxes.currency',
                 'creator',
                 'company',

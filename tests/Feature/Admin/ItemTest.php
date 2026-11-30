@@ -56,6 +56,28 @@ test('create item', function () {
     $response->assertOk();
 });
 
+test('create item with collective_tax in taxes payload succeeds under strict mode', function () {
+    $taxRaw1 = Tax::factory()->raw();
+    $taxRaw1['collective_tax'] = 0;
+    $taxRaw2 = Tax::factory()->raw();
+    $taxRaw2['collective_tax'] = 0;
+
+    $item = Item::factory()->raw([
+        'taxes' => [
+            $taxRaw1,
+            $taxRaw2,
+        ],
+    ]);
+
+    $response = postJson('api/v1/items', $item);
+
+    $response->assertOk();
+    $this->assertDatabaseHas('items', [
+        'name' => $item['name'],
+        'company_id' => $item['company_id'],
+    ]);
+});
+
 test('store validates using a form request', function () {
     $this->assertActionUsesFormRequest(
         ItemsController::class,

@@ -166,4 +166,7 @@ test('users index lists multiple users with companies without lazy loading viola
 
     expect($response->json('data'))->not->toBeEmpty();
     expect($response->json('data.0.companies'))->not->toBeNull();
+    // Company address relation is eager loaded
+    $firstCompany = $response->json('data.0.companies.0');
+    expect($firstCompany)->toBeArray();
 });
