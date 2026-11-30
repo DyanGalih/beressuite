@@ -26,7 +26,7 @@ class PaymentsController extends Controller
                 'company',
                 'currency',
                 'transaction',
-                'fields.customField',
+                'fields.customField.company',
                 'fields.company',
             ])
             ->whereCustomer(Auth::guard('customer')->id())
@@ -65,7 +65,7 @@ class PaymentsController extends Controller
             'company',
             'currency',
             'transaction',
-            'fields.customField',
+            'fields.customField.company',
             'fields.company',
         ]);
 

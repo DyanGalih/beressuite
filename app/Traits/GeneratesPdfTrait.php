@@ -227,6 +227,10 @@ trait GeneratesPdfTrait
             return '';
         }
 
+        if (str_contains($format, '{')) {
+            $this->loadMissing(['fields.customField', 'customer.fields.customField']);
+        }
+
         $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
 
         $str = nl2br(strtr($format, $values));

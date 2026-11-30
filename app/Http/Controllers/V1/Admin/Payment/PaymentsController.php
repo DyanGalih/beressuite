@@ -82,7 +82,7 @@ class PaymentsController extends Controller
         $this->authorize('view', $payment);
 
         $payment->load([
-            'fields.customField',
+            'fields.customField.company',
             'fields.company',
         ]);
 

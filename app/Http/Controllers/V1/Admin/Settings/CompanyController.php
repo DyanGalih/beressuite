@@ -19,7 +19,7 @@ class CompanyController extends Controller
     {
         $user = $request->user();
 
-        $user->load('companies');
+        $user->load('companies.address.country');
 
         return new UserResource($user);
     }
@@ -30,7 +30,7 @@ class CompanyController extends Controller
 
         $user->update($request->validated());
 
-        $user->load('companies');
+        $user->load('companies.address.country');
 
         return new UserResource($user);
     }
@@ -101,7 +101,7 @@ class CompanyController extends Controller
                 ->toMediaCollection('admin_avatar');
         }
 
-        $user->load('companies');
+        $user->load('companies.address.country');
 
         return new UserResource($user);
     }
