@@ -212,13 +212,33 @@ test('estimate mark as rejected', function () {
 });
 
 test('create invoice from estimate', function () {
-    $estimate = Estimate::factory()->create([
-        'estimate_date' => '1988-07-18',
-        'expiry_date' => '1988-08-18',
+    $estimateData = Estimate::factory()->raw([
+        'estimate_number' => 'EST-000006',
+        'tax_per_item' => 'YES',
+        'items' => [
+            EstimateItem::factory()->raw([
+                'taxes' => [Tax::factory()->raw()],
+            ]),
+        ],
     ]);
 
-    $response = postJson("api/v1/estimates/{$estimate->id}/convert-to-invoice")
+    $estimateResponse = postJson('api/v1/estimates', $estimateData)
+        ->assertStatus(201);
+
+    $estimateId = $estimateResponse->json('data.id');
+
+    $response = postJson("api/v1/estimates/{$estimateId}/convert-to-invoice")
         ->assertStatus(200);
+
+    $this->assertDatabaseHas('invoices', [
+        'customer_id' => $estimateData['customer_id'],
+    ]);
+
+    $invoiceId = $response->json('data.id');
+    $this->assertDatabaseHas('invoice_items', [
+        'invoice_id' => $invoiceId,
+        'name' => $estimateData['items'][0]['name'],
+    ]);
 });
 
 test('delete multiple estimates using a form request', function () {
