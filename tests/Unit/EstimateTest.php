@@ -113,6 +113,16 @@ test('create items', function () {
 
     $item = EstimateItem::factory()->raw([
         'estimate_id' => $estimate->id,
+        'title' => 'Display title',
+        'totalTax' => 10,
+        'taxes' => [
+            Tax::factory()->raw([
+                'type' => 'GENERAL',
+                'tax_type' => 'VAT',
+                'currency' => 'USD',
+                'collective_tax' => false,
+            ]),
+        ],
     ]);
 
     array_push($items, $item);
@@ -137,10 +147,18 @@ test('create taxes', function () {
 
     $tax1 = Tax::factory()->raw([
         'estimate_id' => $estimate->id,
+        'type' => 'GENERAL',
+        'tax_type' => 'VAT',
+        'currency' => 'USD',
+        'collective_tax' => false,
     ]);
 
     $tax2 = Tax::factory()->raw([
         'estimate_id' => $estimate->id,
+        'type' => 'GENERAL',
+        'tax_type' => 'VAT',
+        'currency' => 'USD',
+        'collective_tax' => false,
     ]);
 
     array_push($taxes, $tax1);

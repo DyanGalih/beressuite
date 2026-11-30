@@ -7,6 +7,8 @@ use App\Data\Estimate\EstimateData;
 use App\Models\CompanySetting;
 use App\Models\Estimate;
 use App\Models\ExchangeRateLog;
+use App\Models\InvoiceItem;
+use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -130,6 +132,7 @@ class CreateEstimate implements Action
                 'taxes',
                 'custom_fields',
             ]);
+            $attributes = InvoiceItem::filterItemPayload($attributes);
             $attributes['company_id'] = $estimate->company_id;
             $attributes['exchange_rate'] = $exchangeRate;
             $attributes['base_price'] = ($attributes['price'] ?? 0) * $exchangeRate;
@@ -153,6 +156,7 @@ class CreateEstimate implements Action
                     'estimate_item_id',
                     'recurring_invoice_id',
                 ]);
+                $tax = Tax::filterTaxPayload($tax);
                 $tax['company_id'] = $estimate->company_id;
                 $tax['exchange_rate'] = $exchangeRate;
                 $tax['base_amount'] = $tax['amount'] * $exchangeRate;
@@ -187,6 +191,7 @@ class CreateEstimate implements Action
                 'estimate_item_id',
                 'recurring_invoice_id',
             ]);
+            $attributes = Tax::filterTaxPayload($attributes);
             $attributes['company_id'] = $estimate->company_id;
             $attributes['exchange_rate'] = $exchangeRate;
             $attributes['base_amount'] = $attributes['amount'] * $exchangeRate;

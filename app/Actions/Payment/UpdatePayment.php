@@ -26,7 +26,9 @@ class UpdatePayment implements Action
             $payload = $data->rawPayload;
             $amount = $data->amount;
             $customerId = $data->customer_id;
-            $invoiceId = $data->invoice_id;
+            $invoiceId = array_key_exists('invoice_id', $payload)
+                ? $data->invoice_id
+                : $payment->invoice_id;
 
             if (empty($payload)) {
                 $payload = [

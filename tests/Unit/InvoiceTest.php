@@ -135,6 +135,16 @@ test('create items', function () {
 
     $item = InvoiceItem::factory()->raw([
         'invoice_id' => $invoice->id,
+        'title' => 'Display title',
+        'totalTax' => 10,
+        'taxes' => [
+            Tax::factory()->raw([
+                'type' => 'GENERAL',
+                'tax_type' => 'VAT',
+                'currency' => 'USD',
+                'collective_tax' => false,
+            ]),
+        ],
     ]);
 
     array_push($items, $item);
@@ -158,6 +168,10 @@ test('create taxes', function () {
 
     $tax = Tax::factory()->raw([
         'invoice_id' => $invoice->id,
+        'type' => 'GENERAL',
+        'tax_type' => 'VAT',
+        'currency' => 'USD',
+        'collective_tax' => false,
     ]);
 
     array_push($taxes, $tax);

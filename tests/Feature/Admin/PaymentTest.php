@@ -99,6 +99,36 @@ test('update payment', function () {
     ]);
 });
 
+test('update payment preserves invoice when invoice_id is omitted', function () {
+    $invoice = Invoice::factory()->create([
+        'due_amount' => 100,
+        'exchange_rate' => 1,
+    ]);
+    $payment = Payment::factory()->create([
+        'invoice_id' => $invoice->id,
+        'customer_id' => $invoice->customer_id,
+        'company_id' => $invoice->company_id,
+        'amount' => 25,
+        'exchange_rate' => 1,
+    ]);
+
+    $payload = Payment::factory()->raw([
+        'payment_number' => 'PAY-OMITTED-INVOICE',
+        'customer_id' => $payment->customer_id,
+        'payment_method_id' => $payment->payment_method_id,
+        'amount' => $payment->amount,
+        'exchange_rate' => 1,
+    ]);
+    unset($payload['invoice_id']);
+
+    putJson("api/v1/payments/{$payment->id}", $payload)->assertOk();
+
+    $this->assertDatabaseHas('payments', [
+        'id' => $payment->id,
+        'invoice_id' => $invoice->id,
+    ]);
+});
+
 test('update validates using a form request', function () {
     $this->assertActionUsesFormRequest(
         PaymentsController::class,
