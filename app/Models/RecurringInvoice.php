@@ -243,11 +243,14 @@ class RecurringInvoice extends Model
     {
         foreach ($invoiceItems as $invoiceItem) {
             $invoiceItem['company_id'] = $recurringInvoice->company_id;
-            $item = $recurringInvoice->items()->create($invoiceItem);
-            if (array_key_exists('taxes', $invoiceItem) && $invoiceItem['taxes']) {
-                foreach ($invoiceItem['taxes'] as $tax) {
+            $taxes = $invoiceItem['taxes'] ?? [];
+            $itemPayload = InvoiceItem::filterItemPayload($invoiceItem);
+            $item = $recurringInvoice->items()->create($itemPayload);
+            if (! empty($taxes)) {
+                foreach ($taxes as $tax) {
                     $tax['company_id'] = $recurringInvoice->company_id;
                     if (gettype($tax['amount']) !== "NULL") {
+                        unset($tax['collective_tax']);
                         $item->taxes()->create($tax);
                     }
                 }

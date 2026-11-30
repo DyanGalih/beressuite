@@ -37,16 +37,19 @@ test('retrieve notes', function () {
 test('create note', function () {
     $note = Note::factory()->raw();
 
-    postJson('/api/v1/notes', $note)->assertStatus(201);
+    $response = postJson('/api/v1/notes', $note)->assertStatus(201);
 
+    expect($response->json('data.company'))->not->toBeNull();
     $this->assertDatabaseHas('notes', $note);
 });
 
 test('retrieve note', function () {
     $note = Note::factory()->create();
 
-    getJson("/api/v1/notes/{$note->id}")
+    $response = getJson("/api/v1/notes/{$note->id}")
         ->assertStatus(200);
+
+    expect($response->json('data.company'))->not->toBeNull();
 });
 
 test('update note', function () {
@@ -54,9 +57,10 @@ test('update note', function () {
 
     $data = Note::factory()->raw();
 
-    putJson("/api/v1/notes/{$note->id}", $data)
+    $response = putJson("/api/v1/notes/{$note->id}", $data)
         ->assertStatus(200);
 
+    expect($response->json('data.company'))->not->toBeNull();
     $this->assertDatabaseHas('notes', $data);
 });
 

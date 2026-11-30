@@ -32,6 +32,24 @@ class InvoiceItem extends Model
         ];
     }
 
+    public static function filterItemPayload(array $payload): array
+    {
+        $nonColumnKeys = [
+            'title',
+            'totalTax',
+            'totalSimpleTax',
+            'totalCompoundTax',
+            'sub_total',
+            'sales_tax_type',
+            'sales_tax_address_type',
+            'taxes',
+            'custom_fields',
+            'collective_tax',
+        ];
+
+        return array_diff_key($payload, array_flip($nonColumnKeys));
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);

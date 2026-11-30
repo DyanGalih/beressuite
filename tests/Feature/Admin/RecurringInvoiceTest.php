@@ -69,7 +69,15 @@ test('store recurring invoice with extra frontend store fields succeeds without 
         'invoice_template_id' => 1,
     ]);
     $recurringInvoice['items'] = [
-        InvoiceItem::factory()->raw()
+        array_merge(InvoiceItem::factory()->raw(), [
+            'title' => 'Item title',
+            'totalTax' => 0,
+            'totalSimpleTax' => 0,
+            'totalCompoundTax' => 0,
+            'sub_total' => 100,
+            'sales_tax_type' => null,
+            'sales_tax_address_type' => null,
+        ])
     ];
 
     postJson('api/v1/recurring-invoices', $recurringInvoice)

@@ -47,6 +47,8 @@ class ExchangeRateProviderController extends Controller
         if ($checkConverterApi->status() == 200) {
             $exchangeRateProvider = ExchangeRateProvider::createFromRequest($request);
 
+            $exchangeRateProvider->loadMissing('company');
+
             return new ExchangeRateProviderResource($exchangeRateProvider);
         }
 
@@ -102,6 +104,8 @@ class ExchangeRateProviderController extends Controller
             }
 
             $exchangeRateProvider->updateFromRequest($request);
+
+            $exchangeRateProvider->loadMissing('company');
 
             return new ExchangeRateProviderResource($exchangeRateProvider);
         }

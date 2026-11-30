@@ -318,19 +318,23 @@ class Estimate extends Model implements HasMedia
             $estimateItem['base_tax'] = ($estimate->tax ?? $estimateItem['tax'] ?? 0) * $exchange_rate;
             $estimateItem['base_total'] = ($estimateItem['total'] ?? 0) * $exchange_rate;
 
-            $item = $estimate->items()->create($estimateItem);
+            $taxes = $estimateItem['taxes'] ?? [];
+            $customFields = $estimateItem['custom_fields'] ?? [];
+            $itemPayload = InvoiceItem::filterItemPayload($estimateItem);
+            $item = $estimate->items()->create($itemPayload);
 
-            if (array_key_exists('taxes', $estimateItem) && $estimateItem['taxes']) {
-                foreach ($estimateItem['taxes'] as $tax) {
+            if (! empty($taxes)) {
+                foreach ($taxes as $tax) {
                     if (gettype($tax['amount']) !== 'NULL') {
+                        unset($tax['collective_tax']);
                         $tax['company_id'] = $companyId;
                         $item->taxes()->create($tax);
                     }
                 }
             }
 
-            if (array_key_exists('custom_fields', $estimateItem) && $estimateItem['custom_fields']) {
-                $item->addCustomFields($estimateItem['custom_fields']);
+            if (! empty($customFields)) {
+                $item->addCustomFields($customFields);
             }
         }
     }
