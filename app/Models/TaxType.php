@@ -39,12 +39,12 @@ class TaxType extends Model
 
     public function scopeWhereCompany(Builder $query, int|string|null $company_id = null): Builder
     {
-        return $query->where('company_id', $company_id ?? request()->header('company'));
+        return $query->where('company_id', $company_id);
     }
 
     public function scopeWhereTaxType(Builder $query, int|string $tax_type_id): Builder
     {
-        return $query->orWhere('id', $tax_type_id);
+        return $query->where('id', $tax_type_id);
     }
 
     public function scopeApplyFilters(Builder $query, array $filters): void

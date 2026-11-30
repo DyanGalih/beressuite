@@ -27,7 +27,7 @@ class SettingsPolicy
 
     public function manageFileDisk(User $user)
     {
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
         }
 
@@ -36,7 +36,7 @@ class SettingsPolicy
 
     public function manageEmailConfig(User $user)
     {
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
         }
 
@@ -45,7 +45,7 @@ class SettingsPolicy
 
     public function manageSettings(User $user)
     {
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
         }
 

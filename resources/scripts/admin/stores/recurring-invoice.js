@@ -125,7 +125,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
             .then((response) => {
               this.recurringInvoices = [
                 ...this.recurringInvoices,
-                response.data.recurringInvoice,
+                response.data.data,
               ]
               const notificationStore = useNotificationStore()
 
@@ -402,7 +402,6 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
             this.isFetchingInitialSettings = false
           })
           .catch((err) => {
-            console.log(err)
             handleError(err)
           })
       },

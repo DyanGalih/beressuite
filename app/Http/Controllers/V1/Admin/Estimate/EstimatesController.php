@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Admin\Estimate;
 
 use App\Actions\Estimate\CreateEstimate;
 use App\Actions\Estimate\DeleteEstimates;
+use App\Actions\Estimate\SendEstimate;
 use App\Actions\Estimate\UpdateEstimate;
 use App\Data\Estimate\EstimateData;
 use App\Data\Estimate\EstimateTableData;
@@ -27,7 +28,7 @@ class EstimatesController extends Controller
 
         $limit = $request->input('limit', 10);
 
-        $estimates = Estimate::whereCompany()
+        $estimates = Estimate::whereCompany($request->header('company'))
             ->with(['customer.currency', 'currency'])
             ->join('customers', 'customers.id', '=', 'estimates.customer_id')
             ->applyFilters($request->all())
@@ -53,24 +54,31 @@ class EstimatesController extends Controller
 
         return (JsonResource::collection($estimates))
             ->additional(['meta' => [
-                'estimate_total_count' => Estimate::whereCompany()->count(),
+                'estimate_total_count' => Estimate::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
-    public function store(EstimatesRequest $request): EstimateResource
+    public function store(EstimatesRequest $request): EstimateResource|JsonResponse
     {
         $this->authorize('create', Estimate::class);
 
         $data = EstimateData::fromRequest($request);
         $estimate = (new CreateEstimate())($data, $request->header('company'));
 
-        if ($request->has('estimateSend')) {
-            $estimate->send($request->title, $request->body);
+        if ($data->estimateSend) {
+            (new SendEstimate())($estimate, $request->only([
+                'from',
+                'to',
+                'subject',
+                'body',
+            ]));
         }
 
-        GenerateEstimatePdfJob::dispatch($estimate);
+        GenerateEstimatePdfJob::dispatch($estimate)->afterCommit();
 
-        return new EstimateResource($estimate);
+        return (new EstimateResource($estimate))
+            ->response()
+            ->setStatusCode(201);
     }
 
     public function show(Request $request, Estimate $estimate): EstimateResource
@@ -102,7 +110,7 @@ class EstimatesController extends Controller
         $data = EstimateData::fromRequest($request);
         $estimate = (new UpdateEstimate())($estimate, $data, $request->header('company'));
 
-        GenerateEstimatePdfJob::dispatch($estimate, true);
+        GenerateEstimatePdfJob::dispatch($estimate, true)->afterCommit();
 
         return new EstimateResource($estimate);
     }

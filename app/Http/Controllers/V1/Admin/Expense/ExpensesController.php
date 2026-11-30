@@ -29,7 +29,7 @@ class ExpensesController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $expenses = Expense::whereCompany()
+        $expenses = Expense::whereCompany($request->header('company'))
             ->with(['category', 'customer.currency', 'currency', 'media'])
             ->leftJoin('customers', 'customers.id', '=', 'expenses.customer_id')
             ->join('expense_categories', 'expense_categories.id', '=', 'expenses.expense_category_id')
@@ -54,7 +54,7 @@ class ExpensesController extends Controller
 
         return (JsonResource::collection($expenses))
             ->additional(['meta' => [
-                'expense_total_count' => Expense::whereCompany()->count(),
+                'expense_total_count' => Expense::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
@@ -66,7 +66,7 @@ class ExpensesController extends Controller
         $this->authorize('create', Expense::class);
 
         $data = ExpenseData::fromRequest($request);
-        $expense = (new CreateExpense())($data, $request, $request->header('company'));
+        $expense = (new CreateExpense())($data, $request->file('attachment_receipt'), $request->header('company'));
 
         return new ExpenseResource($expense);
     }
@@ -96,7 +96,7 @@ class ExpensesController extends Controller
         $this->authorize('update', $expense);
 
         $data = ExpenseData::fromRequest($request);
-        (new UpdateExpense())($expense, $data, $request, $request->header('company'));
+        $expense = (new UpdateExpense())($expense, $data, $request->file('attachment_receipt'));
 
         return new ExpenseResource($expense);
     }

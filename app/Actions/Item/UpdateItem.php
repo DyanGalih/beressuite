@@ -16,6 +16,7 @@ class UpdateItem implements Action
 
             $companyId = $item->company_id;
             $payload['company_id'] = $item->company_id;
+            unset($payload['taxes']);
 
             $item->update($payload);
             $item->taxes()->delete();

@@ -2,11 +2,6 @@
 
 namespace App\Models;
 
-use App\Actions\Customer\CreateCustomer;
-use App\Actions\Customer\DeleteCustomers;
-use App\Actions\Customer\UpdateCustomer;
-use App\Data\Customer\CustomerData;
-use App\Http\Requests\CustomerRequest;
 use App\Notifications\CustomerMailResetPasswordNotification;
 use App\Traits\HasCustomFieldsTrait;
 use Carbon\Carbon;
@@ -16,7 +11,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Http\Request;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Silber\Bouncer\Database\HasRolesAndAbilities;
@@ -142,63 +136,6 @@ class Customer extends Authenticatable implements HasMedia
         return 0;
     }
 
-    public static function deleteCustomers(iterable $ids): bool
-    {
-        return (new DeleteCustomers())((array) $ids);
-    }
-
-    public static function createCustomer(Request $request): self
-    {
-        $data = $request instanceof CustomerRequest
-            ? CustomerData::fromRequest($request)
-            : new CustomerData(
-                name: (string) $request->input('name'),
-                email: $request->input('email'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                password: $request->input('password'),
-                phone: $request->input('phone'),
-                company_name: $request->input('company_name'),
-                contact_name: $request->input('contact_name'),
-                website: $request->input('website'),
-                prefix: $request->input('prefix'),
-                enable_portal: (bool) $request->input('enable_portal', false),
-                shipping: (array) $request->input('shipping'),
-                billing: (array) $request->input('billing'),
-                shippingAddress: $request->input('shipping') && method_exists($request, 'hasAddress') && $request->hasAddress($request->shipping) ? $request->getShippingAddress() : null,
-                billingAddress: $request->input('billing') && method_exists($request, 'hasAddress') && $request->hasAddress($request->billing) ? $request->getBillingAddress() : null,
-                customFields: (array) ($request->input('customFields') ?? []),
-                rawPayload: method_exists($request, 'getCustomerPayload') ? $request->getCustomerPayload() : $request->all(),
-            );
-
-        return (new CreateCustomer())($data, $request->header('company'));
-    }
-
-    public static function updateCustomer(Request $request, self $customer): self|string
-    {
-        $data = $request instanceof CustomerRequest
-            ? CustomerData::fromRequest($request)
-            : new CustomerData(
-                name: (string) $request->input('name'),
-                email: $request->input('email'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                password: $request->input('password'),
-                phone: $request->input('phone'),
-                company_name: $request->input('company_name'),
-                contact_name: $request->input('contact_name'),
-                website: $request->input('website'),
-                prefix: $request->input('prefix'),
-                enable_portal: (bool) $request->input('enable_portal', false),
-                shipping: (array) $request->input('shipping'),
-                billing: (array) $request->input('billing'),
-                shippingAddress: $request->input('shipping') && method_exists($request, 'hasAddress') && $request->hasAddress($request->shipping) ? $request->getShippingAddress() : null,
-                billingAddress: $request->input('billing') && method_exists($request, 'hasAddress') && $request->hasAddress($request->billing) ? $request->getBillingAddress() : null,
-                customFields: (array) ($request->input('customFields') ?? []),
-                rawPayload: method_exists($request, 'getCustomerPayload') ? $request->getCustomerPayload() : $request->all(),
-            );
-
-        return (new UpdateCustomer())($customer, $data, $request->header('company'));
-    }
-
     public function scopePaginateData($query, $limit): mixed
     {
         if ($limit == 'all') {
@@ -208,9 +145,9 @@ class Customer extends Authenticatable implements HasMedia
         return $query->paginate($limit);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string|null $company): Builder
     {
-        return $query->where('customers.company_id', request()->header('company'));
+        return $query->where('customers.company_id', $company);
     }
 
     public function scopeWhereContactName(Builder $query, string $contactName): Builder
@@ -244,9 +181,9 @@ class Customer extends Authenticatable implements HasMedia
         return $query->where('phone', 'LIKE', '%'.$phone.'%');
     }
 
-    public function scopeWhereCustomer(Builder $query, int|string $customer_id): void
+    public function scopeWhereCustomer(Builder $query, int|string $customer_id): Builder
     {
-        $query->orWhere('customers.id', $customer_id);
+        return $query->where('customers.id', $customer_id);
     }
 
     public function scopeApplyInvoiceFilters(Builder $query, array $filters): void

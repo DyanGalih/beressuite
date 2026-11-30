@@ -10,15 +10,17 @@ use App\Models\InvoiceItem;
 use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Vinkla\Hashids\Facades\Hashids;
 
 class ConvertEstimateToInvoice implements Action
 {
-    public function __invoke(Estimate $estimate, int|string|null $companyId = null): Invoice
-    {
-        return DB::transaction(function () use ($estimate, $companyId): Invoice {
+    public function __invoke(
+        Estimate $estimate,
+        int|string|null $companyId = null,
+        int|string|null $creatorId = null
+    ): Invoice {
+        return DB::transaction(function () use ($estimate, $companyId, $creatorId): Invoice {
             $companyId = $companyId ?? $estimate->company_id;
 
             $estimate->load(['items', 'items.taxes', 'customer', 'taxes']);
@@ -51,7 +53,7 @@ class ConvertEstimateToInvoice implements Action
             $exchangeRate = $estimate->exchange_rate;
 
             $invoice = Invoice::create([
-                'creator_id' => Auth::id(),
+                'creator_id' => $creatorId,
                 'invoice_date' => $invoiceDate->format('Y-m-d'),
                 'due_date' => $dueDate,
                 'invoice_number' => $serial->getNextNumber(),

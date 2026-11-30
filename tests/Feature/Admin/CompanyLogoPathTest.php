@@ -125,7 +125,7 @@ test('Invoice::getPDFData uses browser-loadable URL for HTML previews with local
     request()->merge(['preview' => '1']);
 
     try {
-        $view = $invoice->getPDFData();
+        $view = $invoice->getPDFData(true);
         $sharedLogo = view()->shared('logo');
 
         expect($view)->toBeInstanceOf(\Illuminate\Contracts\View\View::class)

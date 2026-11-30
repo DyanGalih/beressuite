@@ -256,7 +256,7 @@ class Company extends Model implements HasMedia
         Unit::create(['name' => 'pc', 'company_id' => $this->id]);
     }
 
-    public function setupDefaultSettings(): void
+    public function setupDefaultSettings(int|string $currencyId = 13): void
     {
         $defaultInvoiceEmailBody = 'You have received a new invoice from <b>{COMPANY_NAME}</b>.</br> Please download using the button below:';
         $defaultEstimateEmailBody = 'You have received a new estimate from <b>{COMPANY_NAME}</b>.</br> Please download using the button below:';
@@ -282,7 +282,7 @@ class Company extends Model implements HasMedia
             'estimate_billing_address_format' => $billingAddressFormat,
             'payment_company_address_format' => $companyAddressFormat,
             'payment_from_customer_address_format' => $paymentFromCustomerAddress,
-            'currency' => request()->currency ?? 13,
+            'currency' => $currencyId,
             'time_zone' => 'Asia/Kolkata',
             'language' => 'en',
             'fiscal_year' => '1-12',
@@ -317,12 +317,12 @@ class Company extends Model implements HasMedia
         CompanySetting::setSettings($settings, $this->id);
     }
 
-    public function setupDefaultData(): bool
+    public function setupDefaultData(int|string $currencyId = 13): bool
     {
         $this->setupRoles();
         $this->setupDefaultPaymentMethods();
         $this->setupDefaultUnits();
-        $this->setupDefaultSettings();
+        $this->setupDefaultSettings($currencyId);
 
         return true;
     }

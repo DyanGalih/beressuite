@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Admin\Invoice;
 
 use App\Actions\Invoice\CreateInvoice;
 use App\Actions\Invoice\DeleteInvoices;
+use App\Actions\Invoice\SendInvoice;
 use App\Actions\Invoice\UpdateInvoice;
 use App\Data\Invoice\InvoiceData;
 use App\Data\Invoice\InvoiceTableData;
@@ -27,7 +28,7 @@ class InvoicesController extends Controller
 
         $limit = $request->input('limit', 10);
 
-        $invoices = Invoice::whereCompany()
+        $invoices = Invoice::whereCompany($request->header('company'))
             ->with(['customer.currency', 'currency'])
             ->join('customers', 'customers.id', '=', 'invoices.customer_id')
             ->applyFilters($request->all())
@@ -56,11 +57,11 @@ class InvoicesController extends Controller
 
         return (JsonResource::collection($invoices))
             ->additional(['meta' => [
-                'invoice_total_count' => Invoice::whereCompany()->count(),
+                'invoice_total_count' => Invoice::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
-    public function store(InvoicesRequest $request, CreateInvoice $createInvoice): InvoiceResource
+    public function store(InvoicesRequest $request, CreateInvoice $createInvoice, SendInvoice $sendInvoice): InvoiceResource
     {
         $this->authorize('create', Invoice::class);
 
@@ -68,10 +69,15 @@ class InvoicesController extends Controller
         $invoice = $createInvoice($data, $request->header('company'));
 
         if ($data->invoiceSend) {
-            $invoice->send($data->subject, $data->body);
+            $sendInvoice($invoice, $request->only([
+                'from',
+                'to',
+                'subject',
+                'body',
+            ]));
         }
 
-        GenerateInvoicePdfJob::dispatch($invoice);
+        GenerateInvoicePdfJob::dispatch($invoice)->afterCommit();
 
         return new InvoiceResource($invoice);
     }
@@ -109,7 +115,7 @@ class InvoicesController extends Controller
             return respondJson($result, $result);
         }
 
-        GenerateInvoicePdfJob::dispatch($result, true);
+        GenerateInvoicePdfJob::dispatch($result, true)->afterCommit();
 
         return new InvoiceResource($result);
     }

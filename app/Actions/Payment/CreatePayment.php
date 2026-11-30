@@ -9,15 +9,23 @@ use App\Models\ExchangeRateLog;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\SerialNumberFormatter;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Vinkla\Hashids\Facades\Hashids;
 
 class CreatePayment implements Action
 {
-    public function __invoke(PaymentData $data, int|string|null $companyId = null): Payment
-    {
-        return DB::transaction(function () use ($data, $companyId): Payment {
+    public function __invoke(
+        array|PaymentData $data,
+        mixed $companyId = null,
+        iterable|object|null $customFields = null
+    ): Payment {
+        if ($data instanceof PaymentData) {
+            $companyId ??= $data->rawPayload['company_id'] ?? null;
+            $customFields ??= $data->customFields;
             $payload = $data->rawPayload;
+            $amount = $data->amount;
+            $invoiceId = $data->invoice_id;
 
             if (empty($payload)) {
                 $exchangeRate = $data->exchange_rate ?? 1;
@@ -25,35 +33,38 @@ class CreatePayment implements Action
                     'company_id' => $companyId,
                     'payment_date' => $data->payment_date,
                     'payment_number' => $data->payment_number,
-                    'amount' => $data->amount,
-                    'base_amount' => $data->amount * $exchangeRate,
+                    'amount' => $amount,
+                    'base_amount' => $amount * $exchangeRate,
                     'customer_id' => $data->customer_id,
                     'payment_method_id' => $data->payment_method_id,
-                    'invoice_id' => $data->invoice_id,
+                    'invoice_id' => $invoiceId,
                     'notes' => $data->notes,
                     'currency_id' => $data->currency_id,
                     'exchange_rate' => $exchangeRate,
                 ];
             }
+        } else {
+            $customFields ??= $data['customFields'] ?? null;
+            $payload = Arr::except($data, ['customFields']);
+            $amount = $payload['amount'];
+            $invoiceId = $payload['invoice_id'] ?? null;
+            $companyId ??= $payload['company_id'] ?? null;
+        }
 
-            $payload['amount'] = $data->amount;
-            if ($data->invoice_id !== null || array_key_exists('invoice_id', $payload)) {
-                $payload['invoice_id'] = $data->invoice_id;
-            }
-
-            if ($companyId === null) {
-                $companyId = $payload['company_id'] ?? null;
-            }
-
-            if ($companyId !== null && empty($payload['company_id'])) {
+        return DB::transaction(function () use ($payload, $amount, $invoiceId, $companyId, $customFields): Payment {
+            if ($companyId !== null) {
                 $payload['company_id'] = $companyId;
             }
+            $payload['amount'] = $amount;
+            if ($invoiceId !== null || array_key_exists('invoice_id', $payload)) {
+                $payload['invoice_id'] = $invoiceId;
+            }
 
-            if ($data->invoice_id) {
-                $invoice = Invoice::find($data->invoice_id);
-                if ($invoice) {
-                    $invoice->subtractInvoicePayment($data->amount);
-                }
+            if ($invoiceId !== null) {
+                Invoice::whereCompany($companyId)
+                    ->lockForUpdate()
+                    ->findOrFail($invoiceId)
+                    ->subtractInvoicePayment($amount);
             }
 
             $payment = Payment::create($payload);
@@ -69,24 +80,23 @@ class CreatePayment implements Action
             $payment->customer_sequence_number = $serial->nextCustomerSequenceNumber;
             $payment->save();
 
-            if ($companyId !== null) {
-                $companyCurrency = CompanySetting::getSetting('currency', $companyId);
-
-                if ((string) ($payload['currency_id'] ?? '') !== $companyCurrency) {
-                    ExchangeRateLog::addExchangeRateLog($payment);
-                }
+            $companyId ??= $payment->company_id;
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $payment->currency_id) !== (string) $companyCurrency) {
+                ExchangeRateLog::addExchangeRateLog($payment);
             }
 
-            if (! empty($data->customFields)) {
-                $payment->addCustomFields($data->customFields);
+            if ($customFields) {
+                $payment->addCustomFields($customFields);
             }
 
             return Payment::with([
                 'customer',
+                'company',
                 'invoice',
                 'paymentMethod',
                 'fields',
-            ])->find($payment->id);
+            ])->findOrFail($payment->id);
         });
     }
 }

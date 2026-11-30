@@ -245,7 +245,7 @@ export const useInvoiceStore = (useWindow = false) => {
           axios
             .post('/api/v1/invoices', data)
             .then((response) => {
-              this.invoices = [...this.invoices, response.data.invoice]
+              this.invoices = [...this.invoices, response.data.data]
 
               notificationStore.showNotification({
                 type: 'success',

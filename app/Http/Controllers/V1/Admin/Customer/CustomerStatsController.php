@@ -57,7 +57,7 @@ class CustomerStatsController extends Controller
                     'invoice_date',
                     [$start->format('Y-m-d'), $end->format('Y-m-d')]
                 )
-                    ->whereCompany()
+                    ->whereCompany($request->header('company'))
                     ->whereCustomer($customer->id)
                     ->sum('total') ?? 0
             );
@@ -67,7 +67,7 @@ class CustomerStatsController extends Controller
                     'expense_date',
                     [$start->format('Y-m-d'), $end->format('Y-m-d')]
                 )
-                    ->whereCompany()
+                    ->whereCompany($request->header('company'))
                     ->whereUser($customer->id)
                     ->sum('amount') ?? 0
             );
@@ -77,7 +77,7 @@ class CustomerStatsController extends Controller
                     'payment_date',
                     [$start->format('Y-m-d'), $end->format('Y-m-d')]
                 )
-                    ->whereCompany()
+                    ->whereCompany($request->header('company'))
                     ->whereCustomer($customer->id)
                     ->sum('amount') ?? 0
             );
@@ -99,21 +99,21 @@ class CustomerStatsController extends Controller
             'invoice_date',
             [$startDate->format('Y-m-d'), $start->format('Y-m-d')]
         )
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->whereCustomer($customer->id)
             ->sum('total');
         $totalReceipts = Payment::whereBetween(
             'payment_date',
             [$startDate->format('Y-m-d'), $start->format('Y-m-d')]
         )
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->whereCustomer($customer->id)
             ->sum('amount');
         $totalExpenses = Expense::whereBetween(
             'expense_date',
             [$startDate->format('Y-m-d'), $start->format('Y-m-d')]
         )
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->whereUser($customer->id)
             ->sum('amount');
         $netProfit = (int) $totalReceipts - (int) $totalExpenses;

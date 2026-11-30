@@ -29,9 +29,9 @@ class BootstrapController extends Controller
         $current_user->load('companies.address.country');
         $current_user_settings = $current_user->getAllSettings();
 
-        $main_menu = $this->generateMenu('main_menu', $current_user);
+        $main_menu = $this->generateMenu('main_menu', $current_user, $request->header('company'));
 
-        $setting_menu = $this->generateMenu('setting_menu', $current_user);
+        $setting_menu = $this->generateMenu('setting_menu', $current_user, $request->header('company'));
 
         $companies = $current_user->companies()->with('address.country')->get();
 

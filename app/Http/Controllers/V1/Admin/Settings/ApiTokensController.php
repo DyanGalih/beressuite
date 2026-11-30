@@ -17,9 +17,8 @@ class ApiTokensController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user && $user->isOwner(), 403, 'Only company owners can manage API tokens.');
-
         $companyId = (int) $request->header('company');
+        abort_unless($user && $user->isOwnerForCompany($companyId), 403, 'Only company owners can manage API tokens.');
 
         $tokens = PersonalAccessToken::query()
             ->where('company_id', $companyId)
@@ -64,9 +63,8 @@ class ApiTokensController extends Controller
     public function rotate(Request $request, int $token): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user && $user->isOwner(), 403, 'Only company owners can manage API tokens.');
-
         $companyId = (int) $request->header('company');
+        abort_unless($user && $user->isOwnerForCompany($companyId), 403, 'Only company owners can manage API tokens.');
 
         [$revokedId, $name, $abilities, $replacement] = DB::transaction(function () use ($user, $token, $companyId) {
             $existing = PersonalAccessToken::query()
@@ -107,9 +105,8 @@ class ApiTokensController extends Controller
     public function destroy(Request $request, int $token): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user && $user->isOwner(), 403, 'Only company owners can manage API tokens.');
-
         $companyId = (int) $request->header('company');
+        abort_unless($user && $user->isOwnerForCompany($companyId), 403, 'Only company owners can manage API tokens.');
 
         $existing = PersonalAccessToken::query()
             ->where('id', $token)

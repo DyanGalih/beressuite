@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\V1\Admin\Invoice;
 
+use App\Actions\Invoice\SendInvoice;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendInvoiceRequest;
 use App\Models\Invoice;
@@ -13,10 +14,8 @@ class SendInvoiceController extends Controller
     {
         $this->authorize('send invoice', $invoice);
 
-        $invoice->send($request->all());
+        $response = app(SendInvoice::class)($invoice, $request->validated());
 
-        return response()->json([
-            'success' => true,
-        ]);
+        return response()->json($response);
     }
 }

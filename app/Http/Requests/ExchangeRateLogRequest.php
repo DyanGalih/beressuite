@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\CompanySetting;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ExchangeRateLogRequest extends FormRequest
 {
@@ -29,7 +30,8 @@ class ExchangeRateLogRequest extends FormRequest
                 'required',
             ],
             'currency_id' => [
-                'required'
+                'required',
+                Rule::exists('currencies', 'id'),
             ]
         ];
     }

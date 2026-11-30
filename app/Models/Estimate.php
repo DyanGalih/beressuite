@@ -2,12 +2,7 @@
 
 namespace App\Models;
 
-use App\Actions\Estimate\CreateEstimate;
-use App\Actions\Estimate\DeleteEstimates;
-use App\Actions\Estimate\UpdateEstimate;
-use App\Data\Estimate\EstimateData;
-use App\Http\Requests\EstimatesRequest;
-use App\Mail\SendEstimateMail;
+use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -21,19 +16,21 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
-class Estimate extends Model implements HasMedia
+class Estimate extends Model implements HasMedia, AuditableContract
 {
     use HasFactory;
     use InteractsWithMedia;
     use GeneratesPdfTrait;
+    use Auditable;
+    use FinancialAuditable;
     use HasCustomFieldsTrait;
 
     public const STATUS_DRAFT = 'DRAFT';
@@ -86,6 +83,11 @@ class Estimate extends Model implements HasMedia
             'discount_val' => 'integer',
             'exchange_rate' => 'float',
         ];
+    }
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
     }
 
     public function getEstimatePdfUrlAttribute(): string
@@ -220,9 +222,9 @@ class Estimate extends Model implements HasMedia
         return $query->orderBy($orderByField, $orderBy);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        return $query->where('estimates.company_id', request()->header('company'));
+        return $query->where('estimates.company_id', $company);
     }
 
     public function scopeWhereCustomer(Builder $query, int|string $customer_id): Builder
@@ -239,152 +241,24 @@ class Estimate extends Model implements HasMedia
         return $query->paginate($limit);
     }
 
-    public static function createEstimate(Request $request): self
+    public function sendEstimateData(array $data, bool $withAttachment = true): array
     {
-        $data = $request instanceof EstimatesRequest
-            ? EstimateData::fromRequest($request)
-            : new EstimateData(
-                customer_id: (int) $request->input('customer_id'),
-                estimate_date: (string) $request->input('estimate_date'),
-                estimate_number: (string) $request->input('estimate_number'),
-                template_name: (string) $request->input('template_name'),
-                sub_total: (float) $request->input('sub_total'),
-                total: (float) $request->input('total'),
-                tax: (float) $request->input('tax'),
-                discount: (float) ($request->input('discount') ?? 0),
-                discount_val: (float) ($request->input('discount_val') ?? 0),
-                items: (array) ($request->input('items') ?? []),
-                expiry_date: $request->input('expiry_date'),
-                discount_type: $request->input('discount_type'),
-                exchange_rate: $request->input('exchange_rate'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                reference_number: $request->input('reference_number'),
-                notes: $request->input('notes'),
-                taxes: (array) ($request->input('taxes') ?? []),
-                customFields: (array) ($request->input('customFields') ?? []),
-                estimateSend: $request->has('estimateSend'),
-                rawPayload: method_exists($request, 'getEstimatePayload') ? $request->getEstimatePayload() : $request->all(),
-            );
-
-        return (new CreateEstimate())($data, $request->header('company'));
-    }
-
-    public function updateEstimate(Request $request): self
-    {
-        $data = $request instanceof EstimatesRequest
-            ? EstimateData::fromRequest($request)
-            : new EstimateData(
-                customer_id: (int) $request->input('customer_id'),
-                estimate_date: (string) $request->input('estimate_date'),
-                estimate_number: (string) $request->input('estimate_number'),
-                template_name: (string) $request->input('template_name'),
-                sub_total: (float) $request->input('sub_total'),
-                total: (float) $request->input('total'),
-                tax: (float) $request->input('tax'),
-                discount: (float) ($request->input('discount') ?? 0),
-                discount_val: (float) ($request->input('discount_val') ?? 0),
-                items: (array) ($request->input('items') ?? []),
-                expiry_date: $request->input('expiry_date'),
-                discount_type: $request->input('discount_type'),
-                exchange_rate: $request->input('exchange_rate'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                reference_number: $request->input('reference_number'),
-                notes: $request->input('notes'),
-                taxes: (array) ($request->input('taxes') ?? []),
-                customFields: (array) ($request->input('customFields') ?? []),
-                estimateSend: $request->has('estimateSend'),
-                rawPayload: method_exists($request, 'getEstimatePayload') ? $request->getEstimatePayload() : $request->all(),
-            );
-
-        return (new UpdateEstimate())($this, $data, $request->header('company'));
-    }
-
-    public static function deleteEstimates(array $ids): bool
-    {
-        return (new DeleteEstimates())($ids);
-    }
-
-    public static function createItems(self $estimate, array|Request $items, float|int|null $exchange_rate = 1.0, ?string $companyId = null): void
-    {
-        $estimateItems = $items instanceof Request ? $items->items : $items;
-        $companyId = $companyId ?? ($items instanceof Request ? $items->header('company') : $estimate->company_id);
-        $exchange_rate = (float) ($exchange_rate ?? $estimate->exchange_rate ?? 1.0);
-
-        foreach ($estimateItems as $estimateItem) {
-            $estimateItem['company_id'] = $companyId;
-            $estimateItem['exchange_rate'] = $exchange_rate;
-            $estimateItem['base_price'] = ($estimateItem['price'] ?? 0) * $exchange_rate;
-            $estimateItem['base_discount_val'] = ($estimateItem['discount_val'] ?? 0) * $exchange_rate;
-            $estimateItem['base_tax'] = ($estimate->tax ?? $estimateItem['tax'] ?? 0) * $exchange_rate;
-            $estimateItem['base_total'] = ($estimateItem['total'] ?? 0) * $exchange_rate;
-
-            $taxes = $estimateItem['taxes'] ?? [];
-            $customFields = $estimateItem['custom_fields'] ?? [];
-            $itemPayload = InvoiceItem::filterItemPayload($estimateItem);
-            $item = $estimate->items()->create($itemPayload);
-
-            if (! empty($taxes)) {
-                foreach ($taxes as $tax) {
-                    if (gettype($tax['amount']) !== 'NULL') {
-                        $tax['company_id'] = $companyId;
-                        $item->taxes()->create(Tax::filterTaxPayload($tax));
-                    }
-                }
-            }
-
-            if (! empty($customFields)) {
-                $item->addCustomFields($customFields);
-            }
-        }
-    }
-
-    public static function createTaxes(self $estimate, array|Request $taxes, float|int|null $exchange_rate = 1.0, ?string $companyId = null): void
-    {
-        $estimateTaxes = $taxes instanceof Request ? $taxes->taxes : $taxes;
-        $companyId = $companyId ?? ($taxes instanceof Request ? $taxes->header('company') : $estimate->company_id);
-        $exchange_rate = (float) ($exchange_rate ?? $estimate->exchange_rate ?? 1.0);
-
-        foreach ($estimateTaxes as $tax) {
-            if (gettype($tax['amount']) !== 'NULL') {
-                $tax['company_id'] = $companyId;
-                $tax['exchange_rate'] = $exchange_rate;
-                $tax['base_amount'] = $tax['amount'] * $exchange_rate;
-                $tax['currency_id'] = $estimate->currency_id;
-
-                $estimate->taxes()->create(Tax::filterTaxPayload($tax));
-            }
-        }
-    }
-
-    public function sendEstimateData(array $data): array
-    {
+        $data['company_id'] = $this->company_id;
         $data['estimate'] = $this->toArray();
-        $data['user'] = $this->customer->toArray();
-        $data['company'] = $this->company->toArray();
+        $data['user'] = $this->customer?->toArray() ?? [];
+        $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray() ?? [];
         $data['body'] = $this->getEmailBody($data['body']);
-        $data['attach']['data'] = ($this->getEmailAttachmentSetting()) ? $this->getPDFData() : null;
+        $data['attach'] = [
+            'enabled' => $this->getEmailAttachmentSetting(),
+            'data' => $withAttachment && $this->getEmailAttachmentSetting()
+                ? $this->getPDFData()
+                : null,
+        ];
 
         return $data;
     }
 
-    public function send(array $data): array
-    {
-        $data = $this->sendEstimateData($data);
-
-        if ($this->status == Estimate::STATUS_DRAFT) {
-            $this->status = Estimate::STATUS_SENT;
-            $this->save();
-        }
-
-        Mail::to($data['to'])->send(new SendEstimateMail($data));
-
-        return [
-            'success' => true,
-            'type' => 'send',
-        ];
-    }
-
-    public function getPDFData(): View|\Barryvdh\DomPDF\PDF
+    public function getPDFData(bool $preview = false): View|\Barryvdh\DomPDF\PDF
     {
         $this->loadMissing([
             'items.taxes',
@@ -421,7 +295,7 @@ class Estimate extends Model implements HasMedia
 
         App::setLocale($locale);
 
-        $logo = request()->has('preview') ? $company->logo : $company->logo_path;
+        $logo = $preview ? $company->logo : $company->logo_path;
 
         view()->share([
             'estimate' => $this,
@@ -434,7 +308,7 @@ class Estimate extends Model implements HasMedia
             'taxes' => $taxes,
         ]);
 
-        if (request()->has('preview')) {
+        if ($preview) {
             return view('app.pdf.estimate.'.$estimateTemplate);
         }
 

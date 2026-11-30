@@ -16,7 +16,9 @@ class GetActiveProviderController extends Controller
      */
     public function __invoke(Request $request, Currency $currency)
     {
-        $query = ExchangeRateProvider::whereCompany()->whereJsonContains('currencies', $currency->code)
+        $this->authorize('viewAny', ExchangeRateProvider::class);
+
+        $query = ExchangeRateProvider::whereCompany($request->header('company'))->whereJsonContains('currencies', $currency->code)
                 ->where('active', true)
                 ->get();
 

@@ -2,14 +2,19 @@
 
 namespace App\Models;
 
+use App\Traits\FinancialAuditable;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Vinkla\Hashids\Facades\Hashids;
 
-class Transaction extends Model
+class Transaction extends Model implements AuditableContract
 {
     use HasFactory;
+    use Auditable;
+    use FinancialAuditable;
 
     protected $guarded = [
         'id'
@@ -18,6 +23,11 @@ class Transaction extends Model
     protected $dates = [
         'transaction_date'
     ];
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
+    }
 
     public const PENDING = 'PENDING';
     public const FAILED = 'FAILED';

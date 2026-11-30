@@ -7,59 +7,69 @@ use App\Data\Invoice\InvoiceData;
 use App\Models\CompanySetting;
 use App\Models\ExchangeRateLog;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Vinkla\Hashids\Facades\Hashids;
 
 class CreateInvoice implements Action
 {
-    public function __invoke(InvoiceData $data, int|string|null $companyId = null): Invoice
-    {
-        return DB::transaction(function () use ($data, $companyId): Invoice {
-            $payload = $data->rawPayload;
+    public function __invoke(
+        array|InvoiceData $data,
+        mixed $items = [],
+        array $taxes = [],
+        iterable|object|null $customFields = null
+    ): Invoice {
+        if ($data instanceof InvoiceData) {
+            $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
 
-            $needsFallback = empty($payload) || (count($payload) === 1 && isset($payload['company_id'])) || ! isset($payload['customer_id']);
-            if ($needsFallback) {
-                $exchangeRate = $payload['exchange_rate'] ?? $data->exchange_rate ?? 1;
-                $payload = array_merge([
-                    'company_id' => $companyId,
-                    'customer_id' => $data->customer_id,
-                    'invoice_date' => $data->invoice_date,
-                    'invoice_number' => $data->invoice_number,
-                    'template_name' => $data->template_name,
-                    'sub_total' => $data->sub_total,
-                    'total' => $data->total,
-                    'tax' => $data->tax,
-                    'discount' => $data->discount,
-                    'discount_val' => $data->discount_val,
-                    'due_date' => $data->due_date,
-                    'due_amount' => $data->due_amount ?? $data->total,
-                    'base_discount_val' => ($data->discount_val ?? 0) * $exchangeRate,
-                    'base_sub_total' => ($data->sub_total ?? 0) * $exchangeRate,
-                    'base_total' => ($data->total ?? 0) * $exchangeRate,
-                    'base_tax' => ($data->tax ?? 0) * $exchangeRate,
-                    'base_due_amount' => ($data->due_amount ?? $data->total) * $exchangeRate,
-                    'discount_type' => $data->discount_type,
-                    'exchange_rate' => $exchangeRate,
-                    'currency_id' => $data->currency_id,
-                    'reference_number' => $data->reference_number,
-                    'notes' => $data->notes,
-                    'tax_per_item' => $data->tax_per_item,
-                    'discount_per_item' => $data->discount_per_item,
-                    'sales_tax_type' => $data->sales_tax_type,
-                    'sales_tax_address_type' => $data->sales_tax_address_type,
-                ], $payload);
-            }
+            return $this->persist(
+                $data->rawPayload,
+                $data->items,
+                $data->taxes ?? [],
+                $data->customFields,
+                $companyId,
+                (bool) $data->invoiceSend
+            );
+        }
 
-            if ($companyId === null) {
-                $companyId = $payload['company_id'] ?? null;
-            }
+        $invoiceItems = $data['items'] ?? (is_array($items) ? $items : []);
+        $invoiceTaxes = $data['taxes'] ?? $taxes;
+        $customFields ??= $data['customFields'] ?? null;
 
+        return $this->persist(
+            Arr::except($data, [
+                'items',
+                'taxes',
+                'customFields',
+                'invoiceSend',
+                'subject',
+                'body',
+            ]),
+            $invoiceItems,
+            $invoiceTaxes,
+            $customFields,
+            $data['company_id'] ?? null,
+            (bool) ($data['invoiceSend'] ?? false)
+        );
+    }
+
+    private function persist(
+        array $payload,
+        iterable $items,
+        iterable $taxes,
+        iterable|object|null $customFields,
+        int|string|null $companyId,
+        bool $send
+    ): Invoice {
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send): Invoice {
             if ($companyId !== null && empty($payload['company_id'])) {
                 $payload['company_id'] = $companyId;
             }
 
-            if ($data->invoiceSend) {
+            if ($send) {
                 $payload['status'] = Invoice::STATUS_SENT;
             }
 
@@ -76,22 +86,18 @@ class CreateInvoice implements Action
             $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
             $invoice->save();
 
-            Invoice::createItems($invoice, $data->items);
+            self::createItems($invoice, $items);
 
-            if ($companyId !== null) {
-                $companyCurrency = CompanySetting::getSetting('currency', $companyId);
-
-                if ((string) $payload['currency_id'] !== $companyCurrency) {
-                    ExchangeRateLog::addExchangeRateLog($invoice);
-                }
+            $companyId ??= $invoice->company_id;
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $invoice->currency_id) !== (string) $companyCurrency) {
+                ExchangeRateLog::addExchangeRateLog($invoice);
             }
 
-            if (! empty($data->taxes)) {
-                Invoice::createTaxes($invoice, $data->taxes);
-            }
+            self::createTaxes($invoice, $taxes);
 
-            if (! empty($data->customFields)) {
-                $invoice->addCustomFields($data->customFields);
+            if ($customFields) {
+                $invoice->addCustomFields($customFields);
             }
 
             return Invoice::with([
@@ -101,8 +107,90 @@ class CreateInvoice implements Action
                 'items.fields',
                 'items.fields.customField',
                 'customer',
+                'company',
                 'taxes',
-            ])->find($invoice->id);
+            ])->findOrFail($invoice->id);
         });
+    }
+
+    public static function createItems(Invoice $invoice, iterable $invoiceItems): void
+    {
+        foreach ($invoiceItems as $invoiceItem) {
+            $invoiceItem = (array) $invoiceItem;
+            $taxes = $invoiceItem['taxes'] ?? [];
+            $customFields = $invoiceItem['custom_fields'] ?? [];
+            $exchangeRate = (float) ($invoice->exchange_rate ?? 1);
+
+            $attributes = Arr::except($invoiceItem, [
+                'id',
+                'invoice_id',
+                'estimate_id',
+                'recurring_invoice_id',
+                'taxes',
+                'custom_fields',
+            ]);
+            $attributes = InvoiceItem::filterItemPayload($attributes);
+            $attributes['company_id'] = $invoice->company_id;
+            $attributes['exchange_rate'] = $exchangeRate;
+            $attributes['base_price'] = ($attributes['price'] ?? 0) * $exchangeRate;
+            $attributes['base_discount_val'] = ($attributes['discount_val'] ?? 0) * $exchangeRate;
+            $attributes['base_tax'] = ($attributes['tax'] ?? 0) * $exchangeRate;
+            $attributes['base_total'] = ($attributes['total'] ?? 0) * $exchangeRate;
+
+            $item = $invoice->items()->create($attributes);
+
+            foreach ($taxes as $tax) {
+                $tax = (array) $tax;
+                if (($tax['amount'] ?? null) === null) {
+                    continue;
+                }
+
+                $tax = Arr::except($tax, [
+                    'id',
+                    'invoice_id',
+                    'estimate_id',
+                    'invoice_item_id',
+                    'estimate_item_id',
+                    'recurring_invoice_id',
+                ]);
+                $tax = Tax::filterTaxPayload($tax);
+                $tax['company_id'] = $invoice->company_id;
+                $tax['exchange_rate'] = $exchangeRate;
+                $tax['base_amount'] = $tax['amount'] * $exchangeRate;
+                $tax['currency_id'] = $invoice->currency_id;
+                $item->taxes()->create($tax);
+            }
+
+            if ($customFields) {
+                $item->addCustomFields($customFields);
+            }
+        }
+    }
+
+    public static function createTaxes(Invoice $invoice, iterable $taxes): void
+    {
+        $exchangeRate = (float) ($invoice->exchange_rate ?? 1);
+
+        foreach ($taxes as $tax) {
+            $tax = (array) $tax;
+            if (($tax['amount'] ?? null) === null) {
+                continue;
+            }
+
+            $attributes = Arr::except($tax, [
+                'id',
+                'invoice_id',
+                'estimate_id',
+                'invoice_item_id',
+                'estimate_item_id',
+                'recurring_invoice_id',
+            ]);
+            $attributes = Tax::filterTaxPayload($attributes);
+            $attributes['company_id'] = $invoice->company_id;
+            $attributes['exchange_rate'] = $exchangeRate;
+            $attributes['base_amount'] = $attributes['amount'] * $exchangeRate;
+            $attributes['currency_id'] = $invoice->currency_id;
+            $invoice->taxes()->create($attributes);
+        }
     }
 }

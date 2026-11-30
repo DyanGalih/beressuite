@@ -2,26 +2,25 @@
 
 namespace App\Models;
 
-use App\Actions\Expense\CreateExpense;
-use App\Actions\Expense\DeleteExpenses;
-use App\Actions\Expense\UpdateExpense;
-use App\Data\Expense\ExpenseData;
-use App\Http\Requests\ExpenseRequest;
+use App\Traits\FinancialAuditable;
 use App\Traits\HasCustomFieldsTrait;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
-class Expense extends Model implements HasMedia
+class Expense extends Model implements HasMedia, AuditableContract
 {
     use HasFactory;
     use InteractsWithMedia;
+    use Auditable;
+    use FinancialAuditable;
     use HasCustomFieldsTrait;
 
     protected $guarded = ['id'];
@@ -45,6 +44,11 @@ class Expense extends Model implements HasMedia
             'notes' => 'string',
             'exchange_rate' => 'float',
         ];
+    }
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
     }
 
     public function category(): BelongsTo
@@ -226,9 +230,9 @@ class Expense extends Model implements HasMedia
         return $query->orderBy($orderByField, $orderBy);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        return $query->where('expenses.company_id', request()->header('company'));
+        return $query->where('expenses.company_id', $company);
     }
 
     public function scopeWhereCompanyId(Builder $query, $company): Builder
@@ -254,54 +258,5 @@ class Expense extends Model implements HasMedia
                 expense_category_id')
         )
             ->groupBy('expense_category_id');
-    }
-
-    public static function createExpense(Request $request): self
-    {
-        $data = $request instanceof ExpenseRequest
-            ? ExpenseData::fromRequest($request)
-            : new ExpenseData(
-                expense_category_id: (int) $request->input('expense_category_id'),
-                expense_date: (string) $request->input('expense_date'),
-                amount: (float) $request->input('amount'),
-                customer_id: $request->input('customer_id') ? (int) $request->input('customer_id') : null,
-                payment_method_id: $request->input('payment_method_id') ? (int) $request->input('payment_method_id') : null,
-                notes: $request->input('notes'),
-                exchange_rate: $request->input('exchange_rate'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                customFields: $request->customFields,
-                is_attachment_receipt_removed: (bool) $request->input('is_attachment_receipt_removed', false),
-                rawPayload: method_exists($request, 'getExpensePayload') ? $request->getExpensePayload() : $request->all(),
-            );
-
-        return (new CreateExpense())($data, $request, $request->header('company'));
-    }
-
-    public function updateExpense(Request $request): bool
-    {
-        $data = $request instanceof ExpenseRequest
-            ? ExpenseData::fromRequest($request)
-            : new ExpenseData(
-                expense_category_id: (int) $request->input('expense_category_id'),
-                expense_date: (string) $request->input('expense_date'),
-                amount: (float) $request->input('amount'),
-                customer_id: $request->input('customer_id') ? (int) $request->input('customer_id') : null,
-                payment_method_id: $request->input('payment_method_id') ? (int) $request->input('payment_method_id') : null,
-                notes: $request->input('notes'),
-                exchange_rate: $request->input('exchange_rate'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                customFields: $request->customFields,
-                is_attachment_receipt_removed: (bool) $request->input('is_attachment_receipt_removed', false),
-                rawPayload: method_exists($request, 'getExpensePayload') ? $request->getExpensePayload() : $request->all(),
-            );
-
-        (new UpdateExpense())($this, $data, $request, $request->header('company'));
-
-        return true;
-    }
-
-    public static function deleteExpenses(array $ids): bool
-    {
-        return (new DeleteExpenses())($ids);
     }
 }

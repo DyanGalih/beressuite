@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 
 class FileDisk extends Model
 {
@@ -106,8 +107,16 @@ class FileDisk extends Model
 
     public function withStorage(callable $operation)
     {
+        if ($this->company_id === null) {
+            throw new InvalidArgumentException('A company-owned disk is required.');
+        }
+
         $credentials = $this->credentials;
         $options = self::storageOptions($this->driver, is_string($credentials) ? json_decode($credentials, true, flags: JSON_THROW_ON_ERROR) : $credentials);
+        if ($options === []) {
+            throw new InvalidArgumentException('The configured storage disk is unavailable.');
+        }
+
         $disks = config('filesystems.disks');
         $name = env('DYNAMIC_DISK_PREFIX', 'temp_').$this->driver;
         Storage::forgetDisk($name);
@@ -119,6 +128,22 @@ class FileDisk extends Model
             Storage::forgetDisk($name);
             config(['filesystems.disks' => $disks]);
         }
+    }
+
+    public function assertOwnedBy(int|string $companyId): self
+    {
+        if ((string) $this->company_id !== (string) $companyId) {
+            throw new InvalidArgumentException('The storage disk does not belong to this company.');
+        }
+
+        return $this;
+    }
+
+    public static function forCompany(int|string $companyId, int|string|null $diskId = null): ?self
+    {
+        return self::whereCompany($companyId)
+            ->when($diskId !== null, fn (Builder $query) => $query->whereKey($diskId))
+            ->first();
     }
 
     private static function storageOptions($driver, ?array $credentials): array
@@ -165,23 +190,6 @@ class FileDisk extends Model
         }
     }
 
-    public static function createDisk($request): self
-    {
-        return DB::transaction(function () use ($request) {
-            if ($request->set_as_default) {
-                self::updateDefaultDisks($request->header('company'));
-            }
-
-            return self::create([
-                'credentials' => $request->credentials,
-                'name' => $request->name,
-                'driver' => $request->driver,
-                'set_as_default' => $request->set_as_default,
-                'company_id' => $request->header('company'),
-            ]);
-        });
-    }
-
     private static function updateDefaultDisks($companyId, $excludeId = null): void
     {
         $query = self::whereCompany($companyId)->where('set_as_default', true);
@@ -189,29 +197,6 @@ class FileDisk extends Model
             $query->where('id', '!=', $excludeId);
         }
         $query->update(['set_as_default' => false]);
-    }
-
-    public function updateDisk($request): self
-    {
-        return DB::transaction(function () use ($request) {
-            $data = [
-                'credentials' => $request->credentials,
-                'name' => $request->name,
-                'driver' => $request->driver,
-            ];
-
-            if (! $this->setAsDefault()) {
-                if ($request->set_as_default) {
-                    self::updateDefaultDisks($this->company_id, $this->id);
-                }
-
-                $data['set_as_default'] = $request->set_as_default;
-            }
-
-            $this->update($data);
-
-            return $this;
-        });
     }
 
     public function setAsDefaultDisk(): self

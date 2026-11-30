@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\V1\Admin\Estimate;
 
+use App\Actions\Estimate\SendEstimate;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendEstimatesRequest;
 use App\Models\Estimate;
@@ -13,7 +14,7 @@ class SendEstimateController extends Controller
     {
         $this->authorize('send estimate', $estimate);
 
-        $response = $estimate->send($request->all());
+        $response = app(SendEstimate::class)($estimate, $request->validated());
 
         return response()->json($response);
     }

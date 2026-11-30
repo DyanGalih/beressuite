@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\V1\Admin\Payment;
 
+use App\Actions\Payment\SendPayment;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendPaymentRequest;
 use App\Models\Payment;
@@ -16,7 +17,7 @@ class SendPaymentController extends Controller
     {
         $this->authorize('send payment', $payment);
 
-        $response = $payment->send($request->all());
+        $response = app(SendPayment::class)($payment, $request->validated());
 
         return response()->json($response);
     }

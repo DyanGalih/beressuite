@@ -17,7 +17,7 @@ class EstimatePdfController extends Controller
         abort_unless($user && $user->hasCompany($estimate->company_id), 403, 'Unauthorized company access.');
 
         if ($request->has('preview')) {
-            return $estimate->getPDFData();
+            return $estimate->getPDFData(true);
         }
 
 

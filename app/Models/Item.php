@@ -2,18 +2,12 @@
 
 namespace App\Models;
 
-use App\Actions\Item\CreateItem;
-use App\Actions\Item\DeleteItems;
-use App\Actions\Item\UpdateItem;
-use App\Data\Item\ItemData;
-use App\Http\Requests\ItemsRequest;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Http\Request;
 
 class Item extends Model
 {
@@ -121,7 +115,7 @@ class Item extends Model
 
     public function getFormattedCreatedAtAttribute($value): ?string
     {
-        $dateFormat = CompanySetting::getSetting('carbon_date_format', request()->header('company'));
+        $dateFormat = CompanySetting::getSetting('carbon_date_format', $this->company_id);
 
         return Carbon::parse($this->created_at)->format($dateFormat);
     }
@@ -133,9 +127,9 @@ class Item extends Model
             ->where('estimate_item_id', null);
     }
 
-    public function scopeWhereCompany(Builder $query): void
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        $query->where('items.company_id', request()->header('company'));
+        return $query->where('items.company_id', $company);
     }
 
     public function invoiceItems(): HasMany
@@ -146,42 +140,5 @@ class Item extends Model
     public function estimateItems(): HasMany
     {
         return $this->hasMany(EstimateItem::class);
-    }
-
-    public static function createItem(Request $request): self
-    {
-        $data = $request instanceof ItemsRequest
-            ? ItemData::fromRequest($request)
-            : new ItemData(
-                name: (string) $request->input('name'),
-                price: $request->input('price'),
-                unit_id: $request->input('unit_id') ? (int) $request->input('unit_id') : null,
-                description: $request->input('description'),
-                taxes: (array) ($request->input('taxes') ?? []),
-                rawPayload: method_exists($request, 'validated') ? $request->validated() : $request->all(),
-            );
-
-        return (new CreateItem())($data, $request->header('company'));
-    }
-
-    public function updateItem(Request $request): self
-    {
-        $data = $request instanceof ItemsRequest
-            ? ItemData::fromRequest($request)
-            : new ItemData(
-                name: (string) $request->input('name'),
-                price: $request->input('price'),
-                unit_id: $request->input('unit_id') ? (int) $request->input('unit_id') : null,
-                description: $request->input('description'),
-                taxes: (array) ($request->input('taxes') ?? []),
-                rawPayload: method_exists($request, 'validated') ? $request->validated() : $request->all(),
-            );
-
-        return (new UpdateItem())($this, $data, $request->header('company'));
-    }
-
-    public static function deleteItems(array $ids): bool
-    {
-        return (new DeleteItems())($ids);
     }
 }

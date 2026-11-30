@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use RuntimeException;
 
 class GeneratePaymentPdfJob implements ShouldQueue
 {
@@ -24,7 +25,14 @@ class GeneratePaymentPdfJob implements ShouldQueue
 
     public function handle(): int
     {
-        $this->payment->generatePDF('payment', $this->payment->payment_number, $this->deleteExistingFile);
+        $result = $this->payment->generatePDF(
+            'payment',
+            $this->payment->payment_number,
+            $this->deleteExistingFile
+        );
+        if ($result !== true && $result !== 0) {
+            throw new RuntimeException((string) ($result ?: 'Payment PDF generation failed.'));
+        }
 
         return 0;
     }

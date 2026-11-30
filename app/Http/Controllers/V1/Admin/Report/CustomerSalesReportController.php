@@ -31,11 +31,11 @@ class CustomerSalesReportController extends Controller
         $start = Carbon::createFromFormat('Y-m-d', $request->from_date);
         $end = Carbon::createFromFormat('Y-m-d', $request->to_date);
 
-        $customers = Customer::with(['invoices' => function ($query) use ($start, $end) {
+        $customers = Customer::with(['invoices' => function ($query) use ($start, $end, $company) {
             $query->whereBetween(
                 'invoice_date',
                 [$start->format('Y-m-d'), $end->format('Y-m-d')]
-            );
+            )->where('invoices.company_id', $company->id);
         }])
             ->where('company_id', $company->id)
             ->applyInvoiceFilters($request->only(['from_date', 'to_date']))

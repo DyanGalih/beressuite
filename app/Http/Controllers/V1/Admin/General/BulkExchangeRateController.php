@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkExchangeRateRequest;
 use App\Models\CompanySetting;
 use App\Models\Estimate;
+use App\Models\ExchangeRateProvider;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Tax;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Silber\Bouncer\BouncerFacade;
 
 class BulkExchangeRateController extends Controller
 {
@@ -22,6 +24,11 @@ class BulkExchangeRateController extends Controller
      */
     public function __invoke(BulkExchangeRateRequest $request): JsonResponse
     {
+        abort_unless(
+            BouncerFacade::can('edit-exchange-rate-provider', ExchangeRateProvider::class),
+            403
+        );
+
         $companyId = $request->header('company');
         $bulkExchangeRate = CompanySetting::getSetting('bulk_exchange_rate_configured', $companyId);
 
@@ -136,12 +143,12 @@ class BulkExchangeRateController extends Controller
         $model->loadMissing('taxes');
 
         if ($model->relationLoaded('taxes') && $model->taxes->isNotEmpty()) {
-            $model->taxes->each(function ($tax) use ($model) {
+            foreach ($model->taxes as $tax) {
                 $tax->update([
                     'exchange_rate' => $model->exchange_rate,
                     'base_amount' => $tax->amount * $model->exchange_rate,
                 ]);
-            });
+            }
         }
     }
 }

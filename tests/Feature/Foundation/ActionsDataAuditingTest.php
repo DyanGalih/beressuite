@@ -4,8 +4,11 @@ use App\Actions\Company\UpdateCompanySetting;
 use App\Data\Company\CompanySettingData;
 use App\Models\Company;
 use App\Models\CompanySetting;
+use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Models\Audit;
 use Spatie\LaravelData\Exceptions\CannotCreateData;
 
@@ -117,6 +120,78 @@ test('owen-it laravel auditing automatically tracks model mutations with user at
         ->and($updateAudit->user_id)->toBe($user->id)
         ->and($updateAudit->old_values['value'])->toBe('INV-')
         ->and($updateAudit->new_values['value'])->toBe('BILL-');
+});
+
+test('financial audits retain company actor and state while redacting document values and rolling back with mutations', function () {
+    $company = Company::create(['name' => 'Financial Audit Co', 'slug' => 'financial-audit-co']);
+    $user = User::create([
+        'name' => 'Financial Audit Admin',
+        'email' => 'financial-audit-admin-'.uniqid().'@example.test',
+        'password' => bcrypt('secretpassword'),
+        'role' => 'super admin',
+    ]);
+    $customer = Customer::factory()->create(['company_id' => $company->id]);
+
+    $this->actingAs($user, 'web');
+
+    $invoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'total' => 100,
+        'base_total' => 100,
+        'notes' => 'full invoice document body',
+    ]);
+
+    $creationAudit = Audit::where('auditable_type', Invoice::class)
+        ->where('auditable_id', $invoice->id)
+        ->where('event', 'created')
+        ->latest('id')
+        ->first();
+
+    expect($creationAudit)->not->toBeNull()
+        ->and($creationAudit->user_id)->toBe($user->id)
+        ->and($creationAudit->tags)->toContain('company:'.$company->id)
+        ->and($creationAudit->created_at)->not->toBeNull()
+        ->and($creationAudit->new_values['total'])->toBe(100)
+        ->and($creationAudit->new_values['notes'])->toBe('[REDACTED]')
+        ->and(json_encode($creationAudit->new_values))->not->toContain('full invoice document body');
+
+    $invoice->update([
+        'total' => 200,
+        'base_total' => 200,
+        'notes' => 'updated invoice document body',
+    ]);
+
+    $updateAudit = Audit::where('auditable_type', Invoice::class)
+        ->where('auditable_id', $invoice->id)
+        ->where('event', 'updated')
+        ->latest('id')
+        ->first();
+    $auditCount = Audit::where('auditable_type', Invoice::class)
+        ->where('auditable_id', $invoice->id)
+        ->count();
+
+    expect($updateAudit)->not->toBeNull()
+        ->and($updateAudit->user_id)->toBe($user->id)
+        ->and($updateAudit->old_values['total'])->toBe(100)
+        ->and($updateAudit->new_values['total'])->toBe(200)
+        ->and($updateAudit->old_values['notes'])->toBe('[REDACTED]')
+        ->and($updateAudit->new_values['notes'])->toBe('[REDACTED]')
+        ->and(json_encode($updateAudit->new_values))->not->toContain('updated invoice document body');
+
+    try {
+        DB::transaction(function () use ($invoice): void {
+            $invoice->update(['total' => 300]);
+
+            throw new \RuntimeException('rollback financial audit');
+        });
+    } catch (\RuntimeException) {
+    }
+
+    expect($invoice->fresh()->total)->toBe(200)
+        ->and(Audit::where('auditable_type', Invoice::class)
+            ->where('auditable_id', $invoice->id)
+            ->count())->toBe($auditCount);
 });
 
 test('owen-it laravel auditing tracks model deletion', function () {

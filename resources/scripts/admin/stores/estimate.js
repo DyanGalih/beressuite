@@ -146,7 +146,6 @@ export const useEstimateStore = (useWindow = false) => {
               resolve(response)
             })
             .catch((err) => {
-              console.log(err)
               handleError(err)
               reject(err)
             })
@@ -166,10 +165,7 @@ export const useEstimateStore = (useWindow = false) => {
             }
           }
           salesTax.id = found.tax_type_id
-          console.log(salesTax, 'salesTax')
-
           taxTypeStore.taxTypes.push(salesTax)
-          console.log(taxTypeStore.taxTypes)
         }
       },
 
@@ -200,7 +196,7 @@ export const useEstimateStore = (useWindow = false) => {
           axios
             .post('/api/v1/estimates', data)
             .then((response) => {
-              this.estimates = [...this.estimates, response.data.estimate]
+              this.estimates = [...this.estimates, response.data.data]
               const notificationStore = useNotificationStore()
 
               notificationStore.showNotification({

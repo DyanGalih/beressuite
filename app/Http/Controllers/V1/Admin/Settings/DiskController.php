@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\V1\Admin\Settings;
 
+use App\Actions\FileDisk\CreateFileDisk;
+use App\Actions\FileDisk\UpdateFileDisk;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DiskEnvironmentRequest;
 use App\Http\Resources\FileDiskResource;
@@ -32,7 +34,13 @@ class DiskController extends Controller
             return respondJson('invalid_credentials', 'Invalid Credentials.');
         }
 
-        $disk = FileDisk::createDisk($request);
+        $disk = app(CreateFileDisk::class)(
+            $request->header('company'),
+            array_merge($request->validated(), [
+                'credentials' => $request->input('credentials', []),
+                'set_as_default' => $request->boolean('set_as_default'),
+            ])
+        );
 
         return new FileDiskResource($disk);
     }
@@ -59,9 +67,16 @@ class DiskController extends Controller
                 return respondJson('invalid_credentials', 'Invalid Credentials.');
             }
 
-            $disk->updateDisk($request);
+            $disk = app(UpdateFileDisk::class)($disk, [
+                'credentials' => $credentials,
+                'name' => $request->input('name', $disk->name),
+                'driver' => $driver,
+                'set_as_default' => $request->boolean('set_as_default'),
+            ]);
         } elseif ($request->set_as_default) {
-            $disk->setAsDefaultDisk();
+            $disk = app(UpdateFileDisk::class)($disk, [
+                'set_as_default' => true,
+            ]);
         }
 
         return new FileDiskResource($disk);

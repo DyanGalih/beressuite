@@ -498,8 +498,7 @@ async function submitForm() {
     expenseStore.currentExpense.attachment_receipt = null
     isAttachmentReceiptRemoved.value = false
     router.push('/admin/expenses')
-  } catch (err) {
-    console.error(err)
+  } catch {
     isSaving.value = false
     return
   }

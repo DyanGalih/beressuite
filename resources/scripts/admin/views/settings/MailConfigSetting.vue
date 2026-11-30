@@ -78,8 +78,8 @@ async function saveEmailConfig(value) {
     await mailDriverStore.updateMailConfig(value)
     isSaving.value = false
     return true
-  } catch (e) {
-    console.error(e)
+  } catch {
+    return false
   }
 }
 

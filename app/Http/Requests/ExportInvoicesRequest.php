@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ExportInvoicesRequest extends FormRequest
 {
@@ -31,8 +32,9 @@ class ExportInvoicesRequest extends FormRequest
             ],
             'customer_id' => [
                 'nullable',
+                Rule::exists('customers', 'id')
+                    ->where('company_id', $this->header('company')),
                 'integer',
-                'exists:customers,id',
             ],
             'from_date' => [
                 'nullable',

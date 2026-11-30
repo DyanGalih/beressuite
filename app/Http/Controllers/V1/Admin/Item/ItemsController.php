@@ -30,7 +30,7 @@ class ItemsController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $items = Item::whereCompany()
+        $items = Item::whereCompany($request->header('company'))
             ->with(['unit', 'taxes.taxType'])
             ->leftJoin('units', 'units.id', '=', 'items.unit_id')
             ->applyFilters($request->all())
@@ -53,8 +53,8 @@ class ItemsController extends Controller
 
         return (JsonResource::collection($items))
             ->additional(['meta' => [
-                'tax_types' => TaxType::whereCompany()->latest()->get(),
-                'item_total_count' => Item::whereCompany()->count(),
+                'tax_types' => TaxType::whereCompany($request->header('company'))->latest()->get(),
+                'item_total_count' => Item::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
@@ -66,7 +66,7 @@ class ItemsController extends Controller
         $this->authorize('create', Item::class);
 
         $data = ItemData::fromRequest($request);
-        $item = (new CreateItem())($data, $request->header('company'));
+        $item = (new CreateItem())($data, $request->header('company'), $request->user()->id);
 
         return new ItemResource($item);
     }

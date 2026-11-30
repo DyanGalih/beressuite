@@ -15,7 +15,11 @@ class ConvertEstimateController extends Controller
     {
         $this->authorize('create', Invoice::class);
 
-        $invoice = (new ConvertEstimateToInvoice())($estimate, $request->header('company'));
+        $invoice = (new ConvertEstimateToInvoice())(
+            $estimate,
+            $request->header('company'),
+            $request->user()->id
+        );
 
         return new InvoiceResource($invoice);
     }

@@ -9,7 +9,6 @@ export default {
     },
   },
   setup(props, { slots, attrs, emit }) {
-    // return the render function
     return () => h(`${props.tag}`, attrs, slots)
   },
 }

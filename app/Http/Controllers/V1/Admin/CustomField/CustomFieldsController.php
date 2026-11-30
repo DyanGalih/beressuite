@@ -19,7 +19,7 @@ class CustomFieldsController extends Controller
         $limit = $request->has('limit') ? $request->limit : 5;
 
         $customFields = CustomField::applyFilters($request->all())
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
 
@@ -30,7 +30,7 @@ class CustomFieldsController extends Controller
     {
         $this->authorize('create', CustomField::class);
 
-        $customField = CustomField::createCustomField($request);
+        $customField = CustomField::create($request->getCreateCustomFieldPayload($request->header('company')));
 
         return new CustomFieldResource($customField);
     }
@@ -46,7 +46,7 @@ class CustomFieldsController extends Controller
     {
         $this->authorize('update', $customField);
 
-        $customField->updateCustomField($request);
+        $customField->update($request->getUpdateCustomFieldPayload());
 
         return new CustomFieldResource($customField);
     }

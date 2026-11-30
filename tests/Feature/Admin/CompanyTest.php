@@ -64,12 +64,30 @@ test('delete company', function () {
 });
 
 test('transfer ownership', function () {
-    $company = Company::factory()->create();
+    $company = User::findOrFail(1)->companies()->firstOrFail();
 
     $user = User::factory()->create();
+    $user->companies()->attach($company->id);
 
     postJson('/api/v1/transfer/ownership/'.$user->id)
         ->assertOk();
+});
+
+test('transfer ownership rejects non-members and missing users without changing the owner', function () {
+    $company = User::findOrFail(1)->companies()->firstOrFail();
+    $ownerId = $company->owner_id;
+    $foreignUser = User::factory()->create();
+
+    postJson('/api/v1/transfer/ownership/'.$foreignUser->id)
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['user']);
+
+    expect($company->fresh()->owner_id)->toBe($ownerId);
+
+    postJson('/api/v1/transfer/ownership/999999')
+        ->assertNotFound();
+
+    expect($company->fresh()->owner_id)->toBe($ownerId);
 });
 
 test('get companies', function () {

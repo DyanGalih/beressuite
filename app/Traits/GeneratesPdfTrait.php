@@ -67,7 +67,7 @@ trait GeneratesPdfTrait
     {
         $save_pdf_to_disk = CompanySetting::getSetting('save_pdf_to_disk',  $this->company_id);
 
-        if ($save_pdf_to_disk == 'NO') {
+        if ($save_pdf_to_disk !== 'YES') {
             return 0;
         }
 
@@ -82,25 +82,37 @@ trait GeneratesPdfTrait
 
         $pdf = $this->getPDFData();
 
-        Storage::disk('local')->put('temp/'.$collection_name.'/'.$this->id.'/temp.pdf', $pdf->output());
-
-        if ($deleteExistingFile) {
-            $this->clearMediaCollection($this->id);
-        }
-
-        $media = Storage::disk('local')->path('temp/'.$collection_name.'/'.$this->id.'/temp.pdf');
+        $temporaryPath = 'temp/'.$collection_name.'/'.$this->id.'/temp.pdf';
 
         try {
+            Storage::disk('local')->put($temporaryPath, $pdf->output());
+
+            if ($deleteExistingFile) {
+                foreach ($this->getMedia($collection_name) as $existingMedia) {
+                    $mediaDiskId = $existingMedia->getCustomProperty('file_disk_id') ?? ($existingMedia->custom_properties['file_disk_id'] ?? null);
+                    $mediaDisk = $mediaDiskId
+                        ? FileDisk::whereCompany($this->company_id)->find($mediaDiskId)
+                        : $file_disk;
+
+                    if ($mediaDisk) {
+                        $mediaDisk->withStorage(fn () => $existingMedia->delete());
+                    } else {
+                        $existingMedia->delete();
+                    }
+                }
+            }
+
+            $media = Storage::disk('local')->path($temporaryPath);
             $file_disk->withStorage(fn ($disk) => $this->addMedia($media)
                 ->withCustomProperties(['file_disk_id' => $file_disk->id])
                 ->usingFileName($file_name.'.pdf')
                 ->toMediaCollection($collection_name, $disk));
 
-            Storage::disk('local')->deleteDirectory('temp/'.$collection_name.'/'.$this->id);
-
             return true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return $e->getMessage();
+        } finally {
+            Storage::disk('local')->deleteDirectory('temp/'.$collection_name.'/'.$this->id);
         }
     }
 

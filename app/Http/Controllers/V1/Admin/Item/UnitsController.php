@@ -22,7 +22,7 @@ class UnitsController extends Controller
         $limit = $request->has('limit') ? $request->limit : 5;
 
         $units = Unit::applyFilters($request->all())
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
 

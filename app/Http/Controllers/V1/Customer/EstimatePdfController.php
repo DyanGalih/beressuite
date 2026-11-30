@@ -17,7 +17,7 @@ class EstimatePdfController extends Controller
 {
     public function getPdf(EmailLog $emailLog, Request $request): Response
     {
-        $estimate = $emailLog->validMailable(Estimate::class);
+        $estimate = $emailLog->validMailable(Estimate::class, $request->header('company'));
         abort_unless($estimate, 403, 'Invalid or expired document link.');
 
         if ($estimate->status == Estimate::STATUS_SENT || $estimate->status == Estimate::STATUS_DRAFT) {

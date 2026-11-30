@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App;
-use App\Mail\SendInvoiceMail;
+use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -17,14 +17,18 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Nwidart\Modules\Facades\Module;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
-class Invoice extends Model implements HasMedia
+class Invoice extends Model implements HasMedia, AuditableContract
 {
     use HasFactory;
     use InteractsWithMedia;
     use GeneratesPdfTrait;
+    use Auditable;
+    use FinancialAuditable;
     use HasCustomFieldsTrait;
 
     public const STATUS_DRAFT = 'DRAFT';
@@ -62,6 +66,11 @@ class Invoice extends Model implements HasMedia
             'viewed' => 'boolean',
             'sent' => 'boolean',
         ];
+    }
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
     }
 
     public function transactions(): HasMany
@@ -241,11 +250,9 @@ class Invoice extends Model implements HasMedia
         return $query->where('invoices.id', $invoice_id);
     }
 
-    public function scopeWhereCompany(Builder $query, int|string|null $company = null): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        $companyId = $company ?? request()->header('company');
-
-        return $query->where('invoices.company_id', $companyId);
+        return $query->where('invoices.company_id', $company);
     }
 
     public function scopeWhereCompanyId(Builder $query, int|string $company): Builder
@@ -318,160 +325,25 @@ class Invoice extends Model implements HasMedia
         }
     }
 
-    public static function createInvoice($request): self
+    public function sendInvoiceData(array $data, bool $withAttachment = true): array
     {
-        if ($request instanceof \App\Data\Invoice\InvoiceData) {
-            $data = $request;
-            $companyId = $data->rawPayload['company_id'] ?? request()->header('company');
-        } elseif ($request instanceof \App\Http\Requests\InvoicesRequest) {
-            $data = \App\Data\Invoice\InvoiceData::fromRequest($request);
-            $companyId = $request->header('company') ?? $request->input('company_id') ?? $request->company_id ?? request()->header('company');
-        } elseif (is_object($request) && method_exists($request, 'getInvoicePayload')) {
-            $payload = $request->getInvoicePayload();
-            $data = \App\Data\Invoice\InvoiceData::from($payload);
-            $data->rawPayload = $payload;
-            $companyId = $payload['company_id'] ?? request()->header('company');
-        } else {
-            $payload = is_array($request) ? $request : (method_exists($request, 'all') ? $request->all() : (array) $request);
-            $data = \App\Data\Invoice\InvoiceData::from($payload);
-            $data->rawPayload = $payload;
-            $companyId = $payload['company_id'] ?? request()->header('company');
-        }
-
-        if (empty($data->rawPayload['company_id']) && ! empty($companyId)) {
-            $data->rawPayload['company_id'] = $companyId;
-        }
-
-        return (new \App\Actions\Invoice\CreateInvoice())($data, $companyId);
-    }
-
-    public function updateInvoice($request): self|string
-    {
-        if ($request instanceof \App\Data\Invoice\InvoiceData) {
-            $data = $request;
-            $companyId = $data->rawPayload['company_id'] ?? $this->company_id ?? request()->header('company');
-        } elseif ($request instanceof \App\Http\Requests\InvoicesRequest) {
-            $data = \App\Data\Invoice\InvoiceData::fromRequest($request);
-            $companyId = $request->header('company') ?? $this->company_id ?? request()->header('company');
-        } elseif (is_object($request) && method_exists($request, 'getInvoicePayload')) {
-            $payload = $request->getInvoicePayload();
-            $data = \App\Data\Invoice\InvoiceData::from($payload);
-            $data->rawPayload = $payload;
-            $companyId = $payload['company_id'] ?? $this->company_id ?? request()->header('company');
-        } else {
-            $payload = is_array($request) ? $request : (method_exists($request, 'all') ? $request->all() : (array) $request);
-            $data = \App\Data\Invoice\InvoiceData::from($payload);
-            $data->rawPayload = $payload;
-            $companyId = $payload['company_id'] ?? $this->company_id ?? request()->header('company');
-        }
-
-        if (empty($data->rawPayload['company_id']) && ! empty($companyId)) {
-            $data->rawPayload['company_id'] = $companyId;
-        }
-
-        return (new \App\Actions\Invoice\UpdateInvoice())($this, $data, $companyId);
-    }
-
-    public function sendInvoiceData($data)
-    {
+        $data['company_id'] = $this->company_id;
         $data['invoice'] = $this->toArray();
         $data['customer'] = $this->customer->toArray();
-        $data['company'] = Company::find($this->company_id);
+        $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray();
         $data['subject'] = $this->getEmailString($data['subject']);
         $data['body'] = $this->getEmailString($data['body']);
-        $data['attach']['data'] = ($this->getEmailAttachmentSetting()) ? $this->getPDFData() : null;
+        $data['attach'] = [
+            'enabled' => $this->getEmailAttachmentSetting(),
+            'data' => $withAttachment && $this->getEmailAttachmentSetting()
+                ? $this->getPDFData()
+                : null,
+        ];
 
         return $data;
     }
 
-    public function preview($data)
-    {
-        $data = $this->sendInvoiceData($data);
-
-        return [
-            'type' => 'preview',
-            'view' => new SendInvoiceMail($data)
-        ];
-    }
-
-    public function send($data)
-    {
-        $data = $this->sendInvoiceData($data);
-
-        \Mail::to($data['to'])->send(new SendInvoiceMail($data));
-
-        if ($this->status == Invoice::STATUS_DRAFT) {
-            $this->status = Invoice::STATUS_SENT;
-            $this->sent = true;
-            $this->save();
-        }
-
-        return [
-            'success' => true,
-            'type' => 'send',
-        ];
-    }
-
-    public static function createItems($invoice, $invoiceItems)
-    {
-        $exchange_rate = $invoice->exchange_rate;
-
-        foreach ($invoiceItems as $invoiceItem) {
-            $invoiceItem['company_id'] = $invoice->company_id;
-            $invoiceItem['exchange_rate'] = $exchange_rate;
-            $invoiceItem['base_price'] = $invoiceItem['price'] * $exchange_rate;
-            $invoiceItem['base_discount_val'] = $invoiceItem['discount_val'] * $exchange_rate;
-            $invoiceItem['base_tax'] = $invoiceItem['tax'] * $exchange_rate;
-            $invoiceItem['base_total'] = $invoiceItem['total'] * $exchange_rate;
-
-            if (array_key_exists('recurring_invoice_id', $invoiceItem)) {
-                unset($invoiceItem['recurring_invoice_id']);
-            }
-
-            $taxes = $invoiceItem['taxes'] ?? [];
-            $itemPayload = InvoiceItem::filterItemPayload($invoiceItem);
-            $item = $invoice->items()->create($itemPayload);
-
-            if (! empty($taxes)) {
-                foreach ($taxes as $tax) {
-                    $tax['company_id'] = $invoice->company_id;
-                    $tax['exchange_rate'] = $invoice->exchange_rate;
-                    $tax['base_amount'] = $tax['amount'] * $exchange_rate;
-                    $tax['currency_id'] = $invoice->currency_id;
-
-                    if (gettype($tax['amount']) !== "NULL") {
-                        $item->taxes()->create(Tax::filterTaxPayload($tax));
-                    }
-                }
-            }
-
-            if (array_key_exists('custom_fields', $invoiceItem) && $invoiceItem['custom_fields']) {
-                $item->addCustomFields($invoiceItem['custom_fields']);
-            }
-        }
-    }
-
-    public static function createTaxes($invoice, $taxes)
-    {
-        $exchange_rate = $invoice->exchange_rate;
-
-        foreach ($taxes as $tax) {
-            $tax['company_id'] = $invoice->company_id;
-            $tax['exchange_rate'] = $invoice->exchange_rate;
-            $tax['base_amount'] = $tax['amount'] * $exchange_rate;
-            $tax['currency_id'] = $invoice->currency_id;
-
-            if (gettype($tax['amount']) !== "NULL") {
-                if (array_key_exists('recurring_invoice_id', $tax)) {
-                    unset($tax['recurring_invoice_id']);
-                }
-
-                $invoice->taxes()->create(Tax::filterTaxPayload($tax));
-            }
-        }
-    }
-
-    public function getPDFData()
+    public function getPDFData(bool $preview = false)
     {
         $this->loadMissing([
             'items.taxes',
@@ -508,7 +380,7 @@ class Invoice extends Model implements HasMedia
 
         App::setLocale($locale);
 
-        $logo = request()->has('preview') ? $company->logo : $company->logo_path;
+        $logo = $preview ? $company->logo : $company->logo_path;
 
         view()->share([
             'invoice' => $this,
@@ -521,7 +393,7 @@ class Invoice extends Model implements HasMedia
             'taxes' => $taxes,
         ]);
 
-        if (request()->has('preview')) {
+        if ($preview) {
             return view('app.pdf.invoice.'.$invoiceTemplate);
         }
 
@@ -647,12 +519,5 @@ class Invoice extends Model implements HasMedia
         }
 
         $this->save();
-    }
-
-    public static function deleteInvoices(iterable $ids): bool
-    {
-        (new \App\Actions\Invoice\DeleteInvoices())($ids);
-
-        return true;
     }
 }

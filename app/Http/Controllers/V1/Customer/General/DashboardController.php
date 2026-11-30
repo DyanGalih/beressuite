@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\Customer\General;
 
 use App\Http\Controllers\Controller;
+use App\Models\Company;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -12,26 +13,27 @@ use Illuminate\Support\Facades\Auth;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, Company $company): JsonResponse
     {
         $user = Auth::guard('customer')->user();
+        $companyId = $company->id;
 
-        $amountDue = Invoice::whereCustomer($user->id)
+        $amountDue = Invoice::whereCompany($companyId)->whereCustomer($user->id)
             ->where('status', '<>', 'DRAFT')
             ->sum('due_amount');
-        $invoiceCount = Invoice::whereCustomer($user->id)
+        $invoiceCount = Invoice::whereCompany($companyId)->whereCustomer($user->id)
             ->where('status', '<>', 'DRAFT')
             ->count();
-        $estimatesCount = Estimate::whereCustomer($user->id)
+        $estimatesCount = Estimate::whereCompany($companyId)->whereCustomer($user->id)
             ->where('status', '<>', 'DRAFT')
             ->count();
-        $paymentCount = Payment::whereCustomer($user->id)
+        $paymentCount = Payment::whereCompany($companyId)->whereCustomer($user->id)
             ->count();
 
         return response()->json([
             'due_amount' => $amountDue,
-            'recentInvoices' => Invoice::whereCustomer($user->id)->where('status', '<>', 'DRAFT')->take(5)->latest()->get(),
-            'recentEstimates' => Estimate::whereCustomer($user->id)->where('status', '<>', 'DRAFT')->take(5)->latest()->get(),
+            'recentInvoices' => Invoice::whereCompany($companyId)->whereCustomer($user->id)->where('status', '<>', 'DRAFT')->take(5)->latest()->get(),
+            'recentEstimates' => Estimate::whereCompany($companyId)->whereCustomer($user->id)->where('status', '<>', 'DRAFT')->take(5)->latest()->get(),
             'invoice_count' => $invoiceCount,
             'estimate_count' => $estimatesCount,
             'payment_count' => $paymentCount,

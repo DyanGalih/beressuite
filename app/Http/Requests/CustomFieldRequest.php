@@ -32,4 +32,22 @@ class CustomFieldRequest extends FormRequest
             'placeholder' => 'string|nullable',
         ];
     }
+
+    public function getCreateCustomFieldPayload(int|string $companyId): array
+    {
+        $data = $this->validated();
+        $data[getCustomFieldValueKey($this->type)] = $this->input('default_answer');
+        $data['company_id'] = $companyId;
+        $data['slug'] = clean_slug($this->model_type, $this->name);
+
+        return $data;
+    }
+
+    public function getUpdateCustomFieldPayload(): array
+    {
+        $data = $this->validated();
+        $data[getCustomFieldValueKey($this->type)] = $this->input('default_answer');
+
+        return $data;
+    }
 }

@@ -15,7 +15,7 @@ class InvoicePdfController extends Controller
 {
     public function getPdf(EmailLog $emailLog, Request $request): mixed
     {
-        $invoice = $emailLog->validMailable(Invoice::class);
+        $invoice = $emailLog->validMailable(Invoice::class, $request->header('company'));
         abort_unless($invoice, 403, 'Invalid or expired document link.');
 
         if ($invoice->status == Invoice::STATUS_SENT || $invoice->status == Invoice::STATUS_DRAFT) {

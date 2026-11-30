@@ -441,7 +441,8 @@ test('update estimate with EUR currency', function () {
         'exchange_rate' => $estimate2['items'][0]['exchange_rate'],
         'base_price' => $estimate2['items'][0]['base_price'],
         'base_discount_val' => $estimate2['items'][0]['base_discount_val'],
-        'base_tax' => $estimate2['items'][0]['base_tax'],
+        // Item base tax is derived from the item's scalar tax, not the document tax.
+        'base_tax' => 0,
         'base_total' => $estimate2['items'][0]['base_total'],
     ]);
 

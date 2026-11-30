@@ -78,6 +78,38 @@ test('create item with collective_tax in taxes payload succeeds under strict mod
     ]);
 });
 
+test('create item with validated tax_type_id in taxes payload succeeds and excludes taxes from item columns', function () {
+    $taxType = \App\Models\TaxType::factory()->create([
+        'company_id' => 1,
+    ]);
+
+    $item = [
+        'name' => 'Item with Tax Type',
+        'price' => 200,
+        'taxes' => [
+            [
+                'tax_type_id' => $taxType->id,
+                'amount' => 10,
+                'percent' => 5,
+                'name' => 'VAT',
+            ],
+        ],
+    ];
+
+    $response = postJson('api/v1/items', $item);
+
+    $response->assertOk();
+    $this->assertDatabaseHas('items', [
+        'name' => 'Item with Tax Type',
+        'price' => 200,
+        'company_id' => 1,
+    ]);
+    $this->assertDatabaseHas('taxes', [
+        'item_id' => $response->getData()->data->id,
+        'tax_type_id' => $taxType->id,
+    ]);
+});
+
 test('store validates using a form request', function () {
     $this->assertActionUsesFormRequest(
         ItemsController::class,

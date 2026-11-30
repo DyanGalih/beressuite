@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\V1\Admin\Payment;
 
+use App\Actions\PaymentMethod\CreatePaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentMethodRequest;
 use App\Http\Resources\PaymentMethodResource;
@@ -23,7 +24,7 @@ class PaymentMethodsController extends Controller
 
         $paymentMethods = PaymentMethod::applyFilters($request->all())
             ->where('type', PaymentMethod::TYPE_GENERAL)
-            ->whereCompany()
+            ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
 
@@ -37,7 +38,7 @@ class PaymentMethodsController extends Controller
     {
         $this->authorize('create', PaymentMethod::class);
 
-        $paymentMethod = PaymentMethod::createPaymentMethod($request);
+        $paymentMethod = app(CreatePaymentMethod::class)($request->getPaymentMethodPayload());
 
         return new PaymentMethodResource($paymentMethod);
     }

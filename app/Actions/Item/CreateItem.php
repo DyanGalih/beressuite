@@ -6,14 +6,16 @@ use App\Actions\Action;
 use App\Data\Item\ItemData;
 use App\Models\CompanySetting;
 use App\Models\Item;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class CreateItem implements Action
 {
-    public function __invoke(ItemData $data, int|string|null $companyId = null): Item
-    {
-        return DB::transaction(function () use ($data, $companyId): Item {
+    public function __invoke(
+        ItemData $data,
+        int|string|null $companyId = null,
+        int|string|null $creatorId = null
+    ): Item {
+        return DB::transaction(function () use ($data, $companyId, $creatorId): Item {
             $payload = $data->rawPayload;
 
             if ($companyId === null) {
@@ -21,8 +23,9 @@ class CreateItem implements Action
             }
 
             $payload['company_id'] = $companyId;
-            $payload['creator_id'] = $payload['creator_id'] ?? Auth::id();
+            $payload['creator_id'] = $payload['creator_id'] ?? $creatorId;
             $payload['currency_id'] = CompanySetting::getSetting('currency', $companyId);
+            unset($payload['taxes']);
 
             $item = Item::create($payload);
 

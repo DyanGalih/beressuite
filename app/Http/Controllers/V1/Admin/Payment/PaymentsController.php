@@ -29,7 +29,7 @@ class PaymentsController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $payments = Payment::whereCompany()
+        $payments = Payment::whereCompany($request->header('company'))
             ->with(['customer.currency', 'currency', 'paymentMethod', 'invoice'])
             ->join('customers', 'customers.id', '=', 'payments.customer_id')
             ->leftJoin('invoices', 'invoices.id', '=', 'payments.invoice_id')
@@ -57,7 +57,7 @@ class PaymentsController extends Controller
 
         return (JsonResource::collection($payments))
             ->additional(['meta' => [
-                'payment_total_count' => Payment::whereCompany()->count(),
+                'payment_total_count' => Payment::whereCompany($request->header('company'))->count(),
             ]]);
     }
 

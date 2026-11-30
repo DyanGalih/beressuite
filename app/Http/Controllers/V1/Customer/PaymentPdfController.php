@@ -13,7 +13,7 @@ class PaymentPdfController extends Controller
 {
     public function getPdf(EmailLog $emailLog, Request $request): Response
     {
-        $payment = $emailLog->validMailable(Payment::class);
+        $payment = $emailLog->validMailable(Payment::class, $request->header('company'));
         abort_unless($payment, 403, 'Invalid or expired document link.');
 
         return $payment->getGeneratedPDFOrStream('payment');

@@ -2,14 +2,9 @@
 
 namespace App\Models;
 
-use App\Actions\Payment\CreatePayment;
-use App\Actions\Payment\DeletePayments;
-use App\Actions\Payment\UpdatePayment;
-use App\Data\Payment\PaymentData;
-use App\Http\Requests\PaymentRequest;
 use App\Jobs\GeneratePaymentPdfJob;
-use App\Mail\SendPaymentMail;
 use App\Services\SerialNumberFormatter;
+use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -22,18 +17,20 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
-use Illuminate\Support\Facades\Mail;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Vinkla\Hashids\Facades\Hashids;
 
-class Payment extends Model implements HasMedia
+class Payment extends Model implements HasMedia, AuditableContract
 {
     use HasFactory;
     use InteractsWithMedia;
     use GeneratesPdfTrait;
+    use Auditable;
+    use FinancialAuditable;
     use HasCustomFieldsTrait;
 
     public const PAYMENT_MODE_CHECK = 'CHECK';
@@ -59,6 +56,11 @@ class Payment extends Model implements HasMedia
             'amount' => 'integer',
             'base_amount' => 'integer',
         ];
+    }
+
+    public function transformAudit(array $data): array
+    {
+        return $this->financialTransformAudit($data);
     }
 
     protected static function booted(): void
@@ -138,73 +140,21 @@ class Payment extends Model implements HasMedia
         return $this->belongsTo(PaymentMethod::class);
     }
 
-    public function sendPaymentData(array $data): array
+    public function sendPaymentData(array $data, bool $withAttachment = true): array
     {
+        $data['company_id'] = $this->company_id;
         $data['payment'] = $this->toArray();
         $data['user'] = $this->customer->toArray();
-        $data['company'] = Company::find($this->company_id);
+        $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray();
         $data['body'] = $this->getEmailBody($data['body']);
-        $data['attach']['data'] = ($this->getEmailAttachmentSetting()) ? $this->getPDFData() : null;
+        $data['attach'] = [
+            'enabled' => $this->getEmailAttachmentSetting(),
+            'data' => $withAttachment && $this->getEmailAttachmentSetting()
+                ? $this->getPDFData()
+                : null,
+        ];
 
         return $data;
-    }
-
-    public function send(array $data): array
-    {
-        $data = $this->sendPaymentData($data);
-
-        Mail::to($data['to'])->send(new SendPaymentMail($data));
-
-        return [
-            'success' => true,
-        ];
-    }
-
-    public static function createPayment(Request $request): self
-    {
-        $data = $request instanceof PaymentRequest
-            ? PaymentData::fromRequest($request)
-            : new PaymentData(
-                customer_id: (int) $request->input('customer_id'),
-                payment_date: (string) $request->input('payment_date'),
-                amount: (float) $request->input('amount'),
-                payment_method_id: (int) $request->input('payment_method_id'),
-                payment_number: $request->input('payment_number'),
-                invoice_id: $request->input('invoice_id') ? (int) $request->input('invoice_id') : null,
-                notes: $request->input('notes'),
-                exchange_rate: $request->input('exchange_rate'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                customFields: (array) ($request->input('customFields') ?? []),
-                rawPayload: method_exists($request, 'getPaymentPayload') ? $request->getPaymentPayload() : $request->all(),
-            );
-
-        return (new CreatePayment())($data, $request->header('company'));
-    }
-
-    public function updatePayment(Request $request): self
-    {
-        $data = $request instanceof PaymentRequest
-            ? PaymentData::fromRequest($request)
-            : new PaymentData(
-                customer_id: (int) $request->input('customer_id'),
-                payment_date: (string) $request->input('payment_date'),
-                amount: (float) $request->input('amount'),
-                payment_method_id: (int) $request->input('payment_method_id'),
-                payment_number: $request->input('payment_number'),
-                invoice_id: $request->input('invoice_id') ? (int) $request->input('invoice_id') : null,
-                notes: $request->input('notes'),
-                exchange_rate: $request->input('exchange_rate'),
-                currency_id: $request->input('currency_id') ? (int) $request->input('currency_id') : null,
-                customFields: (array) ($request->input('customFields') ?? []),
-                rawPayload: method_exists($request, 'getPaymentPayload') ? $request->getPaymentPayload() : $request->all(),
-            );
-
-        return (new UpdatePayment())($this, $data, $request->header('company'));
-    }
-
-    public static function deletePayments(array $ids): bool
-    {
-        return (new DeletePayments())($ids);
     }
 
     public function scopeWhereSearch(Builder $query, string $search): Builder
@@ -291,12 +241,12 @@ class Payment extends Model implements HasMedia
 
     public function scopeWherePayment(Builder $query, int|string $payment_id): Builder
     {
-        return $query->orWhere('id', $payment_id);
+        return $query->where('payments.id', $payment_id);
     }
 
-    public function scopeWhereCompany(Builder $query): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        return $query->where('payments.company_id', request()->header('company'));
+        return $query->where('payments.company_id', $company);
     }
 
     public function scopeWhereCustomer(Builder $query, int|string $customer_id): Builder
@@ -304,7 +254,7 @@ class Payment extends Model implements HasMedia
         return $query->where('payments.customer_id', $customer_id);
     }
 
-    public function getPDFData(): View|\Barryvdh\DomPDF\PDF
+    public function getPDFData(bool $preview = false): View|\Barryvdh\DomPDF\PDF
     {
         $this->loadMissing([
             'customer.company',
@@ -319,7 +269,7 @@ class Payment extends Model implements HasMedia
 
         App::setLocale($locale);
 
-        $logo = request()->has('preview') ? $company->logo : $company->logo_path;
+        $logo = $preview ? $company->logo : $company->logo_path;
 
         view()->share([
             'payment' => $this,
@@ -329,7 +279,7 @@ class Payment extends Model implements HasMedia
             'logo' => $logo ?? null,
         ]);
 
-        if (request()->has('preview')) {
+        if ($preview) {
             return view('app.pdf.payment.payment');
         }
 
@@ -403,7 +353,7 @@ class Payment extends Model implements HasMedia
         ];
     }
 
-    public static function generatePayment(Transaction $transaction): self
+    public static function generatePayment(Transaction $transaction, int|string|null $paymentMethodId = null): self
     {
         $invoice = Invoice::find($transaction->invoice_id);
 
@@ -417,7 +367,7 @@ class Payment extends Model implements HasMedia
         $data['payment_date'] = Carbon::now()->format('y-m-d');
         $data['amount'] = $invoice->total;
         $data['invoice_id'] = $invoice->id;
-        $data['payment_method_id'] = request()->payment_method_id;
+        $data['payment_method_id'] = $paymentMethodId;
         $data['customer_id'] = $invoice->customer_id;
         $data['exchange_rate'] = $invoice->exchange_rate;
         $data['base_amount'] = $data['amount'] * $data['exchange_rate'];

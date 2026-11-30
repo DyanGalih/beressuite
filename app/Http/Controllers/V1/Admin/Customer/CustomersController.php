@@ -30,7 +30,7 @@ class CustomersController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $customers = Customer::whereCompany()
+        $customers = Customer::whereCompany($request->header('company'))
             ->with('currency')
             ->applyFilters($request->all())
             ->select(
@@ -55,7 +55,7 @@ class CustomersController extends Controller
 
         return (JsonResource::collection($customers))
             ->additional(['meta' => [
-                'customer_total_count' => Customer::whereCompany()->count(),
+                'customer_total_count' => Customer::whereCompany($request->header('company'))->count(),
             ]]);
     }
 

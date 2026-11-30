@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class BulkExchangeRateRequest extends FormRequest
 {
@@ -25,14 +26,17 @@ class BulkExchangeRateRequest extends FormRequest
     {
         return [
             'currencies' => [
-                'required'
+                'required',
+                'array',
             ],
             'currencies.*.id' => [
                 'required',
-                'numeric'
+                'numeric',
+                Rule::exists('currencies', 'id'),
             ],
             'currencies.*.exchange_rate' => [
-                'required'
+                'required',
+                'numeric',
             ]
         ];
     }

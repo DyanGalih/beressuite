@@ -22,7 +22,7 @@ class RecurringInvoiceController extends Controller
 
         $limit = $request->input('limit', 10);
 
-        $recurringInvoices = RecurringInvoice::whereCompany()
+        $recurringInvoices = RecurringInvoice::whereCompany($request->header('company'))
             ->with(['customer.currency'])
             ->applyFilters($request->all())
             ->select([
@@ -44,7 +44,7 @@ class RecurringInvoiceController extends Controller
 
         return (JsonResource::collection($recurringInvoices))
             ->additional(['meta' => [
-                'recurring_invoice_total_count' => RecurringInvoice::whereCompany()->count(),
+                'recurring_invoice_total_count' => RecurringInvoice::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
@@ -52,7 +52,12 @@ class RecurringInvoiceController extends Controller
     {
         $this->authorize('create', RecurringInvoice::class);
 
-        $recurringInvoice = RecurringInvoice::createFromRequest($request);
+        $recurringInvoice = RecurringInvoice::createFromPayload(
+            $request->getRecurringInvoicePayload(),
+            $request->input('items', []),
+            $request->input('taxes', []),
+            $request->input('customFields')
+        );
 
         return new RecurringInvoiceResource($recurringInvoice);
     }
@@ -90,7 +95,12 @@ class RecurringInvoiceController extends Controller
     {
         $this->authorize('update', $recurringInvoice);
 
-        $recurringInvoice->updateFromRequest($request);
+        $recurringInvoice->updateFromPayload(
+            $request->getRecurringInvoicePayload(),
+            $request->input('items', []),
+            $request->input('taxes', []),
+            $request->input('customFields')
+        );
 
         return new RecurringInvoiceResource($recurringInvoice);
     }

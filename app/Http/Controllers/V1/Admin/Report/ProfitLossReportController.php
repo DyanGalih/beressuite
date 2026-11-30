@@ -33,7 +33,9 @@ class ProfitLossReportController extends Controller
             ->applyFilters($request->only(['from_date', 'to_date']))
             ->sum('base_amount');
 
-        $expenseCategories = Expense::with('category')
+        $expenseCategories = Expense::with([
+                'category' => fn ($query) => $query->where('expense_categories.company_id', $company->id),
+            ])
             ->whereCompanyId($company->id)
             ->applyFilters($request->only(['from_date', 'to_date']))
             ->expensesAttributes()

@@ -1,10 +1,10 @@
 <?php
 
-use App\Http\Requests\InvoicesRequest;
+use App\Actions\Invoice\CreateInvoice;
+use App\Actions\Invoice\UpdateInvoice;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Tax;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 
 beforeEach(function () {
@@ -62,14 +62,10 @@ test('create invoice', function () {
     $invoice['taxes'] = [];
     array_push($invoice['taxes'], Tax::factory()->raw());
 
-    $request = new InvoicesRequest();
-
-    $request->replace($invoice);
-
     $invoice_number = explode("-", $invoice['invoice_number']);
     $number_attributes['invoice_number'] = $invoice_number[0].'-'.sprintf('%06d', intval($invoice_number[1]));
 
-    $response = Invoice::createInvoice($request);
+    $response = app(CreateInvoice::class)($invoice, $invoice['items'], $invoice['taxes']);
 
     $this->assertDatabaseHas('invoice_items', [
         'invoice_id' => $response->id,
@@ -108,15 +104,11 @@ test('update invoice', function () {
     array_push($newInvoice['items'], $item);
     array_push($newInvoice['taxes'], $tax);
 
-    $request = new InvoicesRequest();
-
-    $request->replace($newInvoice);
-
     $invoice_number = explode("-", $newInvoice['invoice_number']);
 
     $number_attributes['invoice_number'] = $invoice_number[0].'-'.sprintf('%06d', intval($invoice_number[1]));
 
-    $response = $invoice->updateInvoice($request);
+    $response = app(UpdateInvoice::class)($invoice, $newInvoice, $newInvoice['items'], $newInvoice['taxes']);
 
     $this->assertDatabaseHas('invoice_items', [
         'invoice_id' => $response->id,
@@ -143,15 +135,21 @@ test('create items', function () {
 
     $item = InvoiceItem::factory()->raw([
         'invoice_id' => $invoice->id,
+        'title' => 'Display title',
+        'totalTax' => 10,
+        'taxes' => [
+            Tax::factory()->raw([
+                'type' => 'GENERAL',
+                'tax_type' => 'VAT',
+                'currency' => 'USD',
+                'collective_tax' => false,
+            ]),
+        ],
     ]);
 
     array_push($items, $item);
 
-    $request = new InvoicesRequest();
-
-    $request->replace(['items' => $items ]);
-
-    Invoice::createItems($invoice, $request->items);
+    CreateInvoice::createItems($invoice, $items);
 
     $this->assertDatabaseHas('invoice_items', [
         'invoice_id' => $invoice->id,
@@ -170,19 +168,57 @@ test('create taxes', function () {
 
     $tax = Tax::factory()->raw([
         'invoice_id' => $invoice->id,
+        'type' => 'GENERAL',
+        'tax_type' => 'VAT',
+        'currency' => 'USD',
+        'collective_tax' => false,
     ]);
 
     array_push($taxes, $tax);
 
-    $request = new Request();
-
-    $request->replace(['taxes' => $taxes ]);
-
-    Invoice::createTaxes($invoice, $request->taxes);
+    CreateInvoice::createTaxes($invoice, $taxes);
 
     $this->assertDatabaseHas('taxes', [
         'invoice_id' => $invoice->id,
         'name' => $tax['name'],
         'amount' => $tax['amount'],
     ]);
+});
+
+test('generate pdf deletes existing file within configured storage context', function () {
+    $invoice = Invoice::factory()->create();
+    $company = $invoice->company;
+
+    \App\Models\CompanySetting::setSettings(['save_pdf_to_disk' => 'YES'], $company->id);
+
+    $disk1 = \App\Models\FileDisk::factory()->create([
+        'company_id' => $company->id,
+        'set_as_default' => true,
+        'driver' => 'local',
+        'type' => \App\Models\FileDisk::DISK_TYPE_SYSTEM,
+        'credentials' => [
+            'root' => storage_path('framework/testing/disks/test-pdf-disk-1'),
+        ],
+    ]);
+
+    $firstResult = $invoice->generatePDF('invoice', 'INV-001', false);
+    $this->assertTrue($firstResult === true, is_string($firstResult) ? $firstResult : 'Failed first PDF generation');
+    $this->assertCount(1, $invoice->getMedia('invoice'));
+
+    $disk2 = \App\Models\FileDisk::factory()->create([
+        'company_id' => $company->id,
+        'set_as_default' => false,
+        'driver' => 'local',
+        'type' => \App\Models\FileDisk::DISK_TYPE_SYSTEM,
+        'credentials' => [
+            'root' => storage_path('framework/testing/disks/test-pdf-disk-2'),
+        ],
+    ]);
+    $disk2->setAsDefaultDisk();
+
+    $secondResult = $invoice->generatePDF('invoice', 'INV-001', true);
+    $this->assertTrue($secondResult === true, is_string($secondResult) ? $secondResult : 'Failed second PDF generation');
+    $media = $invoice->fresh()->getMedia('invoice');
+    $this->assertCount(1, $media);
+    $this->assertEquals($disk2->id, $media->first()->getCustomProperty('file_disk_id'));
 });

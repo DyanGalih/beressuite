@@ -478,7 +478,6 @@ function onCustomerChange(customer_id) {
       })
       .catch((error) => {
         isLoadingInvoices.value = false
-        console.error(error, 'error')
       })
   }
 }

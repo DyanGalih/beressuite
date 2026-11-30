@@ -83,7 +83,7 @@ export const useRoleStore = (useWindow = false) => {
           axios
             .post('/api/v1/roles', data)
             .then((response) => {
-              this.roles.push(response.data.role)
+              this.roles.push(response.data.data)
               notificationStore.showNotification({
                 type: 'success',
                 message: global.t('settings.roles.created_message'),
@@ -107,7 +107,7 @@ export const useRoleStore = (useWindow = false) => {
                 let pos = this.roles.findIndex(
                   (role) => role.id === response.data.data.id
                 )
-                this.roles[pos] = data.role
+                this.roles[pos] = response.data.data
                 notificationStore.showNotification({
                   type: 'success',
                   message: global.t('settings.roles.updated_message'),

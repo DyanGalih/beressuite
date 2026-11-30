@@ -115,17 +115,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import axios from 'axios'
+import { computed, reactive, ref } from 'vue'
 import { useModalStore } from '@/scripts/stores/modal'
-import { useTaxTypeStore } from '@/scripts/admin/stores/tax-type'
-import { useGlobalStore } from '@/scripts/admin/stores/global'
 import { useI18n } from 'vue-i18n'
 import { helpers, required } from '@vuelidate/validators'
 import { useVuelidate } from '@vuelidate/core'
 
 const modalStore = useModalStore()
-const globalStore = useGlobalStore()
 
 const address = reactive({
   state: '',
@@ -135,7 +131,6 @@ const address = reactive({
 })
 
 const isLoading = ref(false)
-const taxTypeStore = useTaxTypeStore()
 const { t } = useI18n()
 
 const modalActive = computed(
@@ -171,31 +166,8 @@ async function saveCustomerAddress() {
     return true
   }
 
-  let data = {
-    address,
-  }
-  if (modalStore.id) {
-    data.customer_id = modalStore.id
-  }
-  // replace '/n' with empty string
-  address.address_street_1 = address.address_street_1.replace(
-    /(\r\n|\n|\r)/gm,
-    ''
-  )
-
-  isLoading.value = true
-  await taxTypeStore
-    .fetchSalesTax(data)
-    .then((res) => {
-      isLoading.value = false
-      emit('addTax', res.data.data)
-      closeModal()
-    })
-    .catch((e) => {
-      isLoading.value = false
-    })
+  closeModal()
 }
-const emit = defineEmits(['addTax'])
 
 function setAddress() {
   address.state = modalStore?.data?.state

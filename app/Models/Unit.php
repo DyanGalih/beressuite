@@ -24,14 +24,14 @@ class Unit extends Model
         return $this->belongsTo(Company::class);
     }
 
-    public function scopeWhereCompany(Builder $query): void
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        $query->where('company_id', request()->header('company'));
+        return $query->where('company_id', $company);
     }
 
-    public function scopeWhereUnit(Builder $query, int|string $unit_id): void
+    public function scopeWhereUnit(Builder $query, int|string $unit_id): Builder
     {
-        $query->orWhere('id', $unit_id);
+        return $query->where('id', $unit_id);
     }
 
     public function scopeWhereSearch(Builder $query, string $search): Builder

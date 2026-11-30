@@ -52,7 +52,7 @@ test('invoice previews retain company, customer, line item, and total content', 
         'company_id' => $invoice->company_id,
     ]);
 
-    $html = (string) $invoice->getPDFData();
+    $html = (string) $invoice->getPDFData(true);
 
     expect($html)
         ->toContain($invoice->company->name)
@@ -98,7 +98,7 @@ test('estimate previews retain company, customer, line item, and total content',
         'company_id' => $estimate->company_id,
     ]);
 
-    $html = (string) $estimate->getPDFData();
+    $html = (string) $estimate->getPDFData(true);
 
     expect($html)
         ->toContain($estimate->company->name)
@@ -119,7 +119,7 @@ test('payment previews retain company, customer, and total content', function ()
         'name' => $payment->customer->name,
     ]);
 
-    $html = (string) $payment->getPDFData();
+    $html = (string) $payment->getPDFData(true);
 
     expect($html)
         ->toContain($payment->company->name)
