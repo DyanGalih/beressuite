@@ -88,7 +88,18 @@ trait GeneratesPdfTrait
             Storage::disk('local')->put($temporaryPath, $pdf->output());
 
             if ($deleteExistingFile) {
-                $this->clearMediaCollection($collection_name);
+                foreach ($this->getMedia($collection_name) as $existingMedia) {
+                    $mediaDiskId = $existingMedia->getCustomProperty('file_disk_id') ?? ($existingMedia->custom_properties['file_disk_id'] ?? null);
+                    $mediaDisk = $mediaDiskId
+                        ? FileDisk::whereCompany($this->company_id)->find($mediaDiskId)
+                        : $file_disk;
+
+                    if ($mediaDisk) {
+                        $mediaDisk->withStorage(fn () => $existingMedia->delete());
+                    } else {
+                        $existingMedia->delete();
+                    }
+                }
             }
 
             $media = Storage::disk('local')->path($temporaryPath);

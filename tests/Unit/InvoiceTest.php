@@ -184,3 +184,41 @@ test('create taxes', function () {
         'amount' => $tax['amount'],
     ]);
 });
+
+test('generate pdf deletes existing file within configured storage context', function () {
+    $invoice = Invoice::factory()->create();
+    $company = $invoice->company;
+
+    \App\Models\CompanySetting::setSettings(['save_pdf_to_disk' => 'YES'], $company->id);
+
+    $disk1 = \App\Models\FileDisk::factory()->create([
+        'company_id' => $company->id,
+        'set_as_default' => true,
+        'driver' => 'local',
+        'type' => \App\Models\FileDisk::DISK_TYPE_SYSTEM,
+        'credentials' => [
+            'root' => storage_path('framework/testing/disks/test-pdf-disk-1'),
+        ],
+    ]);
+
+    $firstResult = $invoice->generatePDF('invoice', 'INV-001', false);
+    $this->assertTrue($firstResult === true, is_string($firstResult) ? $firstResult : 'Failed first PDF generation');
+    $this->assertCount(1, $invoice->getMedia('invoice'));
+
+    $disk2 = \App\Models\FileDisk::factory()->create([
+        'company_id' => $company->id,
+        'set_as_default' => false,
+        'driver' => 'local',
+        'type' => \App\Models\FileDisk::DISK_TYPE_SYSTEM,
+        'credentials' => [
+            'root' => storage_path('framework/testing/disks/test-pdf-disk-2'),
+        ],
+    ]);
+    $disk2->setAsDefaultDisk();
+
+    $secondResult = $invoice->generatePDF('invoice', 'INV-001', true);
+    $this->assertTrue($secondResult === true, is_string($secondResult) ? $secondResult : 'Failed second PDF generation');
+    $media = $invoice->fresh()->getMedia('invoice');
+    $this->assertCount(1, $media);
+    $this->assertEquals($disk2->id, $media->first()->getCustomProperty('file_disk_id'));
+});
