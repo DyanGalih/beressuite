@@ -6,6 +6,8 @@ use App\Actions\Action;
 use App\Models\CompanySetting;
 use App\Models\Estimate;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -94,14 +96,22 @@ class ConvertEstimateToInvoice implements Action
                 $invoiceItem['base_tax'] = ($invoiceItem['tax'] ?? 0) * $exchangeRate;
                 $invoiceItem['base_total'] = $invoiceItem['total'] * $exchangeRate;
 
-                $item = $invoice->items()->create($invoiceItem);
+                $taxes = $invoiceItem['taxes'] ?? [];
+                unset($invoiceItem['id'], $invoiceItem['estimate_id']);
+                $itemPayload = InvoiceItem::filterItemPayload($invoiceItem);
 
-                if (array_key_exists('taxes', $invoiceItem) && $invoiceItem['taxes']) {
-                    foreach ($invoiceItem['taxes'] as $tax) {
+                $item = $invoice->items()->create($itemPayload);
+
+                if (! empty($taxes)) {
+                    foreach ($taxes as $tax) {
                         $tax['company_id'] = $companyId;
+                        $tax['exchange_rate'] = $exchangeRate;
+                        $tax['base_amount'] = ($tax['amount'] ?? 0) * $exchangeRate;
+                        $tax['currency_id'] = $estimate->currency_id;
+                        unset($tax['id'], $tax['estimate_id'], $tax['estimate_item_id']);
 
-                        if ($tax['amount']) {
-                            $item->taxes()->create($tax);
+                        if (! empty($tax['amount'])) {
+                            $item->taxes()->create(Tax::filterTaxPayload($tax));
                         }
                     }
                 }
@@ -113,9 +123,9 @@ class ConvertEstimateToInvoice implements Action
                     $tax['exchange_rate'] = $exchangeRate;
                     $tax['base_amount'] = $tax['amount'] * $exchangeRate;
                     $tax['currency_id'] = $estimate->currency_id;
-                    unset($tax['estimate_id']);
+                    unset($tax['id'], $tax['estimate_id']);
 
-                    $invoice->taxes()->create($tax);
+                    $invoice->taxes()->create(Tax::filterTaxPayload($tax));
                 }
             }
 

@@ -17,7 +17,15 @@ class InvoicesController extends Controller
     {
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $invoices = Invoice::with(['items', 'customer', 'creator', 'taxes'])
+        $invoices = Invoice::with([
+                'items.taxes.taxType',
+                'customer.currency',
+                'creator',
+                'taxes.taxType',
+                'taxes.currency',
+                'company',
+                'currency',
+            ])
             ->where('status', '<>', 'DRAFT')
             ->applyFilters($request->all())
             ->whereCustomer(Auth::guard('customer')->id())
@@ -40,6 +48,23 @@ class InvoicesController extends Controller
         if (! $invoice) {
             return response()->json(['error' => 'invoice_not_found'], 404);
         }
+
+        $invoice->load([
+            'company',
+            'currency',
+            'taxes.taxType',
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'fields.customField',
+            'fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.currency',
+            'customer.fields.customField',
+            'customer.fields.company',
+            'customer.company',
+        ]);
 
         return new InvoiceResource($invoice);
     }

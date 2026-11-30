@@ -17,7 +17,11 @@ class CompanyController extends Controller
 {
     public function getUser(Request $request): UserResource
     {
-        return new UserResource($request->user());
+        $user = $request->user();
+
+        $user->load('companies.address.country');
+
+        return new UserResource($user);
     }
 
     public function updateProfile(ProfileRequest $request): UserResource
@@ -25,6 +29,8 @@ class CompanyController extends Controller
         $user = $request->user();
 
         $user->update($request->validated());
+
+        $user->load('companies.address.country');
 
         return new UserResource($user);
     }
@@ -38,6 +44,8 @@ class CompanyController extends Controller
         $company->update($request->getCompanyPayload());
 
         $company->address()->updateOrCreate(['company_id' => $company->id], $request->address);
+
+        $company->load('address.country');
 
         return new CompanyResource($company);
     }
@@ -92,6 +100,8 @@ class CompanyController extends Controller
                 ->usingFileName($data->name)
                 ->toMediaCollection('admin_avatar');
         }
+
+        $user->load('companies.address.country');
 
         return new UserResource($user);
     }

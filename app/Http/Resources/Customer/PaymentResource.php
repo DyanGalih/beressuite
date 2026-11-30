@@ -31,25 +31,25 @@ class PaymentResource extends JsonResource
             'formatted_created_at' => $this->formattedCreatedAt,
             'formatted_payment_date' => $this->formattedPaymentDate,
             'payment_pdf_url' => $this->paymentPdfUrl,
-            'customer' => $this->when($this->customer()->exists(), function () {
+            'customer' => $this->when($this->relationLoaded('customer') && $this->customer !== null, function () {
                 return new CustomerResource($this->customer);
             }),
-            'invoice' => $this->when($this->invoice()->exists(), function () {
+            'invoice' => $this->when($this->relationLoaded('invoice') && $this->invoice !== null, function () {
                 return new InvoiceResource($this->invoice);
             }),
-            'payment_method' => $this->when($this->paymentMethod()->exists(), function () {
+            'payment_method' => $this->when($this->relationLoaded('paymentMethod') && $this->paymentMethod !== null, function () {
                 return new PaymentMethodResource($this->paymentMethod);
             }),
-            'fields' => $this->when($this->fields()->exists(), function () {
+            'fields' => $this->when($this->relationLoaded('fields'), function () {
                 return CustomFieldValueResource::collection($this->fields);
             }),
-            'company' => $this->when($this->company()->exists(), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company !== null, function () {
                 return new CompanyResource($this->company);
             }),
-            'currency' => $this->when($this->currency()->exists(), function () {
+            'currency' => $this->when($this->relationLoaded('currency') && $this->currency !== null, function () {
                 return new CurrencyResource($this->currency);
             }),
-            'transaction' => $this->when($this->transaction()->exists(), function () {
+            'transaction' => $this->when($this->relationLoaded('transaction') && $this->transaction !== null, function () {
                 return new TransactionResource($this->transaction);
             }),
         ];

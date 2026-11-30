@@ -78,6 +78,13 @@ class ExpensesController extends Controller
     {
         $this->authorize('view', $expense);
 
+        $expense->load([
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new ExpenseResource($expense);
     }
 

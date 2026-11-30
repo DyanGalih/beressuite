@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Admin\RecurringInvoice;
 
 use App\Data\RecurringInvoice\RecurringInvoiceTableData;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DeleteRecurringInvoicesRequest;
 use App\Http\Requests\RecurringInvoiceRequest;
 use App\Http\Resources\RecurringInvoiceResource;
 use App\Models\RecurringInvoice;
@@ -60,6 +61,28 @@ class RecurringInvoiceController extends Controller
     {
         $this->authorize('view', $recurringInvoice);
 
+        $recurringInvoice->load([
+            'taxes.taxType',
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'fields.customField',
+            'fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.currency',
+            'customer.fields.customField',
+            'customer.fields.company',
+            'customer.company',
+            'company',
+            'currency',
+            'creator',
+            'invoices.customer',
+            'invoices.currency',
+            'invoices.items',
+            'invoices.taxes.taxType',
+        ]);
+
         return new RecurringInvoiceResource($recurringInvoice);
     }
 
@@ -72,7 +95,7 @@ class RecurringInvoiceController extends Controller
         return new RecurringInvoiceResource($recurringInvoice);
     }
 
-    public function delete(Request $request): JsonResponse
+    public function delete(DeleteRecurringInvoicesRequest $request): JsonResponse
     {
         $this->authorize('delete multiple recurring invoices');
 

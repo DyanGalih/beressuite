@@ -17,7 +17,18 @@ class PaymentsController extends Controller
     {
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $payments = Payment::with(['customer', 'invoice', 'paymentMethod', 'creator'])
+        $payments = Payment::with([
+                'customer.currency',
+                'invoice.customer',
+                'invoice.company',
+                'paymentMethod',
+                'creator',
+                'company',
+                'currency',
+                'transaction',
+                'fields.customField.company',
+                'fields.company',
+            ])
             ->whereCustomer(Auth::guard('customer')->id())
             ->leftJoin('invoices', 'invoices.id', '=', 'payments.invoice_id')
             ->applyFilters($request->only([
@@ -46,6 +57,17 @@ class PaymentsController extends Controller
         if (! $payment) {
             return response()->json(['error' => 'payment_not_found'], 404);
         }
+
+        $payment->load([
+            'customer.currency',
+            'invoice',
+            'paymentMethod',
+            'company',
+            'currency',
+            'transaction',
+            'fields.customField.company',
+            'fields.company',
+        ]);
 
         return new PaymentResource($payment);
     }

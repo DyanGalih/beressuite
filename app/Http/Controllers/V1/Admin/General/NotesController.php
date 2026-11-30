@@ -21,7 +21,8 @@ class NotesController extends Controller
 
         $limit = $request->limit ?? 10;
 
-        $notes = Note::latest()
+        $notes = Note::with('company')
+            ->latest()
             ->whereCompany()
             ->applyFilters($request->all())
             ->paginate($limit);
@@ -38,6 +39,8 @@ class NotesController extends Controller
 
         $note = Note::create($request->getNotesPayload());
 
+        $note->loadMissing('company');
+
         return new NoteResource($note);
     }
 
@@ -47,6 +50,8 @@ class NotesController extends Controller
     public function show(Note $note): NoteResource
     {
         $this->authorize('view notes', $note);
+
+        $note->loadMissing('company');
 
         return new NoteResource($note);
     }
@@ -59,6 +64,8 @@ class NotesController extends Controller
         $this->authorize('manage notes', $note);
 
         $note->update($request->getNotesPayload());
+
+        $note->loadMissing('company');
 
         return new NoteResource($note);
     }

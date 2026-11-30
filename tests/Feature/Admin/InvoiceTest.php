@@ -3,6 +3,7 @@
 use App\Http\Controllers\V1\Admin\Invoice\InvoicesController;
 use App\Http\Requests\InvoicesRequest;
 use App\Mail\SendInvoiceMail;
+use App\Models\CustomField;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Tax;
@@ -513,4 +514,68 @@ test('update invoice omitting currency_id and exchange_rate uses company currenc
         ->and((float) $updatedInvoice->exchange_rate)->toEqual(1.0)
         ->and((float) $updatedInvoice->base_total)->toEqual((float) $updatedInvoice->total)
         ->and((float) $updatedInvoice->base_due_amount)->toEqual((float) $updatedInvoice->due_amount);
+});
+
+test('show invoice with document-level custom fields loads custom field definition', function () {
+    $invoice = Invoice::factory()->create();
+    $customField = CustomField::factory()->create([
+        'company_id' => $invoice->company_id,
+    ]);
+    $invoice->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $invoice->company_id,
+        'type' => 'string',
+        'string_answer' => 'Invoice custom value',
+    ]);
+
+    $response = getJson("api/v1/invoices/{$invoice->id}");
+    $response->assertOk();
+    $fields = $response->json('data.fields');
+    expect($fields)->toHaveCount(1);
+    expect($fields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($fields[0]['company']['id'])->toBe($invoice->company_id);
+});
+
+test('preview invoice pdf loads line item taxes under strict mode when tax_per_item is YES', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $company->id,
+    ]);
+    $taxType = \App\Models\TaxType::factory()->create([
+        'company_id' => $company->id,
+    ]);
+
+    $invoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'tax_per_item' => 'YES',
+    ]);
+
+    $item1 = InvoiceItem::factory()->create([
+        'company_id' => $company->id,
+        'invoice_id' => $invoice->id,
+    ]);
+    $item1->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 10,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $item2 = InvoiceItem::factory()->create([
+        'company_id' => $company->id,
+        'invoice_id' => $invoice->id,
+    ]);
+    $item2->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 20,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $response = $this->get("/invoices/pdf/{$invoice->unique_hash}?preview=true");
+    $response->assertOk();
 });

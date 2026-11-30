@@ -306,6 +306,14 @@ class Payment extends Model implements HasMedia
 
     public function getPDFData(): View|\Barryvdh\DomPDF\PDF
     {
+        $this->loadMissing([
+            'customer.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'company.address.country',
+        ]);
+
         $company = Company::find($this->company_id);
         $locale = CompanySetting::getSetting('language', $company->id);
 
@@ -377,11 +385,21 @@ class Payment extends Model implements HasMedia
 
     public function getExtraFields(): array
     {
+        $currency = $this->currency;
+        $precision = $currency?->precision ?? 2;
+        $amount = ($this->amount ?? 0) / 100;
+        $formattedAmount = number_format(
+            $amount,
+            $precision,
+            $currency?->decimal_separator ?? '.',
+            $currency?->thousand_separator ?? ','
+        );
+
         return [
             '{PAYMENT_DATE}' => $this->formattedPaymentDate,
             '{PAYMENT_MODE}' => $this->paymentMethod ? $this->paymentMethod->name : null,
             '{PAYMENT_NUMBER}' => $this->payment_number,
-            '{PAYMENT_AMOUNT}' => $this->reference_number,
+            '{PAYMENT_AMOUNT}' => $formattedAmount,
         ];
     }
 

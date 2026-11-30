@@ -48,6 +48,22 @@ class EstimatePdfController extends Controller
         $estimate = $emailLog->validMailable(Estimate::class);
         abort_unless($estimate, 403, 'Invalid or expired document link.');
 
+        $estimate->load([
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.fields.customField',
+            'taxes.taxType',
+            'taxes.currency',
+            'company',
+            'currency',
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new EstimateResource($estimate);
     }
 }

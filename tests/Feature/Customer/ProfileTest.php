@@ -57,6 +57,39 @@ test('update customer profile', function () {
 
 test('get customer', function () {
     $customer = Auth::guard('customer')->user();
+    $customer->addresses()->create([
+        'name' => 'Billing Address',
+        'type' => 'billing',
+    ]);
+    $customer->addresses()->create([
+        'name' => 'Shipping Address',
+        'type' => 'shipping',
+    ]);
 
-    getJson("api/v1/{$customer->company->slug}/customer/me")->assertOk();
+    getJson("api/v1/{$customer->company->slug}/customer/me")
+        ->assertOk()
+        ->assertJsonStructure([
+            'data' => [
+                'id',
+                'name',
+                'billing',
+                'shipping',
+            ],
+        ]);
+});
+
+test('customer profile without address omits billing and shipping', function () {
+    $customer = Customer::factory()->create();
+    Sanctum::actingAs(
+        $customer,
+        ['*'],
+        'customer'
+    );
+
+    $response = getJson("api/v1/{$customer->company->slug}/customer/me");
+
+    $response->assertOk();
+    $data = $response->json('data');
+    $this->assertArrayNotHasKey('billing', $data);
+    $this->assertArrayNotHasKey('shipping', $data);
 });

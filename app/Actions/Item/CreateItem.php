@@ -30,12 +30,13 @@ class CreateItem implements Action
                 foreach ($data->taxes as $tax) {
                     $item->tax_per_item = true;
                     $item->save();
+                    unset($tax['collective_tax']);
                     $tax['company_id'] = $companyId;
                     $item->taxes()->create($tax);
                 }
             }
 
-            return Item::with('taxes')->find($item->id);
+            return Item::with('taxes.taxType')->find($item->id);
         });
     }
 }

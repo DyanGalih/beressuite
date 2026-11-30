@@ -77,6 +77,21 @@ class EstimatesController extends Controller
     {
         $this->authorize('view', $estimate);
 
+        $estimate->load([
+            'taxes.taxType',
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'fields.customField',
+            'fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.currency',
+            'customer.fields.customField',
+            'customer.fields.company',
+            'customer.company',
+        ]);
+
         return new EstimateResource($estimate);
     }
 
