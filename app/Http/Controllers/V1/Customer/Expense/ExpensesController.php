@@ -13,17 +13,19 @@ use Illuminate\Support\Facades\Auth;
 
 class ExpensesController extends Controller
 {
-    public function index(Request $request, Company $company): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $expenses = Expense::whereCompany($company->id)
-            ->with([
-                'category' => fn ($query) => $query->where('expense_categories.company_id', $company->id),
-                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
-                'paymentMethod' => fn ($query) => $query->where('payment_methods.company_id', $company->id),
+        $expenses = Expense::with([
+                'category',
+                'customer.currency',
                 'creator',
-                'fields',
+                'paymentMethod',
+                'fields.customField',
+                'fields.company',
+                'company',
+                'currency',
             ])
             ->whereUser(Auth::guard('customer')->id())
             ->applyFilters($request->only([
@@ -37,7 +39,7 @@ class ExpensesController extends Controller
 
         return (ExpenseResource::collection($expenses))
             ->additional(['meta' => [
-                'expenseTotalCount' => Expense::whereCompany($company->id)->whereCustomer(Auth::guard('customer')->id())->count(),
+                'expenseTotalCount' => Expense::whereCustomer(Auth::guard('customer')->id())->count(),
             ]]);
     }
 
@@ -51,6 +53,16 @@ class ExpensesController extends Controller
         if (! $expense) {
             return response()->json(['error' => 'expense_not_found'], 404);
         }
+
+        $expense->load([
+            'category',
+            'customer.currency',
+            'company',
+            'currency',
+            'paymentMethod',
+            'fields.customField',
+            'fields.company',
+        ]);
 
         return new ExpenseResource($expense);
     }

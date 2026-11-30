@@ -6,6 +6,7 @@ use App\Http\Requests\DeleteEstimatesRequest;
 use App\Http\Requests\EstimatesRequest;
 use App\Http\Requests\SendEstimatesRequest;
 use App\Mail\SendEstimateMail;
+use App\Models\CustomField;
 use App\Models\Estimate;
 use App\Models\EstimateItem;
 use App\Models\Tax;
@@ -211,13 +212,33 @@ test('estimate mark as rejected', function () {
 });
 
 test('create invoice from estimate', function () {
-    $estimate = Estimate::factory()->create([
-        'estimate_date' => '1988-07-18',
-        'expiry_date' => '1988-08-18',
+    $estimateData = Estimate::factory()->raw([
+        'estimate_number' => 'EST-000006',
+        'tax_per_item' => 'YES',
+        'items' => [
+            EstimateItem::factory()->raw([
+                'taxes' => [Tax::factory()->raw()],
+            ]),
+        ],
     ]);
 
-    $response = postJson("api/v1/estimates/{$estimate->id}/convert-to-invoice")
+    $estimateResponse = postJson('api/v1/estimates', $estimateData)
+        ->assertStatus(201);
+
+    $estimateId = $estimateResponse->json('data.id');
+
+    $response = postJson("api/v1/estimates/{$estimateId}/convert-to-invoice")
         ->assertStatus(200);
+
+    $this->assertDatabaseHas('invoices', [
+        'customer_id' => $estimateData['customer_id'],
+    ]);
+
+    $invoiceId = $response->json('data.id');
+    $this->assertDatabaseHas('invoice_items', [
+        'invoice_id' => $invoiceId,
+        'name' => $estimateData['items'][0]['name'],
+    ]);
 });
 
 test('delete multiple estimates using a form request', function () {
@@ -426,4 +447,118 @@ test('update estimate with EUR currency', function () {
     ]);
 
     $response->assertStatus(200);
+});
+
+test('show estimate loads tax type for taxes', function () {
+    $taxType = \App\Models\TaxType::factory()->create(['type' => 'MODULE']);
+    $customer = \App\Models\Customer::factory()->create();
+    $customer->addresses()->create([
+        'name' => 'Billing Address',
+        'type' => 'billing',
+    ]);
+    $customer->addresses()->create([
+        'name' => 'Shipping Address',
+        'type' => 'shipping',
+    ]);
+    $estimate = Estimate::factory()->create([
+        'customer_id' => $customer->id,
+    ]);
+    \App\Models\Tax::factory()->create([
+        'estimate_id' => $estimate->id,
+        'tax_type_id' => $taxType->id,
+    ]);
+    $item = \App\Models\EstimateItem::factory()->create([
+        'estimate_id' => $estimate->id,
+    ]);
+    \App\Models\Tax::factory()->create([
+        'estimate_id' => $estimate->id,
+        'estimate_item_id' => $item->id,
+        'tax_type_id' => $taxType->id,
+    ]);
+
+    $response = getJson("api/v1/estimates/{$estimate->id}");
+
+    $response->assertOk()
+        ->assertJsonPath('data.taxes.0.type', 'MODULE')
+        ->assertJsonPath('data.items.0.taxes.0.type', 'MODULE')
+        ->assertJsonStructure([
+            'data' => [
+                'customer' => [
+                    'billing',
+                    'shipping',
+                    'currency',
+                    'company',
+                ],
+                'items' => [
+                    '*' => [
+                        'taxes',
+                        'fields',
+                    ],
+                ],
+            ],
+        ]);
+});
+
+test('show estimate with document-level custom fields loads custom field definition', function () {
+    $estimate = Estimate::factory()->create();
+    $customField = CustomField::factory()->create([
+        'company_id' => $estimate->company_id,
+    ]);
+    $estimate->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $estimate->company_id,
+        'type' => 'string',
+        'string_answer' => 'Estimate custom value',
+    ]);
+
+    $response = getJson("api/v1/estimates/{$estimate->id}");
+    $response->assertOk();
+    $fields = $response->json('data.fields');
+    expect($fields)->toHaveCount(1);
+    expect($fields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($fields[0]['company']['id'])->toBe($estimate->company_id);
+});
+
+test('preview estimate pdf loads line item taxes under strict mode when tax_per_item is YES', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $company->id,
+    ]);
+    $taxType = \App\Models\TaxType::factory()->create([
+        'company_id' => $company->id,
+    ]);
+
+    $estimate = Estimate::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'tax_per_item' => 'YES',
+    ]);
+
+    $item1 = EstimateItem::factory()->create([
+        'company_id' => $company->id,
+        'estimate_id' => $estimate->id,
+    ]);
+    $item1->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 10,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $item2 = EstimateItem::factory()->create([
+        'company_id' => $company->id,
+        'estimate_id' => $estimate->id,
+    ]);
+    $item2->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 20,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $response = $this->get("/estimates/pdf/{$estimate->unique_hash}?preview=true");
+    $response->assertOk();
 });

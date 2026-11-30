@@ -29,8 +29,6 @@ class InvoicesRequest extends FormRequest
             ],
             'customer_id' => [
                 'required',
-                Rule::exists('customers', 'id')
-                    ->where('company_id', $this->header('company')),
             ],
             'invoice_number' => [
                 'required',
@@ -77,35 +75,11 @@ class InvoicesRequest extends FormRequest
             'items.*.price' => [
                 'required',
             ],
-            'items.*.item_id' => [
-                'nullable',
-                Rule::exists('items', 'id')
-                    ->where('company_id', $this->header('company')),
-            ],
-            'items.*.unit_id' => [
-                'nullable',
-                Rule::exists('units', 'id')
-                    ->where('company_id', $this->header('company')),
-            ],
-            'items.*.taxes.*.tax_type_id' => [
-                'nullable',
-                Rule::exists('tax_types', 'id')
-                    ->where('company_id', $this->header('company')),
-            ],
-            'taxes.*.tax_type_id' => [
-                'nullable',
-                Rule::exists('tax_types', 'id')
-                    ->where('company_id', $this->header('company')),
-            ],
-            'currency_id' => [
-                'nullable',
-                'exists:currencies,id',
-            ],
         ];
 
         $companyCurrency = CompanySetting::getSetting('currency', $this->header('company'));
 
-        $customer = Customer::whereCompany($this->header('company'))->find($this->customer_id);
+        $customer = Customer::find($this->customer_id);
 
         if ($customer && $companyCurrency) {
             if ((string)$customer->currency_id !== $companyCurrency) {
@@ -131,8 +105,8 @@ class InvoicesRequest extends FormRequest
     {
         $company_currency = CompanySetting::getSetting('currency', $this->header('company'));
         $current_currency = $this->currency_id;
-        $exchange_rate = $company_currency != $current_currency ? $this->exchange_rate : 1;
-        $currency = Customer::whereCompany($this->header('company'))->find($this->customer_id)?->currency_id ?? $current_currency;
+        $currency = Customer::find($this->customer_id)->currency_id ?? $current_currency;
+        $exchange_rate = $company_currency != $currency ? ($this->exchange_rate ?? 1) : 1;
 
         $subTotal = $this->sub_total;
         $total = $this->total;
@@ -156,7 +130,7 @@ class InvoicesRequest extends FormRequest
         return collect($this->except(['items', 'taxes', 'due_amount', 'base_due_amount', 'base_total', 'base_sub_total', 'base_tax', 'company_id']))
             ->merge([
                 'creator_id' => $this->user()->id ?? null,
-                'status' => Invoice::STATUS_DRAFT,
+                'status' => $this->has('invoiceSend') ? Invoice::STATUS_SENT : Invoice::STATUS_DRAFT,
                 'paid_status' => Invoice::STATUS_UNPAID,
                 'company_id' => $this->header('company'),
                 'tax_per_item' => CompanySetting::getSetting('tax_per_item', $this->header('company')) ?? 'NO ',

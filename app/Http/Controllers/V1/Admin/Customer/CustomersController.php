@@ -2,14 +2,21 @@
 
 namespace App\Http\Controllers\V1\Admin\Customer;
 
+use App\Actions\Customer\CreateCustomer;
+use App\Actions\Customer\DeleteCustomers;
+use App\Actions\Customer\UpdateCustomer;
+use App\Data\Customer\CustomerData;
+use App\Data\Customer\CustomerTableData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CustomerRequest;
 use App\Http\Requests\DeleteCustomersRequest;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 
 class CustomersController extends Controller
@@ -23,22 +30,30 @@ class CustomersController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $customers = Customer::with('creator')
-            ->whereCompany($request->header('company'))
+        $customers = Customer::whereCompany($request->header('company'))
+            ->with('currency')
             ->applyFilters($request->all())
             ->select(
-                'customers.*',
+                'customers.id',
+                'customers.company_id',
+                'customers.currency_id',
+                'customers.name',
+                'customers.contact_name',
+                'customers.phone',
+                'customers.email',
+                'customers.created_at',
                 DB::raw('sum(invoices.base_due_amount) as base_due_amount'),
                 DB::raw('sum(invoices.due_amount) as due_amount'),
             )
             ->groupBy('customers.id')
-            ->leftJoin('invoices', function ($join) use ($request) {
-                $join->on('customers.id', '=', 'invoices.customer_id')
-                    ->where('invoices.company_id', $request->header('company'));
-            })
+            ->leftJoin('invoices', 'customers.id', '=', 'invoices.customer_id')
             ->paginateData($limit);
 
-        return (CustomerResource::collection($customers))
+        $customers = $customers instanceof LengthAwarePaginator
+            ? $customers->through(fn (Customer $customer) => CustomerTableData::fromModel($customer))
+            : $customers->map(fn (Customer $customer) => CustomerTableData::fromModel($customer));
+
+        return (JsonResource::collection($customers))
             ->additional(['meta' => [
                 'customer_total_count' => Customer::whereCompany($request->header('company'))->count(),
             ]]);
@@ -51,7 +66,8 @@ class CustomersController extends Controller
     {
         $this->authorize('create', Customer::class);
 
-        $customer = Customer::createCustomer($request);
+        $data = CustomerData::fromRequest($request);
+        $customer = (new CreateCustomer())($data, $request->header('company'));
 
         return new CustomerResource($customer);
     }
@@ -63,6 +79,8 @@ class CustomersController extends Controller
     {
         $this->authorize('view', $customer);
 
+        $customer->load(['billingAddress.country', 'shippingAddress.country', 'fields.customField', 'fields.company', 'company', 'currency']);
+
         return new CustomerResource($customer);
     }
 
@@ -73,13 +91,14 @@ class CustomersController extends Controller
     {
         $this->authorize('update', $customer);
 
-        $customer = Customer::updateCustomer($request, $customer);
+        $data = CustomerData::fromRequest($request);
+        $updated = (new UpdateCustomer())($customer, $data, $request->header('company'));
 
-        if (is_string($customer)) {
+        if (is_string($updated)) {
             return respondJson('you_cannot_edit_currency', 'Cannot change currency once transactions created');
         }
 
-        return new CustomerResource($customer);
+        return new CustomerResource($updated);
     }
 
     /**
@@ -89,7 +108,7 @@ class CustomersController extends Controller
     {
         $this->authorize('delete multiple customers');
 
-        Customer::deleteCustomers($request->ids);
+        (new DeleteCustomers())($request->ids);
 
         return response()->json([
             'success' => true,

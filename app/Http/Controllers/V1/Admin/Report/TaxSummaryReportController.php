@@ -17,9 +17,8 @@ class TaxSummaryReportController extends Controller
     /**
      * Handle the incoming request.
      *
-     * @param  string  $hash
      */
-    public function __invoke(Request $request, $hash)
+    public function __invoke(Request $request, string $hash): \Illuminate\View\View|\Illuminate\Http\Response
     {
         $company = Company::where('unique_hash', $hash)->first();
 
@@ -29,16 +28,9 @@ class TaxSummaryReportController extends Controller
 
         App::setLocale($locale);
 
-        $taxTypes = Tax::with([
-                'taxType' => fn ($query) => $query->where('tax_types.company_id', $company->id),
-                'invoice' => fn ($query) => $query->where('invoices.company_id', $company->id),
-                'invoiceItem' => fn ($query) => $query->where('invoice_items.company_id', $company->id),
-            ])
+        $taxTypes = Tax::with('taxType')
             ->whereCompany($company->id)
-            ->whereInvoicesFilters([
-                ...$request->only(['from_date', 'to_date']),
-                'company_id' => $company->id,
-            ])
+            ->whereInvoicesFilters($request->only(['from_date', 'to_date']))
             ->taxAttributes()
             ->get();
 

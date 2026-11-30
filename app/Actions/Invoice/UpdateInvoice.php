@@ -3,6 +3,7 @@
 namespace App\Actions\Invoice;
 
 use App\Actions\Action;
+use App\Data\Invoice\InvoiceData;
 use App\Models\CompanySetting;
 use App\Models\ExchangeRateLog;
 use App\Models\Invoice;
@@ -14,27 +15,47 @@ class UpdateInvoice implements Action
 {
     public function __invoke(
         Invoice $invoice,
-        array $data,
-        array $items = [],
-        array $taxes = [],
+        array|InvoiceData $data,
+        mixed $items = null,
+        mixed $taxes = null,
         iterable|object|null $customFields = null
     ): Invoice|string {
-        $items = $data['items'] ?? $items;
-        $taxes = $data['taxes'] ?? $taxes;
-        $customFields ??= $data['customFields'] ?? null;
+        if ($data instanceof InvoiceData) {
+            $companyId = is_scalar($items) ? $items : $invoice->company_id;
+            $invoiceItems = $data->items;
+            $invoiceTaxes = $data->taxes ?? [];
+            $customFields = $data->customFields;
+            $payload = $data->rawPayload;
+            $customerId = $data->customer_id;
+            $total = $data->total;
+        } else {
+            $companyId = $invoice->company_id;
+            $invoiceItems = is_array($items) ? $items : ($data['items'] ?? []);
+            $invoiceTaxes = is_array($taxes) ? $taxes : ($data['taxes'] ?? []);
+            $customFields ??= $data['customFields'] ?? null;
+            $payload = Arr::except($data, [
+                'items',
+                'taxes',
+                'customFields',
+                'invoiceSend',
+                'subject',
+                'body',
+            ]);
+            $customerId = $payload['customer_id'] ?? $invoice->customer_id;
+            $total = $payload['total'] ?? $invoice->total;
+        }
 
-        return DB::transaction(function () use ($invoice, $data, $items, $taxes, $customFields): Invoice|string {
+        return DB::transaction(function () use ($invoice, $payload, $invoiceItems, $invoiceTaxes, $customFields, $companyId, $customerId, $total): Invoice|string {
             $invoice = Invoice::whereCompany($invoice->company_id)
                 ->lockForUpdate()
                 ->findOrFail($invoice->id);
-            $customerId = $data['customer_id'] ?? $invoice->customer_id;
-            $paidAmount = (int) $invoice->total - (int) $invoice->due_amount;
 
+            $paidAmount = (int) $invoice->total - (int) $invoice->due_amount;
             if ($paidAmount > 0 && (int) $invoice->customer_id !== (int) $customerId) {
                 return 'customer_cannot_be_changed_after_payment_is_added';
             }
 
-            if ((int) ($data['total'] ?? $invoice->total) < $paidAmount) {
+            if ((int) $total < $paidAmount) {
                 return 'total_invoice_amount_must_be_more_than_paid_amount';
             }
 
@@ -46,22 +67,18 @@ class UpdateInvoice implements Action
                 ->setNextNumbers();
 
             $oldTotal = (int) $invoice->total;
-            $newTotal = (int) ($data['total'] ?? $oldTotal);
-            $data['due_amount'] = (int) $invoice->due_amount + ($newTotal - $oldTotal);
-            $data['base_due_amount'] = $data['due_amount'] * (float) ($data['exchange_rate'] ?? $invoice->exchange_rate);
-            $data['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $newTotal = (int) $total;
+            $payload['customer_id'] = $customerId;
+            $payload['due_amount'] = (int) $invoice->due_amount + ($newTotal - $oldTotal);
+            $payload['base_due_amount'] = $payload['due_amount'] * (float) ($payload['exchange_rate'] ?? $invoice->exchange_rate);
+            $payload['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
 
-            $invoice->changeInvoiceStatus($data['due_amount'], false);
-            $invoice->update(Arr::except($data, [
-                'items',
-                'taxes',
-                'customFields',
-                'invoiceSend',
-                'subject',
-                'body',
-            ]));
+            $invoice->changeInvoiceStatus($payload['due_amount']);
+            $invoice->update($payload);
 
-            if ((string) $invoice->currency_id !== (string) CompanySetting::getSetting('currency', $invoice->company_id)) {
+            $companyId ??= $invoice->company_id;
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $invoice->currency_id) !== (string) $companyCurrency) {
                 ExchangeRateLog::addExchangeRateLog($invoice);
             }
 
@@ -71,8 +88,8 @@ class UpdateInvoice implements Action
             $invoice->items()->delete();
             $invoice->taxes()->delete();
 
-            CreateInvoice::createItems($invoice, $items);
-            CreateInvoice::createTaxes($invoice, $taxes);
+            self::createItems($invoice, $invoiceItems);
+            self::createTaxes($invoice, $invoiceTaxes);
 
             if ($customFields) {
                 $invoice->updateCustomFields($customFields);
@@ -80,11 +97,26 @@ class UpdateInvoice implements Action
 
             return Invoice::with([
                 'items',
+                'items.taxes',
+                'items.taxes.taxType',
                 'items.fields',
                 'items.fields.customField',
                 'customer',
+                'company',
                 'taxes',
+                'fields',
+                'fields.customField',
             ])->findOrFail($invoice->id);
         });
+    }
+
+    public static function createItems(Invoice $invoice, iterable $invoiceItems): void
+    {
+        CreateInvoice::createItems($invoice, $invoiceItems);
+    }
+
+    public static function createTaxes(Invoice $invoice, iterable $taxes): void
+    {
+        CreateInvoice::createTaxes($invoice, $taxes);
     }
 }

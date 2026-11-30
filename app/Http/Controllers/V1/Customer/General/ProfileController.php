@@ -38,6 +38,8 @@ class ProfileController extends Controller
             $customer->addresses()->create($request->getBillingAddress());
         }
 
+        $customer->load(['billingAddress.country', 'shippingAddress.country', 'fields.customField', 'fields.company', 'company.address.country', 'currency']);
+
         return new CustomerResource($customer);
     }
 
@@ -45,6 +47,8 @@ class ProfileController extends Controller
     {
         $customer = Auth::guard('customer')->user();
         abort_unless((int) $customer->company_id === (int) $company->id, 403);
+
+        $customer?->load(['billingAddress.country', 'shippingAddress.country', 'fields.customField', 'fields.company', 'company.address.country', 'currency']);
 
         return new CustomerResource($customer);
     }

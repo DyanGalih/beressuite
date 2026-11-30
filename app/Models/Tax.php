@@ -26,6 +26,18 @@ class Tax extends Model
         ];
     }
 
+    public static function filterTaxPayload(array $payload): array
+    {
+        $nonColumnKeys = [
+            'collective_tax',
+            'type',
+            'tax_type',
+            'currency',
+        ];
+
+        return array_diff_key($payload, array_flip($nonColumnKeys));
+    }
+
     public function taxType(): BelongsTo
     {
         return $this->belongsTo(TaxType::class);

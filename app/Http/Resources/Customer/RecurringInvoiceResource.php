@@ -41,25 +41,25 @@ class RecurringInvoiceResource extends JsonResource
             'tax' => $this->tax,
             'due_amount' => $this->due_amount,
             'template_name' => $this->template_name,
-            'fields' => $this->when($this->fields()->exists(), function () {
+            'fields' => $this->when($this->relationLoaded('fields'), function () {
                 return CustomFieldValueResource::collection($this->fields);
             }),
-            'items' => $this->when($this->items()->exists(), function () {
+            'items' => $this->when($this->relationLoaded('items'), function () {
                 return InvoiceItemResource::collection($this->items);
             }),
-            'customer' => $this->when($this->customer()->exists(), function () {
+            'customer' => $this->when($this->relationLoaded('customer') && $this->customer !== null, function () {
                 return new CustomerResource($this->customer);
             }),
-            'company' => $this->when($this->company()->exists(), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company !== null, function () {
                 return new CompanyResource($this->company);
             }),
-            'invoices' => $this->when($this->invoices()->exists(), function () {
+            'invoices' => $this->when($this->relationLoaded('invoices'), function () {
                 return InvoiceResource::collection($this->invoices);
             }),
-            'taxes' => $this->when($this->taxes()->exists(), function () {
+            'taxes' => $this->when($this->relationLoaded('taxes'), function () {
                 return TaxResource::collection($this->taxes);
             }),
-            'currency' => $this->when($this->currency()->exists(), function () {
+            'currency' => $this->when($this->relationLoaded('currency') && $this->currency !== null, function () {
                 return new CurrencyResource($this->currency);
             }),
         ];

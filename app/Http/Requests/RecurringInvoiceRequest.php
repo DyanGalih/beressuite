@@ -104,7 +104,28 @@ class RecurringInvoiceRequest extends FormRequest
 
         $nextInvoiceAt = RecurringInvoice::getNextInvoiceDate($this->frequency, $this->starts_at);
 
-        return collect($this->except('items', 'taxes'))
+        $allowed = [
+            'starts_at',
+            'send_automatically',
+            'customer_id',
+            'status',
+            'frequency',
+            'limit_by',
+            'limit_count',
+            'limit_date',
+            'notes',
+            'discount_type',
+            'discount',
+            'discount_val',
+            'sub_total',
+            'total',
+            'tax',
+            'template_name',
+            'sales_tax_type',
+            'sales_tax_address_type',
+        ];
+
+        return collect($this->only($allowed))
             ->merge([
                 'creator_id' => $this->user()->id,
                 'company_id' => $this->header('company'),

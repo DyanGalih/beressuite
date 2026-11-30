@@ -3,6 +3,7 @@
 namespace App\Actions\Estimate;
 
 use App\Actions\Action;
+use App\Data\Estimate\EstimateData;
 use App\Models\CompanySetting;
 use App\Models\Estimate;
 use App\Models\ExchangeRateLog;
@@ -14,20 +15,37 @@ class UpdateEstimate implements Action
 {
     public function __invoke(
         Estimate $estimate,
-        array $data,
-        array $items = [],
-        array $taxes = [],
+        array|EstimateData $data,
+        mixed $items = null,
+        mixed $taxes = null,
         iterable|object|null $customFields = null
     ): Estimate {
-        $items = $data['items'] ?? $items;
-        $taxes = $data['taxes'] ?? $taxes;
-        $customFields ??= $data['customFields'] ?? null;
+        if ($data instanceof EstimateData) {
+            $companyId = is_scalar($items) ? $items : $estimate->company_id;
+            $estimateItems = $data->items;
+            $estimateTaxes = $data->taxes ?? [];
+            $customFields = $data->customFields;
+            $payload = $data->rawPayload;
+        } else {
+            $companyId = $estimate->company_id;
+            $estimateItems = is_array($items) ? $items : ($data['items'] ?? []);
+            $estimateTaxes = is_array($taxes) ? $taxes : ($data['taxes'] ?? []);
+            $customFields ??= $data['customFields'] ?? null;
+            $payload = Arr::except($data, [
+                'items',
+                'taxes',
+                'customFields',
+                'estimateSend',
+                'subject',
+                'body',
+            ]);
+        }
 
-        return DB::transaction(function () use ($estimate, $data, $items, $taxes, $customFields): Estimate {
+        return DB::transaction(function () use ($estimate, $payload, $estimateItems, $estimateTaxes, $customFields, $companyId): Estimate {
             $estimate = Estimate::whereCompany($estimate->company_id)
                 ->lockForUpdate()
                 ->findOrFail($estimate->id);
-            $customerId = $data['customer_id'] ?? $estimate->customer_id;
+            $customerId = $payload['customer_id'] ?? $estimate->customer_id;
 
             $serial = (new SerialNumberFormatter())
                 ->setModel($estimate)
@@ -36,17 +54,12 @@ class UpdateEstimate implements Action
                 ->setModelObject($estimate->id)
                 ->setNextNumbers();
 
-            $data['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
-            $estimate->update(Arr::except($data, [
-                'items',
-                'taxes',
-                'customFields',
-                'estimateSend',
-                'subject',
-                'body',
-            ]));
+            $payload['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $estimate->update($payload);
 
-            if ((string) $estimate->currency_id !== (string) CompanySetting::getSetting('currency', $estimate->company_id)) {
+            $companyId ??= $estimate->company_id;
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $estimate->currency_id) !== (string) $companyCurrency) {
                 ExchangeRateLog::addExchangeRateLog($estimate);
             }
 
@@ -56,18 +69,21 @@ class UpdateEstimate implements Action
             $estimate->items()->delete();
             $estimate->taxes()->delete();
 
-            CreateEstimate::createItems($estimate, $items);
-            CreateEstimate::createTaxes($estimate, $taxes);
+            CreateEstimate::createItems($estimate, $estimateItems);
+            CreateEstimate::createTaxes($estimate, $estimateTaxes);
 
             if ($customFields) {
                 $estimate->updateCustomFields($customFields);
             }
 
             return Estimate::with([
+                'items',
                 'items.taxes',
+                'items.taxes.taxType',
                 'items.fields',
                 'items.fields.customField',
                 'customer',
+                'company',
                 'taxes',
             ])->findOrFail($estimate->id);
         });

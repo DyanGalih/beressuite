@@ -3,6 +3,7 @@
 namespace App\Actions\Invoice;
 
 use App\Actions\Action;
+use App\Data\Invoice\InvoiceData;
 use App\Models\CompanySetting;
 use App\Models\ExchangeRateLog;
 use App\Models\Invoice;
@@ -14,24 +15,63 @@ use Vinkla\Hashids\Facades\Hashids;
 class CreateInvoice implements Action
 {
     public function __invoke(
-        array $data,
-        array $items = [],
+        array|InvoiceData $data,
+        mixed $items = [],
         array $taxes = [],
         iterable|object|null $customFields = null
     ): Invoice {
-        $items = $data['items'] ?? $items;
-        $taxes = $data['taxes'] ?? $taxes;
+        if ($data instanceof InvoiceData) {
+            $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
+
+            return $this->persist(
+                $data->rawPayload,
+                $data->items,
+                $data->taxes ?? [],
+                $data->customFields,
+                $companyId,
+                (bool) $data->invoiceSend
+            );
+        }
+
+        $invoiceItems = $data['items'] ?? (is_array($items) ? $items : []);
+        $invoiceTaxes = $data['taxes'] ?? $taxes;
         $customFields ??= $data['customFields'] ?? null;
 
-        return DB::transaction(function () use ($data, $items, $taxes, $customFields): Invoice {
-            $invoice = Invoice::create(Arr::except($data, [
+        return $this->persist(
+            Arr::except($data, [
                 'items',
                 'taxes',
                 'customFields',
                 'invoiceSend',
                 'subject',
                 'body',
-            ]));
+            ]),
+            $invoiceItems,
+            $invoiceTaxes,
+            $customFields,
+            $data['company_id'] ?? null,
+            (bool) ($data['invoiceSend'] ?? false)
+        );
+    }
+
+    private function persist(
+        array $payload,
+        iterable $items,
+        iterable $taxes,
+        iterable|object|null $customFields,
+        int|string|null $companyId,
+        bool $send
+    ): Invoice {
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send): Invoice {
+            if ($companyId !== null && empty($payload['company_id'])) {
+                $payload['company_id'] = $companyId;
+            }
+
+            if ($send) {
+                $payload['status'] = Invoice::STATUS_SENT;
+            }
+
+            $invoice = Invoice::create($payload);
 
             $serial = (new SerialNumberFormatter())
                 ->setModel($invoice)
@@ -46,7 +86,9 @@ class CreateInvoice implements Action
 
             self::createItems($invoice, $items);
 
-            if ((string) $invoice->currency_id !== (string) CompanySetting::getSetting('currency', $invoice->company_id)) {
+            $companyId ??= $invoice->company_id;
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $invoice->currency_id) !== (string) $companyCurrency) {
                 ExchangeRateLog::addExchangeRateLog($invoice);
             }
 
@@ -58,9 +100,12 @@ class CreateInvoice implements Action
 
             return Invoice::with([
                 'items',
+                'items.taxes',
+                'items.taxes.taxType',
                 'items.fields',
                 'items.fields.customField',
                 'customer',
+                'company',
                 'taxes',
             ])->findOrFail($invoice->id);
         });

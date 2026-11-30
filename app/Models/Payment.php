@@ -142,9 +142,10 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function sendPaymentData(array $data, bool $withAttachment = true): array
     {
+        $data['company_id'] = $this->company_id;
         $data['payment'] = $this->toArray();
         $data['user'] = $this->customer->toArray();
-        $data['company'] = $this->company->toArray();
+        $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray();
         $data['body'] = $this->getEmailBody($data['body']);
         $data['attach'] = [
             'enabled' => $this->getEmailAttachmentSetting(),
@@ -154,31 +155,6 @@ class Payment extends Model implements HasMedia, AuditableContract
         ];
 
         return $data;
-    }
-
-    public static function deletePayments(array $ids): bool
-    {
-        foreach ($ids as $id) {
-            $payment = Payment::find($id);
-
-            if ($payment->invoice_id != null) {
-                $invoice = Invoice::find($payment->invoice_id);
-                $invoice->due_amount = ((int)$invoice->due_amount + (int)$payment->amount);
-
-                if ($invoice->due_amount == $invoice->total) {
-                    $invoice->paid_status = Invoice::STATUS_UNPAID;
-                } else {
-                    $invoice->paid_status = Invoice::STATUS_PARTIALLY_PAID;
-                }
-
-                $invoice->status = $invoice->getPreviousStatus();
-                $invoice->save();
-            }
-
-            $payment->delete();
-        }
-
-        return true;
     }
 
     public function scopeWhereSearch(Builder $query, string $search): Builder
@@ -280,6 +256,14 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function getPDFData(bool $preview = false): View|\Barryvdh\DomPDF\PDF
     {
+        $this->loadMissing([
+            'customer.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'company.address.country',
+        ]);
+
         $company = Company::find($this->company_id);
         $locale = CompanySetting::getSetting('language', $company->id);
 
@@ -351,18 +335,26 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function getExtraFields(): array
     {
+        $currency = $this->currency;
+        $precision = $currency?->precision ?? 2;
+        $amount = ($this->amount ?? 0) / 100;
+        $formattedAmount = number_format(
+            $amount,
+            $precision,
+            $currency?->decimal_separator ?? '.',
+            $currency?->thousand_separator ?? ','
+        );
+
         return [
             '{PAYMENT_DATE}' => $this->formattedPaymentDate,
             '{PAYMENT_MODE}' => $this->paymentMethod ? $this->paymentMethod->name : null,
             '{PAYMENT_NUMBER}' => $this->payment_number,
-            '{PAYMENT_AMOUNT}' => $this->reference_number,
+            '{PAYMENT_AMOUNT}' => $formattedAmount,
         ];
     }
 
-    public static function generatePayment(
-        Transaction $transaction,
-        int|string|null $paymentMethodId = null
-    ): self {
+    public static function generatePayment(Transaction $transaction, int|string|null $paymentMethodId = null): self
+    {
         $invoice = Invoice::find($transaction->invoice_id);
 
         $serial = (new SerialNumberFormatter())
@@ -375,7 +367,7 @@ class Payment extends Model implements HasMedia, AuditableContract
         $data['payment_date'] = Carbon::now()->format('y-m-d');
         $data['amount'] = $invoice->total;
         $data['invoice_id'] = $invoice->id;
-        $data['payment_method_id'] = $paymentMethodId ?? $transaction->payment_method_id;
+        $data['payment_method_id'] = $paymentMethodId;
         $data['customer_id'] = $invoice->customer_id;
         $data['exchange_rate'] = $invoice->exchange_rate;
         $data['base_amount'] = $data['amount'] * $data['exchange_rate'];

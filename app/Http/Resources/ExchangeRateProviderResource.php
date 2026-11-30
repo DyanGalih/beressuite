@@ -22,7 +22,7 @@ class ExchangeRateProviderResource extends JsonResource
             'driver_config' => $this->driver_config,
             'company_id' => $this->company_id,
             'active' => $this->active,
-            'company' => $this->when($this->company()->exists(), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company !== null, function () {
                 return new CompanyResource($this->company);
             }),
         ];

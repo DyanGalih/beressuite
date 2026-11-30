@@ -24,13 +24,15 @@ class CompaniesController extends Controller
         $company = Company::create($request->getCompanyPayload());
         $company->unique_hash = Hashids::connection(Company::class)->encode($company->id);
         $company->save();
-        $company->setupDefaultData();
+        $company->setupDefaultData((int) $request->input('currency'));
         $user->companies()->attach($company->id);
         $user->assign('super admin');
 
         if ($request->address) {
             $company->address()->create($request->address);
         }
+
+        $company->load('address.country');
 
         return new CompanyResource($company);
     }
@@ -83,7 +85,7 @@ class CompaniesController extends Controller
 
     public function getUserCompanies(Request $request): AnonymousResourceCollection
     {
-        $companies = $request->user()->companies;
+        $companies = $request->user()->companies()->with('address.country')->get();
 
         return CompanyResource::collection($companies);
     }

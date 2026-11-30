@@ -3,64 +3,96 @@
 namespace App\Actions\Payment;
 
 use App\Actions\Action;
+use App\Data\Payment\PaymentData;
 use App\Models\CompanySetting;
 use App\Models\ExchangeRateLog;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\SerialNumberFormatter;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class UpdatePayment implements Action
 {
     public function __invoke(
         Payment $payment,
-        array $data,
+        array|PaymentData $data,
+        mixed $companyId = null,
         iterable|object|null $customFields = null
     ): Payment {
-        $customFields ??= $data['customFields'] ?? null;
-        unset($data['customFields']);
+        if ($data instanceof PaymentData) {
+            $companyId ??= $payment->company_id;
+            $customFields ??= $data->customFields;
+            $payload = $data->rawPayload;
+            $amount = $data->amount;
+            $customerId = $data->customer_id;
+            $invoiceId = $data->invoice_id;
 
-        return DB::transaction(function () use ($payment, $data, $customFields): Payment {
-            $payment = Payment::whereCompany($payment->company_id)
+            if (empty($payload)) {
+                $payload = [
+                    'payment_date' => $data->payment_date,
+                    'payment_number' => $data->payment_number,
+                    'amount' => $amount,
+                    'customer_id' => $customerId,
+                    'payment_method_id' => $data->payment_method_id,
+                    'invoice_id' => $invoiceId,
+                    'notes' => $data->notes,
+                ];
+            }
+        } else {
+            $customFields ??= $data['customFields'] ?? null;
+            $payload = Arr::except($data, ['customFields']);
+            $amount = $payload['amount'];
+            $customerId = $payload['customer_id'] ?? $payment->customer_id;
+            $invoiceId = array_key_exists('invoice_id', $payload) ? $payload['invoice_id'] : $payment->invoice_id;
+            $companyId ??= $payment->company_id;
+        }
+
+        return DB::transaction(function () use ($payment, $payload, $amount, $customerId, $invoiceId, $companyId, $customFields): Payment {
+            $payment = Payment::whereCompany($companyId)
                 ->lockForUpdate()
                 ->findOrFail($payment->id);
             $oldInvoiceId = $payment->invoice_id;
-            $newInvoiceId = $data['invoice_id'] ?? null;
-            $companyId = $payment->company_id;
 
-            if ($newInvoiceId && (! $oldInvoiceId || (int) $oldInvoiceId !== (int) $newInvoiceId)) {
-                Invoice::whereCompany($companyId)
-                    ->lockForUpdate()
-                    ->findOrFail($newInvoiceId)
-                    ->subtractInvoicePayment($data['amount']);
-            }
-
-            if ($oldInvoiceId && (! $newInvoiceId || (int) $oldInvoiceId !== (int) $newInvoiceId)) {
+            if ($oldInvoiceId && ($invoiceId === null || (int) $oldInvoiceId !== (int) $invoiceId)) {
                 Invoice::whereCompany($companyId)
                     ->lockForUpdate()
                     ->findOrFail($oldInvoiceId)
                     ->addInvoicePayment($payment->amount);
             }
 
-            if ($oldInvoiceId && $newInvoiceId && (int) $oldInvoiceId === (int) $newInvoiceId
-                && (int) $data['amount'] !== (int) $payment->amount) {
+            if ($invoiceId && (! $oldInvoiceId || (int) $oldInvoiceId !== (int) $invoiceId)) {
+                Invoice::whereCompany($companyId)
+                    ->lockForUpdate()
+                    ->findOrFail($invoiceId)
+                    ->subtractInvoicePayment($amount);
+            }
+
+            if ($oldInvoiceId && $invoiceId && (int) $oldInvoiceId === (int) $invoiceId && (int) $amount !== (int) $payment->amount) {
                 $invoice = Invoice::whereCompany($companyId)
                     ->lockForUpdate()
                     ->findOrFail($oldInvoiceId);
                 $invoice->addInvoicePayment($payment->amount);
-                $invoice->subtractInvoicePayment($data['amount']);
+                $invoice->subtractInvoicePayment($amount);
+            }
+
+            $payload['amount'] = $amount;
+            $payload['customer_id'] = $customerId;
+            if (array_key_exists('invoice_id', $payload) || $invoiceId !== $payment->invoice_id) {
+                $payload['invoice_id'] = $invoiceId;
             }
 
             $serial = (new SerialNumberFormatter())
                 ->setModel($payment)
                 ->setCompany($companyId)
-                ->setCustomer($data['customer_id'] ?? $payment->customer_id)
+                ->setCustomer($customerId)
                 ->setModelObject($payment->id)
                 ->setNextNumbers();
-            $data['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
-            $payment->update($data);
+            $payload['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $payment->update($payload);
 
-            if ((string) $payment->currency_id !== (string) CompanySetting::getSetting('currency', $companyId)) {
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $payment->currency_id) !== (string) $companyCurrency) {
                 ExchangeRateLog::addExchangeRateLog($payment);
             }
 
@@ -70,8 +102,10 @@ class UpdatePayment implements Action
 
             return Payment::with([
                 'customer',
+                'company',
                 'invoice',
                 'paymentMethod',
+                'fields',
             ])->findOrFail($payment->id);
         });
     }

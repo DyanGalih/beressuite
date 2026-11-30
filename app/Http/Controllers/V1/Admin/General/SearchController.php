@@ -23,7 +23,7 @@ class SearchController extends Controller
             ->latest()
             ->paginate(10);
 
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany($request->header('company'))) {
             $users = User::applyFilters($request->only(['search']))
                 ->latest()
                 ->paginate(10);

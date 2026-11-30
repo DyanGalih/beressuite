@@ -107,10 +107,35 @@ trait GeneratesPdfTrait
 
     public function getFieldsArray(): array
     {
-        $customer = $this->customer;
-        $shippingAddress = $customer->shippingAddress ?? new Address();
-        $billingAddress = $customer->billingAddress ?? new Address();
-        $companyAddress = $this->company->address ?? new Address();
+        try {
+            $customer = $this->customer;
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $customer = $this->relationLoaded('customer') ? $this->customer : null;
+        }
+
+        try {
+            $company = $this->company;
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $company = $this->relationLoaded('company') ? $this->company : null;
+        }
+
+        try {
+            $shippingAddress = $customer?->shippingAddress ?? new Address();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $shippingAddress = ($customer?->relationLoaded('shippingAddress') ? $customer->shippingAddress : null) ?? new Address();
+        }
+
+        try {
+            $billingAddress = $customer?->billingAddress ?? new Address();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $billingAddress = ($customer?->relationLoaded('billingAddress') ? $customer->billingAddress : null) ?? new Address();
+        }
+
+        try {
+            $companyAddress = $company?->address ?? new Address();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $companyAddress = ($company?->relationLoaded('address') ? $company->address : null) ?? new Address();
+        }
 
         $fields = [
             '{SHIPPING_ADDRESS_NAME}' => $shippingAddress->name,
@@ -129,7 +154,7 @@ trait GeneratesPdfTrait
             '{BILLING_ADDRESS_STREET_2}' => $billingAddress->address_street_2,
             '{BILLING_PHONE}' => $billingAddress->phone,
             '{BILLING_ZIP_CODE}' => $billingAddress->zip,
-            '{COMPANY_NAME}' => $this->company->name,
+            '{COMPANY_NAME}' => $company?->name,
             '{COMPANY_COUNTRY}' => $companyAddress->country_name,
             '{COMPANY_STATE}' => $companyAddress->state,
             '{COMPANY_CITY}' => $companyAddress->city,
@@ -137,22 +162,57 @@ trait GeneratesPdfTrait
             '{COMPANY_ADDRESS_STREET_2}' => $companyAddress->address_street_2,
             '{COMPANY_PHONE}' => $companyAddress->phone,
             '{COMPANY_ZIP_CODE}' => $companyAddress->zip,
-            '{CONTACT_DISPLAY_NAME}' => $customer->name,
-            '{PRIMARY_CONTACT_NAME}' => $customer->contact_name,
-            '{CONTACT_EMAIL}' => $customer->email,
-            '{CONTACT_PHONE}' => $customer->phone,
-            '{CONTACT_WEBSITE}' => $customer->website,
+            '{CONTACT_DISPLAY_NAME}' => $customer?->name,
+            '{PRIMARY_CONTACT_NAME}' => $customer?->contact_name,
+            '{CONTACT_EMAIL}' => $customer?->email,
+            '{CONTACT_PHONE}' => $customer?->phone,
+            '{CONTACT_WEBSITE}' => $customer?->website,
         ];
 
-        $customFields = $this->fields;
-        $customerCustomFields = $this->customer->fields;
+        try {
+            $customFields = $this->fields ?? collect();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $customFields = $this->relationLoaded('fields') ? $this->fields : collect();
+        }
+
+        if ($this->relationLoaded('fields') && $this->fields) {
+            $this->fields->loadMissing('customField');
+        }
+
+        try {
+            $customerCustomFields = $customer?->fields ?? collect();
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            $customerCustomFields = ($customer?->relationLoaded('fields') ? $customer->fields : collect());
+        }
+
+        if ($customer && $customer->relationLoaded('fields') && $customer->fields) {
+            $customer->fields->loadMissing('customField');
+        }
 
         foreach ($customFields as $customField) {
-            $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            try {
+                $cf = $customField->customField;
+                if ($cf) {
+                    $fields['{'.$cf->slug.'}'] = $customField->defaultAnswer;
+                }
+            } catch (\Illuminate\Database\LazyLoadingViolationException) {
+                if ($customField->relationLoaded('customField') && $customField->customField) {
+                    $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+                }
+            }
         }
 
         foreach ($customerCustomFields as $customField) {
-            $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+            try {
+                $cf = $customField->customField;
+                if ($cf) {
+                    $fields['{'.$cf->slug.'}'] = $customField->defaultAnswer;
+                }
+            } catch (\Illuminate\Database\LazyLoadingViolationException) {
+                if ($customField->relationLoaded('customField') && $customField->customField) {
+                    $fields['{'.$customField->customField->slug.'}'] = $customField->defaultAnswer;
+                }
+            }
         }
 
         foreach ($fields as $key => $field) {
@@ -166,6 +226,10 @@ trait GeneratesPdfTrait
     {
         if ($format === null || $format === '') {
             return '';
+        }
+
+        if (str_contains($format, '{')) {
+            $this->loadMissing(['fields.customField', 'customer.fields.customField']);
         }
 
         $values = array_merge($this->getFieldsArray(), $this->getExtraFields());

@@ -3,8 +3,6 @@
 namespace App\Models;
 
 use App\Actions\Invoice\CreateInvoice;
-use App\Actions\Invoice\SendInvoice;
-use App\Http\Requests\RecurringInvoiceRequest;
 use App\Services\SerialNumberFormatter;
 use App\Traits\HasCustomFieldsTrait;
 use Carbon\Carbon;
@@ -14,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Vinkla\Hashids\Facades\Hashids;
 
 class RecurringInvoice extends Model
@@ -191,66 +190,76 @@ class RecurringInvoice extends Model
         }
     }
 
-    public static function createFromRequest(RecurringInvoiceRequest $request)
-    {
-        $recurringInvoice = self::create($request->getRecurringInvoicePayload());
+    public static function createFromPayload(
+        array $payload,
+        iterable $items = [],
+        iterable $taxes = [],
+        iterable|object|null $customFields = null
+    ): self {
+        $recurringInvoice = self::create($payload);
 
-        $company_currency = CompanySetting::getSetting('currency', $request->header('company'));
+        $company_currency = CompanySetting::getSetting('currency', $recurringInvoice->company_id);
 
         if ((string)$recurringInvoice['currency_id'] !== $company_currency) {
             ExchangeRateLog::addExchangeRateLog($recurringInvoice);
         }
 
-        self::createItems($recurringInvoice, $request->items);
+        self::createItems($recurringInvoice, $items);
 
-        if ($request->has('taxes') && (! empty($request->taxes))) {
-            self::createTaxes($recurringInvoice, $request->taxes);
+        if (! empty($taxes)) {
+            self::createTaxes($recurringInvoice, $taxes);
         }
 
-        if ($request->customFields) {
-            $recurringInvoice->addCustomFields($request->customFields);
+        if ($customFields) {
+            $recurringInvoice->addCustomFields($customFields);
         }
 
         return $recurringInvoice;
     }
 
-    public function updateFromRequest(RecurringInvoiceRequest $request)
-    {
-        $data = $request->getRecurringInvoicePayload();
+    public function updateFromPayload(
+        array $payload,
+        iterable $items = [],
+        iterable $taxes = [],
+        iterable|object|null $customFields = null
+    ): self {
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields) {
+            $this->update($payload);
 
-        $this->update($data);
+            $company_currency = CompanySetting::getSetting('currency', $this->company_id);
 
-        $company_currency = CompanySetting::getSetting('currency', $request->header('company'));
+            if ((string)$payload['currency_id'] !== $company_currency) {
+                ExchangeRateLog::addExchangeRateLog($this);
+            }
 
-        if ((string)$data['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($this);
-        }
+            $this->items()->delete();
+            self::createItems($this, $items);
 
-        $this->items()->delete();
-        self::createItems($this, $request->items);
+            $this->taxes()->delete();
+            if (! empty($taxes)) {
+                self::createTaxes($this, $taxes);
+            }
 
-        $this->taxes()->delete();
-        if ($request->has('taxes') && (! empty($request->taxes))) {
-            self::createTaxes($this, $request->taxes);
-        }
+            if ($customFields) {
+                $this->updateCustomFields($customFields);
+            }
 
-        if ($request->customFields) {
-            $this->updateCustomFields($request->customFields);
-        }
-
-        return $this;
+            return $this;
+        });
     }
 
     public static function createItems($recurringInvoice, $invoiceItems)
     {
         foreach ($invoiceItems as $invoiceItem) {
             $invoiceItem['company_id'] = $recurringInvoice->company_id;
-            $item = $recurringInvoice->items()->create($invoiceItem);
-            if (array_key_exists('taxes', $invoiceItem) && $invoiceItem['taxes']) {
-                foreach ($invoiceItem['taxes'] as $tax) {
+            $taxes = $invoiceItem['taxes'] ?? [];
+            $itemPayload = InvoiceItem::filterItemPayload($invoiceItem);
+            $item = $recurringInvoice->items()->create($itemPayload);
+            if (! empty($taxes)) {
+                foreach ($taxes as $tax) {
                     $tax['company_id'] = $recurringInvoice->company_id;
                     if (gettype($tax['amount']) !== "NULL") {
-                        $item->taxes()->create($tax);
+                        $item->taxes()->create(Tax::filterTaxPayload($tax));
                     }
                 }
             }
@@ -263,7 +272,7 @@ class RecurringInvoice extends Model
             $tax['company_id'] = $recurringInvoice->company_id;
 
             if (gettype($tax['amount']) !== "NULL") {
-                $recurringInvoice->taxes()->create($tax);
+                $recurringInvoice->taxes()->create(Tax::filterTaxPayload($tax));
             }
         }
     }
@@ -353,14 +362,14 @@ class RecurringInvoice extends Model
         $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
         $invoice->save();
 
-        $this->load('items.taxes');
+        $this->loadMissing(['items.taxes', 'taxes', 'fields', 'customer']);
         CreateInvoice::createItems($invoice, $this->items->toArray());
 
-        if ($this->taxes()->exists()) {
+        if ($this->taxes->isNotEmpty()) {
             CreateInvoice::createTaxes($invoice, $this->taxes->toArray());
         }
 
-        if ($this->fields()->exists()) {
+        if ($this->fields->isNotEmpty()) {
             $customField = [];
 
             foreach ($this->fields as $data) {
@@ -375,17 +384,19 @@ class RecurringInvoice extends Model
 
         //send automatically
         if ($this->send_automatically == true) {
+            $invoice->loadMissing('customer');
+
             $data = [
                 'body' => CompanySetting::getSetting('invoice_mail_body', $this->company_id),
                 'from' => config('mail.from.address'),
-                'to' => $this->customer->email,
+                'to' => $this->customer?->email,
                 'subject' => 'New Invoice',
                 'invoice' => $invoice->toArray(),
-                'customer' => $invoice->customer->toArray(),
+                'customer' => $invoice->customer?->toArray() ?? [],
                 'company' => Company::find($invoice->company_id)
             ];
 
-            app(SendInvoice::class)($invoice, $data);
+            app(\App\Actions\Invoice\SendInvoice::class)($invoice, $data);
         }
     }
 

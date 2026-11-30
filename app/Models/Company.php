@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Silber\Bouncer\BouncerFacade;
 use Silber\Bouncer\Database\Role;
 use Spatie\MediaLibrary\HasMedia;
@@ -29,14 +29,19 @@ class Company extends Model implements HasMedia
 
     protected $appends = ['logo', 'logo_path'];
 
-    public function getRolesAttribute()
+    protected function casts(): array
+    {
+        return [];
+    }
+
+    public function getRolesAttribute(): \Illuminate\Support\Collection
     {
         return Role::withoutGlobalScopes()
             ->where('scope', $this->id)
             ->get();
     }
 
-    public function getLogoPathAttribute()
+    public function getLogoPathAttribute(): ?string
     {
         $logo = $this->getMedia('logo')->first();
 
@@ -44,62 +49,32 @@ class Company extends Model implements HasMedia
             return null;
         }
 
-        return $this->resolveLogo($logo, true);
+        $defaultDisk = FileDisk::whereCompany($this->id)->whereSetAsDefault(true)->first();
+        $isSystem = $defaultDisk ? $defaultDisk->isSystem() : false;
+        $isLocalDisk = config("filesystems.disks.{$logo->disk}.driver") === 'local';
+
+        if ($isSystem || $isLocalDisk) {
+            $localPath = $logo->getPath();
+
+            if (is_string($localPath) && $localPath !== '' && is_file($localPath)) {
+                return $localPath;
+            }
+
+            return null;
+        }
+
+        return $logo->getFullUrl();
     }
 
-    public function getLogoAttribute()
+    public function getLogoAttribute(): ?string
     {
         $logo = $this->getMedia('logo')->first();
 
-        return $logo ? $this->resolveLogo($logo) : null;
-    }
-
-    private function resolveLogo($logo, bool $path = false): ?string
-    {
-        $customProperties = $logo->custom_properties ?? [];
-        $hasPersistedDisk = array_key_exists('file_disk_id', $customProperties);
-        $defaultDisk = FileDisk::whereCompany($this->id)->whereSetAsDefault(true)->first();
-        $fileDisk = FileDisk::forCompany(
-            $this->id,
-            $customProperties['file_disk_id'] ?? $defaultDisk?->id
-        );
-
-        if (! $fileDisk) {
-            if ($hasPersistedDisk || ! is_array(config('filesystems.disks.'.$logo->disk))) {
-                return null;
-            }
-
-            if ((config('filesystems.disks.'.$logo->disk.'.driver') ?? null) === 'local') {
-                $localPath = $logo->getPath();
-
-                return $path
-                    ? (is_file($localPath) ? $localPath : null)
-                    : $logo->getFullUrl();
-            }
-
+        if ($logo) {
             return $logo->getFullUrl();
         }
 
-        try {
-            return $fileDisk->withStorage(function (string $disk) use ($fileDisk, $logo, $path): ?string {
-                $relativePath = $logo->getPathRelativeToRoot();
-                $storage = Storage::disk($disk);
-
-                if ($path && $fileDisk->driver === 'local') {
-                    $localPath = $storage->path($relativePath);
-
-                    return is_file($localPath) ? $localPath : null;
-                }
-
-                if ($fileDisk->driver === 'local') {
-                    return $storage->url($relativePath);
-                }
-
-                return $storage->temporaryUrl($relativePath, now()->addMinutes(5));
-            });
-        } catch (\Throwable) {
-            return null;
-        }
+        return null;
     }
 
     public function customers(): HasMany
@@ -197,22 +172,68 @@ class Company extends Model implements HasMedia
         return $this->belongsToMany(User::class, 'user_company', 'company_id', 'user_id');
     }
 
-    public function setupRoles()
+    public function setupRoles(): void
     {
-        BouncerFacade::scope()->to($this->id);
+        DB::transaction(function () {
+            BouncerFacade::scope()->to($this->id);
 
-        $super_admin = BouncerFacade::role()->firstOrCreate([
-            'name' => 'super admin',
-            'title' => 'Super Admin',
-            'scope' => $this->id
-        ]);
+            $super_admin = BouncerFacade::role()->firstOrCreate(
+                ['name' => 'super admin', 'scope' => $this->id],
+                ['title' => 'Super Admin'],
+            );
 
-        foreach (config('abilities.abilities') as $ability) {
-            BouncerFacade::allow($super_admin)->to($ability['ability'], $ability['model']);
-        }
+            $admin = BouncerFacade::role()->firstOrCreate(
+                ['name' => 'admin', 'scope' => $this->id],
+                ['title' => 'Admin'],
+            );
+
+            $accountant = BouncerFacade::role()->firstOrCreate(
+                ['name' => 'accountant', 'scope' => $this->id],
+                ['title' => 'Accountant'],
+            );
+
+            $setupSuperAdmin = $super_admin->wasRecentlyCreated;
+            $setupAdmin = $admin->wasRecentlyCreated;
+            $setupAccountant = $accountant->wasRecentlyCreated;
+
+            if (! $setupSuperAdmin && ! $setupAdmin && ! $setupAccountant) {
+                return;
+            }
+
+            $accountantModels = [
+                Customer::class,
+                Item::class,
+                TaxType::class,
+                Estimate::class,
+                Invoice::class,
+                RecurringInvoice::class,
+                Payment::class,
+                Expense::class,
+                Note::class,
+            ];
+            $accountantAbilities = [
+                'dashboard',
+                'view-financial-reports',
+                'view-custom-field',
+            ];
+
+            foreach (config('abilities.abilities') as $ability) {
+                if ($setupSuperAdmin) {
+                    BouncerFacade::allow($super_admin)->to($ability['ability'], $ability['model']);
+                }
+
+                if ($setupAdmin && empty($ability['owner_only'])) {
+                    BouncerFacade::allow($admin)->to($ability['ability'], $ability['model']);
+                }
+
+                if ($setupAccountant && (in_array($ability['ability'], $accountantAbilities, true) || in_array($ability['model'], $accountantModels, true))) {
+                    BouncerFacade::allow($accountant)->to($ability['ability'], $ability['model']);
+                }
+            }
+        });
     }
 
-    public function setupDefaultPaymentMethods()
+    public function setupDefaultPaymentMethods(): void
     {
         PaymentMethod::create(['name' => 'Cash', 'company_id' => $this->id]);
         PaymentMethod::create(['name' => 'Check', 'company_id' => $this->id]);
@@ -220,7 +241,7 @@ class Company extends Model implements HasMedia
         PaymentMethod::create(['name' => 'Bank Transfer', 'company_id' => $this->id]);
     }
 
-    public function setupDefaultUnits()
+    public function setupDefaultUnits(): void
     {
         Unit::create(['name' => 'box', 'company_id' => $this->id]);
         Unit::create(['name' => 'cm', 'company_id' => $this->id]);
@@ -235,7 +256,7 @@ class Company extends Model implements HasMedia
         Unit::create(['name' => 'pc', 'company_id' => $this->id]);
     }
 
-    public function setupDefaultSettings()
+    public function setupDefaultSettings(int|string $currencyId = 13): void
     {
         $defaultInvoiceEmailBody = 'You have received a new invoice from <b>{COMPANY_NAME}</b>.</br> Please download using the button below:';
         $defaultEstimateEmailBody = 'You have received a new estimate from <b>{COMPANY_NAME}</b>.</br> Please download using the button below:';
@@ -261,7 +282,7 @@ class Company extends Model implements HasMedia
             'estimate_billing_address_format' => $billingAddressFormat,
             'payment_company_address_format' => $companyAddressFormat,
             'payment_from_customer_address_format' => $paymentFromCustomerAddress,
-            'currency' => request()->currency ?? 13,
+            'currency' => $currencyId,
             'time_zone' => 'Asia/Kolkata',
             'language' => 'en',
             'fiscal_year' => '1-12',
@@ -296,122 +317,133 @@ class Company extends Model implements HasMedia
         CompanySetting::setSettings($settings, $this->id);
     }
 
-    public function setupDefaultData(): bool
+    public function setupDefaultData(int|string $currencyId = 13): bool
     {
         $this->setupRoles();
         $this->setupDefaultPaymentMethods();
         $this->setupDefaultUnits();
-        $this->setupDefaultSettings();
+        $this->setupDefaultSettings($currencyId);
 
         return true;
     }
 
     public function deleteCompany($user): bool
     {
-        if ($this->exchangeRateLogs()->exists()) {
-            $this->exchangeRateLogs()->delete();
-        }
+        return DB::transaction(function () use ($user) {
+            $this->loadMissing([
+                'invoices.items.taxes',
+                'recurringInvoices.items.taxes',
+                'estimates.items.taxes',
+                'customers.addresses',
+            ]);
 
-        if ($this->exchangeRateProviders()->exists()) {
-            $this->exchangeRateProviders()->delete();
-        }
+            if ($this->exchangeRateLogs()->exists()) {
+                $this->exchangeRateLogs()->delete();
+            }
 
-        if ($this->expenses()->exists()) {
-            $this->expenses()->delete();
-        }
+            if ($this->exchangeRateProviders()->exists()) {
+                $this->exchangeRateProviders()->delete();
+            }
 
-        if ($this->expenseCategories()->exists()) {
-            $this->expenseCategories()->delete();
-        }
+            if ($this->expenses()->exists()) {
+                $this->expenses()->delete();
+            }
 
-        if ($this->payments()->exists()) {
-            $this->payments()->delete();
-        }
+            if ($this->expenseCategories()->exists()) {
+                $this->expenseCategories()->delete();
+            }
 
-        if ($this->paymentMethods()->exists()) {
-            $this->paymentMethods()->delete();
-        }
+            if ($this->payments()->exists()) {
+                $this->payments()->delete();
+            }
 
-        if ($this->customFieldValues()->exists()) {
-            $this->customFieldValues()->delete();
-        }
+            if ($this->paymentMethods()->exists()) {
+                $this->paymentMethods()->delete();
+            }
+
+            if ($this->customFieldValues()->exists()) {
+                $this->customFieldValues()->delete();
+            }
 
 
-        if ($this->customFields()->exists()) {
-            $this->customFields()->delete();
-        }
+            if ($this->customFields()->exists()) {
+                $this->customFields()->delete();
+            }
 
-        if ($this->invoices()->exists()) {
-            $this->invoices->map(function ($invoice) {
-                $this->checkModelData($invoice);
+            if ($this->invoices()->exists()) {
+                $this->invoices->map(function ($invoice) {
+                    $this->checkModelData($invoice);
 
-                if ($invoice->transactions()->exists()) {
-                    $invoice->transactions()->delete();
-                }
-            });
+                    if ($invoice->transactions()->exists()) {
+                        $invoice->transactions()->delete();
+                    }
+                });
 
-            $this->invoices()->delete();
-        }
+                $this->invoices()->delete();
+            }
 
-        if ($this->recurringInvoices()->exists()) {
-            $this->recurringInvoices->map(function ($recurringInvoice) {
-                $this->checkModelData($recurringInvoice);
-            });
+            if ($this->recurringInvoices()->exists()) {
+                $this->recurringInvoices->map(function ($recurringInvoice) {
+                    $this->checkModelData($recurringInvoice);
+                });
 
-            $this->recurringInvoices()->delete();
-        }
+                $this->recurringInvoices()->delete();
+            }
 
-        if ($this->estimates()->exists()) {
-            $this->estimates->map(function ($estimate) {
-                $this->checkModelData($estimate);
-            });
+            if ($this->estimates()->exists()) {
+                $this->estimates->map(function ($estimate) {
+                    $this->checkModelData($estimate);
+                });
 
-            $this->estimates()->delete();
-        }
+                $this->estimates()->delete();
+            }
 
-        if ($this->items()->exists()) {
-            $this->items()->delete();
-        }
+            if ($this->items()->exists()) {
+                $this->items()->delete();
+            }
 
-        if ($this->taxTypes()->exists()) {
-            $this->taxTypes()->delete();
-        }
+            if ($this->taxTypes()->exists()) {
+                $this->taxTypes()->delete();
+            }
 
-        if ($this->customers()->exists()) {
-            $this->customers->map(function ($customer) {
-                if ($customer->addresses()->exists()) {
-                    $customer->addresses()->delete();
-                }
+            if ($this->customers()->exists()) {
+                $this->customers->map(function ($customer) {
+                    if ($customer->addresses()->exists()) {
+                        $customer->addresses()->delete();
+                    }
 
-                $customer->delete();
-            });
-        }
+                    $customer->delete();
+                });
+            }
 
-        $roles = Role::withoutGlobalScopes()->when($this->id, function ($query) {
-            return $query->where('scope', $this->id);
-        })->get();
+            $roles = Role::withoutGlobalScopes()->when($this->id, function ($query) {
+                return $query->where('scope', $this->id);
+            })->get();
 
-        if ($roles) {
-            $roles->map(function ($role) {
-                $role->delete();
-            });
-        }
+            if ($roles) {
+                $roles->map(function ($role) {
+                    $role->delete();
+                });
+            }
 
-        if ($this->users()->exists()) {
-            $user->companies()->detach($this->id);
-        }
+            if ($this->users()->exists()) {
+                $user->companies()->detach($this->id);
+            }
 
-        $this->settings()->delete();
+            $this->settings()->delete();
 
-        $this->address()->delete();
+            $this->address()->delete();
 
-        $this->delete();
+            $this->delete();
 
-        return true;
+            return true;
+        });
     }
 
-    public function checkModelData($model)
+    public function checkModelData($model): void
     {
+        $model->loadMissing(['items.taxes']);
+
         $model->items->map(function ($item) {
             if ($item->taxes()->exists()) {
                 $item->taxes()->delete();

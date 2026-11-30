@@ -3,15 +3,20 @@
 namespace App\Http\Controllers\V1\Admin\Payment;
 
 use App\Actions\Payment\CreatePayment;
+use App\Actions\Payment\DeletePayments;
 use App\Actions\Payment\UpdatePayment;
+use App\Data\Payment\PaymentData;
+use App\Data\Payment\PaymentTableData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DeletePaymentsRequest;
 use App\Http\Requests\PaymentRequest;
 use App\Http\Resources\PaymentResource;
 use App\Models\Payment;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 class PaymentsController extends Controller
 {
@@ -25,24 +30,32 @@ class PaymentsController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $payments = Payment::whereCompany($request->header('company'))
-            ->join('customers', function ($join) use ($request) {
-                $join->on('customers.id', '=', 'payments.customer_id')
-                    ->where('customers.company_id', $request->header('company'));
-            })
-            ->leftJoin('invoices', function ($join) use ($request) {
-                $join->on('invoices.id', '=', 'payments.invoice_id')
-                    ->where('invoices.company_id', $request->header('company'));
-            })
-            ->leftJoin('payment_methods', function ($join) use ($request) {
-                $join->on('payment_methods.id', '=', 'payments.payment_method_id')
-                    ->where('payment_methods.company_id', $request->header('company'));
-            })
+            ->with(['customer.currency', 'currency', 'paymentMethod', 'invoice'])
+            ->join('customers', 'customers.id', '=', 'payments.customer_id')
+            ->leftJoin('invoices', 'invoices.id', '=', 'payments.invoice_id')
+            ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
             ->applyFilters($request->all())
-            ->select('payments.*', 'customers.name', 'invoices.invoice_number', 'payment_methods.name as payment_mode')
-            ->latest()
+            ->select([
+                'payments.id',
+                'payments.company_id',
+                'payments.customer_id',
+                'payments.invoice_id',
+                'payments.payment_method_id',
+                'payments.currency_id',
+                'payments.payment_number',
+                'payments.payment_date',
+                'payments.amount',
+                'payments.unique_hash',
+                'payments.created_at',
+            ])
+            ->latest('payments.created_at')
             ->paginateData($limit);
 
-        return (PaymentResource::collection($payments))
+        $payments = $payments instanceof LengthAwarePaginator
+            ? $payments->through(fn (Payment $payment) => PaymentTableData::fromModel($payment))
+            : $payments->map(fn (Payment $payment) => PaymentTableData::fromModel($payment));
+
+        return (JsonResource::collection($payments))
             ->additional(['meta' => [
                 'payment_total_count' => Payment::whereCompany($request->header('company'))->count(),
             ]]);
@@ -55,10 +68,8 @@ class PaymentsController extends Controller
     {
         $this->authorize('create', Payment::class);
 
-        $payment = app(CreatePayment::class)(
-            $request->getPaymentPayload(),
-            $request->input('customFields')
-        );
+        $data = PaymentData::fromRequest($request);
+        $payment = (new CreatePayment())($data, $request->header('company'));
 
         return new PaymentResource($payment);
     }
@@ -70,6 +81,11 @@ class PaymentsController extends Controller
     {
         $this->authorize('view', $payment);
 
+        $payment->load([
+            'fields.customField.company',
+            'fields.company',
+        ]);
+
         return new PaymentResource($payment);
     }
 
@@ -80,11 +96,8 @@ class PaymentsController extends Controller
     {
         $this->authorize('update', $payment);
 
-        $payment = app(UpdatePayment::class)(
-            $payment,
-            $request->getPaymentPayload(),
-            $request->input('customFields')
-        );
+        $data = PaymentData::fromRequest($request);
+        $payment = (new UpdatePayment())($payment, $data, $request->header('company'));
 
         return new PaymentResource($payment);
     }
@@ -96,7 +109,7 @@ class PaymentsController extends Controller
     {
         $this->authorize('delete multiple payments');
 
-        Payment::deletePayments($request->ids);
+        (new DeletePayments())($request->ids);
 
         return response()->json([
             'success' => true,

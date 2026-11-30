@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App;
-use App\Actions\Invoice\CreateInvoice;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -328,9 +327,10 @@ class Invoice extends Model implements HasMedia, AuditableContract
 
     public function sendInvoiceData(array $data, bool $withAttachment = true): array
     {
+        $data['company_id'] = $this->company_id;
         $data['invoice'] = $this->toArray();
         $data['customer'] = $this->customer->toArray();
-        $data['company'] = $this->company->toArray();
+        $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray();
         $data['subject'] = $this->getEmailString($data['subject']);
         $data['body'] = $this->getEmailString($data['body']);
         $data['attach'] = [
@@ -343,18 +343,17 @@ class Invoice extends Model implements HasMedia, AuditableContract
         return $data;
     }
 
-    public static function createItems(self $invoice, iterable $invoiceItems): void
-    {
-        CreateInvoice::createItems($invoice, $invoiceItems);
-    }
-
-    public static function createTaxes(self $invoice, iterable $taxes): void
-    {
-        CreateInvoice::createTaxes($invoice, $taxes);
-    }
-
     public function getPDFData(bool $preview = false)
     {
+        $this->loadMissing([
+            'items.taxes',
+            'customer.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'company.address.country',
+        ]);
+
         $taxes = collect();
 
         if ($this->tax_per_item === 'YES') {
@@ -499,7 +498,7 @@ class Invoice extends Model implements HasMedia, AuditableContract
         $this->changeInvoiceStatus($this->due_amount);
     }
 
-    public function changeInvoiceStatus($amount, bool $persist = true): ?array
+    public function changeInvoiceStatus($amount)
     {
         if ($amount < 0) {
             return [
@@ -519,25 +518,6 @@ class Invoice extends Model implements HasMedia, AuditableContract
             $this->paid_status = Invoice::STATUS_PARTIALLY_PAID;
         }
 
-        if ($persist) {
-            $this->save();
-        }
-
-        return null;
-    }
-
-    public static function deleteInvoices(iterable $ids): bool
-    {
-        foreach ($ids as $id) {
-            $invoice = self::find($id);
-
-            if ($invoice->transactions()->exists()) {
-                $invoice->transactions()->delete();
-            }
-
-            $invoice->delete();
-        }
-
-        return true;
+        $this->save();
     }
 }

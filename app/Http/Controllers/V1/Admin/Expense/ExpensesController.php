@@ -3,15 +3,20 @@
 namespace App\Http\Controllers\V1\Admin\Expense;
 
 use App\Actions\Expense\CreateExpense;
+use App\Actions\Expense\DeleteExpenses;
 use App\Actions\Expense\UpdateExpense;
+use App\Data\Expense\ExpenseData;
+use App\Data\Expense\ExpenseTableData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DeleteExpensesRequest;
 use App\Http\Requests\ExpenseRequest;
 use App\Http\Resources\ExpenseResource;
 use App\Models\Expense;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 class ExpensesController extends Controller
 {
@@ -24,25 +29,30 @@ class ExpensesController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 10;
 
-        $expenses = Expense::with([
-                'category' => fn ($query) => $query->where('expense_categories.company_id', $request->header('company')),
-                'creator',
-                'fields',
-            ])
-            ->whereCompany($request->header('company'))
-            ->leftJoin('customers', function ($join) use ($request) {
-                $join->on('customers.id', '=', 'expenses.customer_id')
-                    ->where('customers.company_id', $request->header('company'));
-            })
-            ->join('expense_categories', function ($join) use ($request) {
-                $join->on('expense_categories.id', '=', 'expenses.expense_category_id')
-                    ->where('expense_categories.company_id', $request->header('company'));
-            })
+        $expenses = Expense::whereCompany($request->header('company'))
+            ->with(['category', 'customer.currency', 'currency', 'media'])
+            ->leftJoin('customers', 'customers.id', '=', 'expenses.customer_id')
+            ->join('expense_categories', 'expense_categories.id', '=', 'expenses.expense_category_id')
             ->applyFilters($request->all())
-            ->select('expenses.*', 'expense_categories.name', 'customers.name as user_name')
+            ->select([
+                'expenses.id',
+                'expenses.company_id',
+                'expenses.customer_id',
+                'expenses.expense_category_id',
+                'expenses.currency_id',
+                'expenses.expense_date',
+                'expenses.amount',
+                'expenses.notes',
+                'expenses.created_at',
+            ])
+            ->latest('expenses.created_at')
             ->paginateData($limit);
 
-        return (ExpenseResource::collection($expenses))
+        $expenses = $expenses instanceof LengthAwarePaginator
+            ? $expenses->through(fn (Expense $expense) => ExpenseTableData::fromModel($expense))
+            : $expenses->map(fn (Expense $expense) => ExpenseTableData::fromModel($expense));
+
+        return (JsonResource::collection($expenses))
             ->additional(['meta' => [
                 'expense_total_count' => Expense::whereCompany($request->header('company'))->count(),
             ]]);
@@ -55,12 +65,8 @@ class ExpensesController extends Controller
     {
         $this->authorize('create', Expense::class);
 
-        $customFields = $request->input('customFields');
-        $expense = app(CreateExpense::class)(
-            $request->getExpensePayload(),
-            $request->file('attachment_receipt'),
-            $customFields ? json_decode($customFields) : null
-        );
+        $data = ExpenseData::fromRequest($request);
+        $expense = (new CreateExpense())($data, $request->file('attachment_receipt'), $request->header('company'));
 
         return new ExpenseResource($expense);
     }
@@ -72,6 +78,13 @@ class ExpensesController extends Controller
     {
         $this->authorize('view', $expense);
 
+        $expense->load([
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'fields.customField',
+            'fields.company',
+        ]);
+
         return new ExpenseResource($expense);
     }
 
@@ -82,14 +95,8 @@ class ExpensesController extends Controller
     {
         $this->authorize('update', $expense);
 
-        $customFields = $request->input('customFields');
-        $expense = app(UpdateExpense::class)(
-            $expense,
-            $request->getExpensePayload(),
-            $request->file('attachment_receipt'),
-            $request->boolean('is_attachment_receipt_removed'),
-            $customFields ? json_decode($customFields) : null
-        );
+        $data = ExpenseData::fromRequest($request);
+        (new UpdateExpense())($expense, $data, $request->file('attachment_receipt'));
 
         return new ExpenseResource($expense);
     }
@@ -101,7 +108,7 @@ class ExpensesController extends Controller
     {
         $this->authorize('delete multiple expenses');
 
-        Expense::destroy($request->ids);
+        (new DeleteExpenses())($request->ids);
 
         return response()->json([
             'success' => true,

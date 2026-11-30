@@ -49,7 +49,7 @@ class CustomerRequest extends FormRequest
             ],
             'currency_id' => [
                 'nullable',
-                'exists:currencies,id',
+                'integer',
             ],
             'billing.name' => [
                 'nullable',

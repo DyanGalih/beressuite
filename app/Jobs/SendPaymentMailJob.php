@@ -35,7 +35,7 @@ class SendPaymentMailJob implements ShouldQueue
         }
 
         try {
-            $payment = Payment::findOrFail($this->paymentId);
+            $payment = Payment::whereCompany($this->data['company_id'])->findOrFail($this->paymentId);
             Mail::to($this->data['to'])->send(new SendPaymentMail($this->data, $payment, $log));
             $log->markSent();
         } catch (Throwable $exception) {

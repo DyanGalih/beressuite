@@ -56,6 +56,28 @@ test('create item', function () {
     $response->assertOk();
 });
 
+test('create item with collective_tax in taxes payload succeeds under strict mode', function () {
+    $taxRaw1 = Tax::factory()->raw();
+    $taxRaw1['collective_tax'] = 0;
+    $taxRaw2 = Tax::factory()->raw();
+    $taxRaw2['collective_tax'] = 0;
+
+    $item = Item::factory()->raw([
+        'taxes' => [
+            $taxRaw1,
+            $taxRaw2,
+        ],
+    ]);
+
+    $response = postJson('api/v1/items', $item);
+
+    $response->assertOk();
+    $this->assertDatabaseHas('items', [
+        'name' => $item['name'],
+        'company_id' => $item['company_id'],
+    ]);
+});
+
 test('store validates using a form request', function () {
     $this->assertActionUsesFormRequest(
         ItemsController::class,
@@ -101,6 +123,40 @@ test('update item', function () {
 
     $this->assertDatabaseHas('taxes', [
         'item_id' => $item->id,
+    ]);
+});
+
+test('update item preserves original company even when header selects another company', function () {
+    $user = User::find(1);
+    $initialCompany = $user->companies()->first();
+    $secondCompany = \App\Models\Company::factory()->create();
+    $secondCompany->setupDefaultData();
+    $user->companies()->attach($secondCompany->id);
+    \Silber\Bouncer\BouncerFacade::scope()->to($secondCompany->id);
+    $user->assign('super admin');
+
+    $item = Item::factory()->create([
+        'company_id' => $initialCompany->id,
+    ]);
+
+    $this->withHeaders([
+        'company' => $secondCompany->id,
+    ]);
+
+    $updateItem = [
+        'name' => 'Updated Name',
+        'price' => 150,
+        'description' => 'Updated Desc',
+        'company_id' => $secondCompany->id,
+    ];
+
+    $response = putJson('api/v1/items/'.$item->id, $updateItem);
+    $response->assertOk();
+
+    $this->assertDatabaseHas('items', [
+        'id' => $item->id,
+        'company_id' => $initialCompany->id,
+        'name' => 'Updated Name',
     ]);
 });
 

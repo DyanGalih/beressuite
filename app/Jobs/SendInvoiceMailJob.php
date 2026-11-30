@@ -35,7 +35,7 @@ class SendInvoiceMailJob implements ShouldQueue
         }
 
         try {
-            $invoice = Invoice::findOrFail($this->invoiceId);
+            $invoice = Invoice::whereCompany($this->data['company_id'])->findOrFail($this->invoiceId);
             Mail::to($this->data['to'])->send(new SendInvoiceMail($this->data, $invoice, $log));
             $log->markSent();
 

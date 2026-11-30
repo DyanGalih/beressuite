@@ -26,7 +26,12 @@ class CustomerPortalMiddleware
         }
 
         $company = $request->route('company');
-        if (! $company instanceof Company || (int) $user->company_id !== (int) $company->id) {
+        if (! $company instanceof Company) {
+            $company = Company::where('slug', $company)->firstOrFail();
+            $request->route()->setParameter('company', $company);
+        }
+
+        if ((int) $user->company_id !== (int) $company->id) {
             abort(403, 'Customer does not belong to this company.');
         }
 

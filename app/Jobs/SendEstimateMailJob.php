@@ -35,7 +35,7 @@ class SendEstimateMailJob implements ShouldQueue
         }
 
         try {
-            $estimate = Estimate::findOrFail($this->estimateId);
+            $estimate = Estimate::whereCompany($this->data['company_id'])->findOrFail($this->estimateId);
             Mail::to($this->data['to'])->send(new SendEstimateMail($this->data, $estimate, $log));
             $log->markSent();
 

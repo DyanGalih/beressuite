@@ -17,7 +17,15 @@ class Address extends Model
 
     public function getCountryNameAttribute(): ?string
     {
-        return $this->country ? $this->country->name : null;
+        if ($this->relationLoaded('country')) {
+            return $this->country ? $this->country->name : null;
+        }
+
+        try {
+            return $this->country ? $this->country->name : null;
+        } catch (\Illuminate\Database\LazyLoadingViolationException) {
+            return null;
+        }
     }
 
     public function user(): BelongsTo

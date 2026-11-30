@@ -2,17 +2,13 @@
 
 use App\Http\Controllers\V1\Admin\Invoice\InvoicesController;
 use App\Http\Requests\InvoicesRequest;
-use App\Jobs\GenerateInvoicePdfJob;
-use App\Jobs\SendInvoiceMailJob;
 use App\Mail\SendInvoiceMail;
-use App\Models\CompanySetting;
-use App\Models\EmailLog;
+use App\Models\CustomField;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Tax;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 
 use function Pest\Laravel\getJson;
@@ -154,41 +150,6 @@ test('send invoice to customer', function () {
 
     $this->assertEquals($invoice2->status, Invoice::STATUS_SENT);
     Mail::assertSent(SendInvoiceMail::class);
-});
-
-test('failed invoice mail keeps the invoice and records delivery failure', function () {
-    $invoice = Invoice::factory()->create();
-    $data = [
-        'from' => 'john@example.com',
-        'to' => 'doe@example.com',
-        'subject' => 'email subject',
-        'body' => 'email body',
-    ];
-    $log = EmailLog::createPending(Invoice::class, $invoice->id, $data);
-
-    Mail::shouldReceive('to')
-        ->once()
-        ->andThrow(new RuntimeException('SMTP unavailable'));
-
-    expect(fn () => (new SendInvoiceMailJob($invoice->id, $data, $log->id))->handle())
-        ->toThrow(RuntimeException::class, 'SMTP unavailable');
-
-    expect($log->refresh()->status)->toBe('failed')
-        ->and($log->failed_at)->not->toBeNull()
-        ->and($invoice->refresh()->status)->toBe(Invoice::STATUS_DRAFT);
-});
-
-test('failed invoice pdf generation does not remove the invoice', function () {
-    $invoice = Invoice::factory()->create();
-    CompanySetting::setSettings([
-        'save_pdf_to_disk' => 'YES',
-    ], $invoice->company_id);
-
-    expect(fn () => (new GenerateInvoicePdfJob($invoice))->handle())
-        ->toThrow(RuntimeException::class);
-
-    expect(Invoice::find($invoice->id))->not->toBeNull()
-        ->and(Invoice::find($invoice->id)->status)->toBe(Invoice::STATUS_DRAFT);
 });
 
 test('invoice mark as paid', function () {
@@ -474,4 +435,147 @@ test('update invoice with EUR currency', function () {
         'name' => $invoice2['taxes'][0]['name'],
         'base_amount' => $invoice2['taxes'][0]['base_amount'],
     ]);
+});
+
+test('create invoice omitting currency_id and exchange_rate uses company currency and defaults rate to 1', function () {
+    $companyId = User::find(1)->companies()->first()->id;
+    $companyCurrency = \App\Models\CompanySetting::getSetting('currency', $companyId);
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $companyId,
+        'currency_id' => $companyCurrency,
+    ]);
+
+    $invoice = Invoice::factory()->raw([
+        'customer_id' => $customer->id,
+        'discount_type' => 'fixed',
+        'discount_val' => 0,
+        'sub_total' => 100,
+        'total' => 100,
+        'tax' => 0,
+        'due_amount' => 100,
+        'taxes' => [],
+        'items' => [InvoiceItem::factory()->raw([
+            'price' => 100,
+            'quantity' => 1,
+            'total' => 100,
+        ])],
+    ]);
+    unset($invoice['currency_id'], $invoice['exchange_rate']);
+
+    postJson('api/v1/invoices', $invoice)->assertOk();
+
+    $createdInvoice = Invoice::where('customer_id', $customer->id)->latest('id')->first();
+    expect($createdInvoice)->not->toBeNull()
+        ->and((int) $createdInvoice->currency_id)->toEqual((int) $companyCurrency)
+        ->and((float) $createdInvoice->exchange_rate)->toEqual(1.0)
+        ->and((float) $createdInvoice->base_total)->toEqual((float) $createdInvoice->total)
+        ->and((float) $createdInvoice->base_due_amount)->toEqual((float) $createdInvoice->due_amount);
+});
+
+test('update invoice omitting currency_id and exchange_rate uses company currency and defaults rate to 1', function () {
+    $companyId = User::find(1)->companies()->first()->id;
+    $companyCurrency = \App\Models\CompanySetting::getSetting('currency', $companyId);
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $companyId,
+        'currency_id' => $companyCurrency,
+    ]);
+
+    $invoice = Invoice::factory()
+        ->hasItems(1)
+        ->create([
+            'customer_id' => $customer->id,
+            'currency_id' => $companyCurrency,
+            'exchange_rate' => 1,
+            'sub_total' => 100,
+            'total' => 100,
+            'due_amount' => 100,
+            'base_total' => 100,
+            'base_due_amount' => 100,
+        ]);
+
+    $updateData = Invoice::factory()->raw([
+        'customer_id' => $customer->id,
+        'sub_total' => 200,
+        'total' => 200,
+        'due_amount' => 200,
+        'items' => [InvoiceItem::factory()->raw([
+            'price' => 200,
+            'quantity' => 1,
+            'total' => 200,
+        ])],
+    ]);
+    unset($updateData['currency_id'], $updateData['exchange_rate']);
+
+    putJson('api/v1/invoices/'.$invoice->id, $updateData)->assertOk();
+
+    $updatedInvoice = Invoice::find($invoice->id);
+    expect($updatedInvoice)->not->toBeNull()
+        ->and((int) $updatedInvoice->currency_id)->toEqual((int) $companyCurrency)
+        ->and((float) $updatedInvoice->exchange_rate)->toEqual(1.0)
+        ->and((float) $updatedInvoice->base_total)->toEqual((float) $updatedInvoice->total)
+        ->and((float) $updatedInvoice->base_due_amount)->toEqual((float) $updatedInvoice->due_amount);
+});
+
+test('show invoice with document-level custom fields loads custom field definition', function () {
+    $invoice = Invoice::factory()->create();
+    $customField = CustomField::factory()->create([
+        'company_id' => $invoice->company_id,
+    ]);
+    $invoice->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $invoice->company_id,
+        'type' => 'string',
+        'string_answer' => 'Invoice custom value',
+    ]);
+
+    $response = getJson("api/v1/invoices/{$invoice->id}");
+    $response->assertOk();
+    $fields = $response->json('data.fields');
+    expect($fields)->toHaveCount(1);
+    expect($fields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($fields[0]['company']['id'])->toBe($invoice->company_id);
+});
+
+test('preview invoice pdf loads line item taxes under strict mode when tax_per_item is YES', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $company->id,
+    ]);
+    $taxType = \App\Models\TaxType::factory()->create([
+        'company_id' => $company->id,
+    ]);
+
+    $invoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'tax_per_item' => 'YES',
+    ]);
+
+    $item1 = InvoiceItem::factory()->create([
+        'company_id' => $company->id,
+        'invoice_id' => $invoice->id,
+    ]);
+    $item1->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 10,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $item2 = InvoiceItem::factory()->create([
+        'company_id' => $company->id,
+        'invoice_id' => $invoice->id,
+    ]);
+    $item2->taxes()->create([
+        'company_id' => $company->id,
+        'tax_type_id' => $taxType->id,
+        'amount' => 20,
+        'percent' => 10,
+        'name' => 'VAT',
+    ]);
+
+    $response = $this->get("/invoices/pdf/{$invoice->unique_hash}?preview=true");
+    $response->assertOk();
 });

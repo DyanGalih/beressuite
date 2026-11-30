@@ -13,19 +13,18 @@ use Illuminate\Support\Facades\Auth;
 
 class EstimatesController extends Controller
 {
-    public function index(Request $request, Company $company): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $requestedLimit = $request->input('limit', 10);
-        $limit = is_numeric($requestedLimit)
-            ? min(max((int) $requestedLimit, 1), 10)
-            : 10;
+        $limit = $request->input('limit', 10);
 
-        $estimates = Estimate::whereCompany($company->id)
-            ->with([
-                'items' => fn ($query) => $query->where('estimate_items.company_id', $company->id),
-                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
-                'taxes' => fn ($query) => $query->where('taxes.company_id', $company->id),
+        $estimates = Estimate::with([
+                'items.taxes.taxType.company',
+                'customer.currency',
+                'taxes.taxType.company',
+                'taxes.currency',
                 'creator',
+                'company',
+                'currency',
             ])
             ->where('status', '<>', 'DRAFT')
             ->whereCustomer(Auth::guard('customer')->id())
@@ -42,8 +41,8 @@ class EstimatesController extends Controller
 
         return (EstimateResource::collection($estimates))
             ->additional(['meta' => [
-                'estimateTotalCount' => Estimate::whereCompany($company->id)->where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
-        ]]);
+                'estimateTotalCount' => Estimate::where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
+            ]]);
     }
 
     public function show(Company $company, int|string $id): EstimateResource|JsonResponse
@@ -56,6 +55,23 @@ class EstimatesController extends Controller
         if (! $estimate) {
             return response()->json(['error' => 'estimate_not_found'], 404);
         }
+
+        $estimate->load([
+            'company',
+            'currency',
+            'taxes.taxType',
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'fields.customField',
+            'fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.currency',
+            'customer.fields.customField',
+            'customer.fields.company',
+            'customer.company',
+        ]);
 
         return new EstimateResource($estimate);
     }

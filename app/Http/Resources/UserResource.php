@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class UserResource extends JsonResource
@@ -9,10 +10,9 @@ class UserResource extends JsonResource
     /**
      * Transform the resource into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request): array
+    public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
@@ -31,13 +31,13 @@ class UserResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'avatar' => $this->avatar,
-            'is_owner' => $this->isOwner(),
+            'is_owner' => $this->isOwnerForCompany($request->header('company')),
             'roles' => $this->roles,
-            'formatted_created_at' => $this->formattedCreatedAt,
-            'currency' => $this->when($this->currency()->exists(), function () {
+            'formatted_created_at' => $this->formatCreatedAt($request->header('company')),
+            'currency' => $this->when($this->relationLoaded('currency') && $this->currency !== null, function () {
                 return new CurrencyResource($this->currency);
             }),
-            'companies' => $this->when($this->companies()->exists(), function () {
+            'companies' => $this->when($this->relationLoaded('companies') && $this->companies !== null, function () {
                 return CompanyResource::collection($this->companies);
             }),
         ];

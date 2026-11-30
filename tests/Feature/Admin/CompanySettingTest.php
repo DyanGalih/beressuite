@@ -30,9 +30,13 @@ beforeEach(function () {
 
 test('get profile', function () {
     getJson('api/v1/me')
-        ->assertOk();
+        ->assertOk()
+        ->assertJsonStructure([
+            'data' => [
+                'companies',
+            ],
+        ]);
 });
-
 
 test('update profile using a form request', function () {
     $this->assertActionUsesFormRequest(
@@ -51,7 +55,12 @@ test('update profile', function () {
 
     $response = putJson('api/v1/me', $user);
 
-    $response->assertOk();
+    $response->assertOk()
+        ->assertJsonStructure([
+            'data' => [
+                'companies',
+            ],
+        ]);
 
     $this->assertDatabaseHas('users', [
         'name' => $user['name'],

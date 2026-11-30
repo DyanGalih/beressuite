@@ -12,7 +12,7 @@ class CompanyPolicy
 
     public function create(User $user)
     {
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
         }
 

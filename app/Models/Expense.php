@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
@@ -170,11 +171,6 @@ class Expense extends Model implements HasMedia, AuditableContract
     public function scopeWhereUser(Builder $query, $customer_id): Builder
     {
         return $query->where('expenses.customer_id', $customer_id);
-    }
-
-    public function scopeWhereCustomer(Builder $query, int|string $customer_id): Builder
-    {
-        return $query->whereUser($customer_id);
     }
 
     public function scopeApplyFilters(Builder $query, array $filters): void

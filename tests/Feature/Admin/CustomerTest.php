@@ -3,6 +3,7 @@
 use App\Http\Controllers\V1\Admin\Customer\CustomersController;
 use App\Http\Requests\CustomerRequest;
 use App\Models\Customer;
+use App\Models\CustomField;
 use App\Models\Invoice;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
@@ -34,6 +35,10 @@ test('get customers', function () {
 
 test('customer stats', function () {
     $customer = Customer::factory()->create();
+    $customer->addresses()->create([
+        'name' => 'Billing Address',
+        'type' => 'billing',
+    ]);
 
     $invoice = Invoice::factory()->create([
         'customer_id' => $customer->id,
@@ -41,7 +46,58 @@ test('customer stats', function () {
 
     $response = getJson("api/v1/customers/{$customer->id}/stats");
 
-    $response->assertStatus(200);
+    $response->assertStatus(200)
+        ->assertJsonStructure([
+            'data' => [
+                'id',
+                'name',
+                'billing',
+                'fields',
+                'company',
+                'currency',
+            ],
+        ]);
+});
+
+test('customer stats and show with custom field values loads without lazy loading violation', function () {
+    $customer = Customer::factory()->create();
+    $customField = CustomField::factory()->create([
+        'company_id' => $customer->company_id,
+    ]);
+    $customer->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $customer->company_id,
+        'type' => 'string',
+        'boolean_answer' => null,
+        'date_time_answer' => null,
+        'number_answer' => null,
+        'string_answer' => 'Test answer',
+    ]);
+
+    $statsResponse = getJson("api/v1/customers/{$customer->id}/stats");
+    $statsResponse->assertOk();
+    $statsFields = $statsResponse->json('data.fields');
+    expect($statsFields)->toHaveCount(1);
+    expect($statsFields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($statsFields[0]['company']['id'])->toBe($customer->company_id);
+
+    $showResponse = getJson("api/v1/customers/{$customer->id}");
+    $showResponse->assertOk();
+    $showFields = $showResponse->json('data.fields');
+    expect($showFields)->toHaveCount(1);
+    expect($showFields[0]['custom_field']['id'])->toBe($customField->id);
+    expect($showFields[0]['company']['id'])->toBe($customer->company_id);
+});
+
+test('customer without address omits address keys rather than returning null', function () {
+    $customer = Customer::factory()->create();
+
+    $response = getJson("api/v1/customers/{$customer->id}");
+
+    $response->assertOk();
+    $data = $response->json('data');
+    $this->assertArrayNotHasKey('billing', $data);
+    $this->assertArrayNotHasKey('shipping', $data);
 });
 
 test('create customer', function () {
@@ -75,6 +131,14 @@ test('store validates using a form request', function () {
 
 test('get customer', function () {
     $customer = Customer::factory()->create();
+    $customer->addresses()->create([
+        'name' => 'Billing Address',
+        'type' => 'billing',
+    ]);
+    $customer->addresses()->create([
+        'name' => 'Shipping Address',
+        'type' => 'shipping',
+    ]);
 
     $response = getJson("api/v1/customers/{$customer->id}");
 
@@ -84,7 +148,19 @@ test('get customer', function () {
         'email' => $customer['email']
     ]);
 
-    $response->assertOk();
+    $response->assertOk()
+        ->assertJsonStructure([
+            'data' => [
+                'id',
+                'name',
+                'email',
+                'billing',
+                'shipping',
+                'fields',
+                'company',
+                'currency',
+            ],
+        ]);
 });
 
 test('update customer', function () {

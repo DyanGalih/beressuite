@@ -9,7 +9,7 @@ class ApiTokenStoreRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->isOwner();
+        return (bool) $this->user()?->isOwnerForCompany($this->header('company'));
     }
 
     /**

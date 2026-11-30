@@ -13,18 +13,18 @@ use Illuminate\Support\Facades\Auth;
 
 class InvoicesController extends Controller
 {
-    public function index(Request $request, Company $company): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $requestedLimit = $request->input('limit', 10);
-        $limit = is_numeric($requestedLimit)
-            ? min(max((int) $requestedLimit, 1), 10)
-            : 10;
+        $limit = $request->has('limit') ? $request->limit : 10;
 
-        $invoices = Invoice::whereCompany($company->id)
-            ->with([
-                'items' => fn ($query) => $query->where('invoice_items.company_id', $company->id),
-                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
-                'taxes' => fn ($query) => $query->where('taxes.company_id', $company->id),
+        $invoices = Invoice::with([
+                'items.taxes.taxType',
+                'customer.currency',
+                'creator',
+                'taxes.taxType',
+                'taxes.currency',
+                'company',
+                'currency',
             ])
             ->where('status', '<>', 'DRAFT')
             ->applyFilters($request->all())
@@ -34,8 +34,8 @@ class InvoicesController extends Controller
 
         return (InvoiceResource::collection($invoices))
             ->additional(['meta' => [
-            'invoiceTotalCount' => Invoice::whereCompany($company->id)->where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
-        ]]);
+                'invoiceTotalCount' => Invoice::where('status', '<>', 'DRAFT')->whereCustomer(Auth::guard('customer')->id())->count(),
+            ]]);
     }
 
     public function show(Company $company, int|string $id): InvoiceResource|JsonResponse
@@ -48,6 +48,23 @@ class InvoicesController extends Controller
         if (! $invoice) {
             return response()->json(['error' => 'invoice_not_found'], 404);
         }
+
+        $invoice->load([
+            'company',
+            'currency',
+            'taxes.taxType',
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'fields.customField',
+            'fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.currency',
+            'customer.fields.customField',
+            'customer.fields.company',
+            'customer.company',
+        ]);
 
         return new InvoiceResource($invoice);
     }

@@ -50,11 +50,9 @@ class InvoiceExport extends Model
         return $this->belongsTo(FileDisk::class);
     }
 
-    public function scopeWhereCompany(Builder $query, int|string|null $company = null): Builder
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
     {
-        $companyId = $company ?? request()->header('company');
-
-        return $query->where('company_id', $companyId);
+        return $query->where('company_id', $company);
     }
 
     public function isCompleted(): bool

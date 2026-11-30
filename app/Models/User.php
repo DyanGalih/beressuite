@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Http\Requests\UserRequest;
 use App\Notifications\MailResetPasswordNotification;
 use App\Traits\HasCustomFieldsTrait;
 use Carbon\Carbon;
@@ -17,6 +16,7 @@ use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 use Silber\Bouncer\BouncerFacade;
 use Silber\Bouncer\Database\HasRolesAndAbilities;
+use Silber\Bouncer\Database\Role;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
@@ -93,20 +93,32 @@ class User extends Authenticatable implements HasMedia
         return ($this->role == 'super admin') || ($this->role == 'admin');
     }
 
-    public static function login($request)
-    {
-        $remember = $request->remember;
-        $email = $request->email;
-        $password = $request->password;
-
-        return (\Auth::attempt(['email' => $email, 'password' => $password], $remember));
-    }
-
     public function getFormattedCreatedAtAttribute($value)
     {
-        $dateFormat = CompanySetting::getSetting('carbon_date_format', request()->header('company'));
+        return $this->formatCreatedAt();
+    }
+
+    public function formatCreatedAt(int|string|null $companyId = null): string
+    {
+        $dateFormat = $companyId
+            ? CompanySetting::getSetting('carbon_date_format', $companyId)
+            : config('app.date_format', 'Y-m-d');
+
+        if (empty($dateFormat)) {
+            $dateFormat = config('app.date_format', 'Y-m-d');
+        }
 
         return Carbon::parse($this->created_at)->format($dateFormat);
+    }
+
+    public function getRolesAttribute(): \Illuminate\Support\Collection
+    {
+        return Role::withoutGlobalScopes()
+            ->join('assigned_roles', 'roles.id', '=', 'assigned_roles.role_id')
+            ->where('assigned_roles.entity_id', $this->id)
+            ->where('assigned_roles.entity_type', $this->getMorphClass())
+            ->select('roles.*', 'assigned_roles.scope as scope')
+            ->get();
     }
 
     public function estimates(): HasMany
@@ -338,28 +350,35 @@ class User extends Authenticatable implements HasMedia
 
     public function isOwner(): bool
     {
-        if (Schema::hasColumn('companies', 'owner_id')) {
-            $company = Company::find(request()->header('company'));
-
-            if ($company && $this->id == $company->owner_id) {
-                return true;
-            }
-        } else {
+        if (! Schema::hasColumn('companies', 'owner_id')) {
             return $this->role == 'super admin' || $this->role == 'admin';
         }
 
-        return false;
+        return $this->companies()->where('owner_id', $this->id)->exists();
     }
 
-    public static function createFromRequest(UserRequest $request): self
+    public function isOwnerForCompany(int|string|null $companyId): bool
     {
-        $user = self::create($request->getUserPayload());
+        if (! Schema::hasColumn('companies', 'owner_id')) {
+            return $this->role == 'super admin' || $this->role == 'admin';
+        }
+
+        return $companyId !== null
+            && $this->companies()
+                ->whereKey($companyId)
+                ->where('owner_id', $this->id)
+                ->exists();
+    }
+
+    public static function createFromPayload(array $payload, iterable $companies, int|string $companyId): self
+    {
+        $user = self::create($payload);
 
         $user->setSettings([
-            'language' => CompanySetting::getSetting('language', $request->header('company')),
+            'language' => CompanySetting::getSetting('language', $companyId),
         ]);
 
-        $companies = collect($request->companies);
+        $companies = collect($companies);
         $user->companies()->sync($companies->pluck('id'));
 
         foreach ($companies as $company) {
@@ -371,11 +390,11 @@ class User extends Authenticatable implements HasMedia
         return $user;
     }
 
-    public function updateFromRequest(UserRequest $request): self
+    public function updateFromPayload(array $payload, iterable $companies): self
     {
-        $this->update($request->getUserPayload());
+        $this->update($payload);
 
-        $companies = collect($request->companies);
+        $companies = collect($companies);
         $this->companies()->sync($companies->pluck('id'));
 
         foreach ($companies as $company) {
@@ -387,9 +406,9 @@ class User extends Authenticatable implements HasMedia
         return $this;
     }
 
-    public function checkAccess(array|object $data): bool
+    public function checkAccess(array|object $data, int|string|null $companyId = null): bool
     {
-        if ($this->isOwner()) {
+        if ($companyId !== null ? $this->isOwnerForCompany($companyId) : $this->isOwner()) {
             return true;
         }
 

@@ -60,8 +60,13 @@ test('store user', function () {
 
 test('get user', function () {
     $user = User::factory()->create();
+    $company = \App\Models\Company::first();
+    $user->companies()->attach($company->id);
 
-    getJson("/api/v1/users/{$user->id}")->assertOk();
+    $response = getJson("/api/v1/users/{$user->id}")->assertOk();
+
+    expect($response->json('data'))->toHaveKey('companies')
+        ->and($response->json('data.companies'))->not->toBeEmpty();
 });
 
 test('update user using a form request', function () {
@@ -115,4 +120,53 @@ test('unauthorized user cannot list users', function () {
     Sanctum::actingAs($nonAdmin, ['*']);
 
     getJson('/api/v1/users')->assertStatus(403);
+});
+
+test('show user endpoint includes scoped roles matching user companies', function () {
+    $targetUser = User::factory()->create();
+    $company1 = \App\Models\Company::find(1);
+    $company2 = \App\Models\Company::factory()->create();
+    $company2->setupRoles();
+
+    $targetUser->companies()->attach([$company1->id, $company2->id]);
+
+    \Silber\Bouncer\BouncerFacade::scope()->to($company1->id);
+    \Silber\Bouncer\BouncerFacade::assign('admin')->to($targetUser);
+
+    \Silber\Bouncer\BouncerFacade::scope()->to($company2->id);
+    \Silber\Bouncer\BouncerFacade::assign('accountant')->to($targetUser);
+
+    $response = getJson("/api/v1/users/{$targetUser->id}")
+        ->assertOk();
+
+    $userData = $response->json('data');
+    expect($userData)->toHaveKey('roles')
+        ->and($userData['roles'])->not->toBeEmpty();
+
+    $roles = collect($userData['roles']);
+    $c1Role = $roles->firstWhere('scope', $company1->id);
+    $c2Role = $roles->firstWhere('scope', $company2->id);
+
+    expect($c1Role)->not->toBeNull()
+        ->and($c1Role['name'])->toBe('admin');
+
+    expect($c2Role)->not->toBeNull()
+        ->and($c2Role['name'])->toBe('accountant');
+});
+
+test('users index lists multiple users with companies without lazy loading violations under strict mode', function () {
+    $company = \App\Models\Company::first();
+    $extraUser1 = User::factory()->create();
+    $extraUser2 = User::factory()->create();
+    $extraUser1->companies()->attach($company->id);
+    $extraUser2->companies()->attach($company->id);
+
+    $response = getJson('/api/v1/users')
+        ->assertOk();
+
+    expect($response->json('data'))->not->toBeEmpty();
+    expect($response->json('data.0.companies'))->not->toBeNull();
+    // Company address relation is eager loaded
+    $firstCompany = $response->json('data.0.companies.0');
+    expect($firstCompany)->toBeArray();
 });

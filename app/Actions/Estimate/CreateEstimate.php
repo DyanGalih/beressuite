@@ -3,6 +3,7 @@
 namespace App\Actions\Estimate;
 
 use App\Actions\Action;
+use App\Data\Estimate\EstimateData;
 use App\Models\CompanySetting;
 use App\Models\Estimate;
 use App\Models\ExchangeRateLog;
@@ -14,24 +15,63 @@ use Vinkla\Hashids\Facades\Hashids;
 class CreateEstimate implements Action
 {
     public function __invoke(
-        array $data,
-        array $items = [],
+        array|EstimateData $data,
+        mixed $items = [],
         array $taxes = [],
         iterable|object|null $customFields = null
     ): Estimate {
-        $items = $data['items'] ?? $items;
-        $taxes = $data['taxes'] ?? $taxes;
+        if ($data instanceof EstimateData) {
+            $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
+
+            return $this->persist(
+                $data->rawPayload,
+                $data->items,
+                $data->taxes ?? [],
+                $data->customFields,
+                $companyId,
+                (bool) $data->estimateSend
+            );
+        }
+
+        $estimateItems = $data['items'] ?? (is_array($items) ? $items : []);
+        $estimateTaxes = $data['taxes'] ?? $taxes;
         $customFields ??= $data['customFields'] ?? null;
 
-        return DB::transaction(function () use ($data, $items, $taxes, $customFields): Estimate {
-            $estimate = Estimate::create(Arr::except($data, [
+        return $this->persist(
+            Arr::except($data, [
                 'items',
                 'taxes',
                 'customFields',
                 'estimateSend',
                 'subject',
                 'body',
-            ]));
+            ]),
+            $estimateItems,
+            $estimateTaxes,
+            $customFields,
+            $data['company_id'] ?? null,
+            (bool) ($data['estimateSend'] ?? false)
+        );
+    }
+
+    private function persist(
+        array $payload,
+        iterable $items,
+        iterable $taxes,
+        iterable|object|null $customFields,
+        int|string|null $companyId,
+        bool $send
+    ): Estimate {
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send): Estimate {
+            if ($companyId !== null && empty($payload['company_id'])) {
+                $payload['company_id'] = $companyId;
+            }
+
+            if ($send) {
+                $payload['status'] = Estimate::STATUS_SENT;
+            }
+
+            $estimate = Estimate::create($payload);
             $estimate->unique_hash = Hashids::connection(Estimate::class)->encode($estimate->id);
 
             $serial = (new SerialNumberFormatter())
@@ -44,7 +84,9 @@ class CreateEstimate implements Action
             $estimate->customer_sequence_number = $serial->nextCustomerSequenceNumber;
             $estimate->save();
 
-            if ((string) $estimate->currency_id !== (string) CompanySetting::getSetting('currency', $estimate->company_id)) {
+            $companyId ??= $estimate->company_id;
+            $companyCurrency = CompanySetting::getSetting('currency', $companyId);
+            if ((string) ($payload['currency_id'] ?? $estimate->currency_id) !== (string) $companyCurrency) {
                 ExchangeRateLog::addExchangeRateLog($estimate);
             }
 
@@ -56,10 +98,13 @@ class CreateEstimate implements Action
             }
 
             return Estimate::with([
+                'items',
                 'items.taxes',
+                'items.taxes.taxType',
                 'items.fields',
                 'items.fields.customField',
                 'customer',
+                'company',
                 'taxes',
             ])->findOrFail($estimate->id);
         });

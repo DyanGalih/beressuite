@@ -3,16 +3,22 @@
 namespace App\Http\Controllers\V1\Admin\Invoice;
 
 use App\Actions\Invoice\CreateInvoice;
+use App\Actions\Invoice\DeleteInvoices;
+use App\Actions\Invoice\SendInvoice;
 use App\Actions\Invoice\UpdateInvoice;
+use App\Data\Invoice\InvoiceData;
+use App\Data\Invoice\InvoiceTableData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DeleteInvoiceRequest;
 use App\Http\Requests\InvoicesRequest;
 use App\Http\Resources\InvoiceResource;
 use App\Jobs\GenerateInvoicePdfJob;
 use App\Models\Invoice;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 class InvoicesController extends Controller
 {
@@ -23,34 +29,47 @@ class InvoicesController extends Controller
         $limit = $request->input('limit', 10);
 
         $invoices = Invoice::whereCompany($request->header('company'))
-            ->join('customers', function ($join) use ($request) {
-                $join->on('customers.id', '=', 'invoices.customer_id')
-                    ->where('customers.company_id', $request->header('company'));
-            })
+            ->with(['customer.currency', 'currency'])
+            ->join('customers', 'customers.id', '=', 'invoices.customer_id')
             ->applyFilters($request->all())
-            ->select('invoices.*', 'customers.name')
-            ->latest()
+            ->select([
+                'invoices.id',
+                'invoices.company_id',
+                'invoices.customer_id',
+                'invoices.currency_id',
+                'invoices.invoice_number',
+                'invoices.invoice_date',
+                'invoices.due_date',
+                'invoices.status',
+                'invoices.paid_status',
+                'invoices.total',
+                'invoices.due_amount',
+                'invoices.overdue',
+                'invoices.unique_hash',
+                'invoices.created_at',
+            ])
+            ->latest('invoices.created_at')
             ->paginateData($limit);
 
-        return (InvoiceResource::collection($invoices))
+        $invoices = $invoices instanceof LengthAwarePaginator
+            ? $invoices->through(fn (Invoice $invoice) => InvoiceTableData::fromModel($invoice))
+            : $invoices->map(fn (Invoice $invoice) => InvoiceTableData::fromModel($invoice));
+
+        return (JsonResource::collection($invoices))
             ->additional(['meta' => [
                 'invoice_total_count' => Invoice::whereCompany($request->header('company'))->count(),
             ]]);
     }
 
-    public function store(InvoicesRequest $request): InvoiceResource
+    public function store(InvoicesRequest $request, CreateInvoice $createInvoice, SendInvoice $sendInvoice): InvoiceResource
     {
         $this->authorize('create', Invoice::class);
 
-        $invoice = app(CreateInvoice::class)(
-            $request->getInvoicePayload(),
-            $request->input('items', []),
-            $request->input('taxes', []),
-            $request->input('customFields')
-        );
+        $data = InvoiceData::fromRequest($request);
+        $invoice = $createInvoice($data, $request->header('company'));
 
-        if ($request->has('invoiceSend')) {
-            app(\App\Actions\Invoice\SendInvoice::class)($invoice, $request->only([
+        if ($data->invoiceSend) {
+            $sendInvoice($invoice, $request->only([
                 'from',
                 'to',
                 'subject',
@@ -67,35 +86,45 @@ class InvoicesController extends Controller
     {
         $this->authorize('view', $invoice);
 
+        $invoice->load([
+            'taxes.taxType',
+            'items.taxes.taxType',
+            'items.fields.customField',
+            'items.fields.company',
+            'fields.customField',
+            'fields.company',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'customer.currency',
+            'customer.fields.customField',
+            'customer.fields.company',
+            'customer.company',
+        ]);
+
         return new InvoiceResource($invoice);
     }
 
-    public function update(InvoicesRequest $request, Invoice $invoice): InvoiceResource|JsonResponse
+    public function update(InvoicesRequest $request, Invoice $invoice, UpdateInvoice $updateInvoice): InvoiceResource|JsonResponse
     {
         $this->authorize('update', $invoice);
 
-        $invoice = app(UpdateInvoice::class)(
-            $invoice,
-            $request->getInvoicePayload(),
-            $request->input('items', []),
-            $request->input('taxes', []),
-            $request->input('customFields')
-        );
+        $data = InvoiceData::fromRequest($request);
+        $result = $updateInvoice($invoice, $data, $request->header('company'));
 
-        if (is_string($invoice)) {
-            return respondJson($invoice, $invoice);
+        if (is_string($result)) {
+            return respondJson($result, $result);
         }
 
-        GenerateInvoicePdfJob::dispatch($invoice, true)->afterCommit();
+        GenerateInvoicePdfJob::dispatch($result, true)->afterCommit();
 
-        return new InvoiceResource($invoice);
+        return new InvoiceResource($result);
     }
 
-    public function delete(DeleteInvoiceRequest $request): JsonResponse
+    public function delete(DeleteInvoiceRequest $request, DeleteInvoices $deleteInvoices): JsonResponse
     {
         $this->authorize('delete multiple invoices');
 
-        Invoice::deleteInvoices($request->ids);
+        $deleteInvoices($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

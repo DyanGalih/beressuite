@@ -2,22 +2,24 @@
 
 namespace App\Http\Controllers\V1\Admin\Estimate;
 
-use App\Actions\Estimate\ConvertEstimate;
+use App\Actions\Estimate\ConvertEstimateToInvoice;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\InvoiceResource;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 class ConvertEstimateController extends Controller
 {
-    public function __invoke(Request $request, Estimate $estimate): InvoiceResource
+    public function __invoke(Request $request, Estimate $estimate, Invoice $invoice): InvoiceResource
     {
-        $this->authorize('view', $estimate);
         $this->authorize('create', Invoice::class);
 
-        $invoice = app(ConvertEstimate::class)($estimate, Auth::id());
+        $invoice = (new ConvertEstimateToInvoice())(
+            $estimate,
+            $request->header('company'),
+            $request->user()->id
+        );
 
         return new InvoiceResource($invoice);
     }

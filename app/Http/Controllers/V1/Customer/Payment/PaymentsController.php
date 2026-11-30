@@ -13,25 +13,24 @@ use Illuminate\Support\Facades\Auth;
 
 class PaymentsController extends Controller
 {
-    public function index(Request $request, Company $company): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $requestedLimit = $request->input('limit', 10);
-        $limit = is_numeric($requestedLimit)
-            ? min(max((int) $requestedLimit, 1), 10)
-            : 10;
+        $limit = $request->has('limit') ? $request->limit : 10;
 
-        $payments = Payment::whereCompany($company->id)
-            ->with([
-                'customer' => fn ($query) => $query->where('customers.company_id', $company->id),
-                'invoice' => fn ($query) => $query->where('invoices.company_id', $company->id),
-                'paymentMethod' => fn ($query) => $query->where('payment_methods.company_id', $company->id),
+        $payments = Payment::with([
+                'customer.currency',
+                'invoice.customer',
+                'invoice.company',
+                'paymentMethod',
                 'creator',
+                'company',
+                'currency',
+                'transaction',
+                'fields.customField.company',
+                'fields.company',
             ])
             ->whereCustomer(Auth::guard('customer')->id())
-            ->leftJoin('invoices', function ($join) use ($company) {
-                $join->on('invoices.id', '=', 'payments.invoice_id')
-                    ->where('invoices.company_id', $company->id);
-            })
+            ->leftJoin('invoices', 'invoices.id', '=', 'payments.invoice_id')
             ->applyFilters($request->only([
                 'payment_number',
                 'payment_method_id',
@@ -44,7 +43,7 @@ class PaymentsController extends Controller
 
         return (PaymentResource::collection($payments))
             ->additional(['meta' => [
-                'paymentTotalCount' => Payment::whereCompany($company->id)->whereCustomer(Auth::guard('customer')->id())->count(),
+                'paymentTotalCount' => Payment::whereCustomer(Auth::guard('customer')->id())->count(),
             ]]);
     }
 
@@ -58,6 +57,17 @@ class PaymentsController extends Controller
         if (! $payment) {
             return response()->json(['error' => 'payment_not_found'], 404);
         }
+
+        $payment->load([
+            'customer.currency',
+            'invoice',
+            'paymentMethod',
+            'company',
+            'currency',
+            'transaction',
+            'fields.customField.company',
+            'fields.company',
+        ]);
 
         return new PaymentResource($payment);
     }

@@ -11,7 +11,7 @@ class OwnerPolicy
 
     public function managedByOwner(User $user)
     {
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
         }
 

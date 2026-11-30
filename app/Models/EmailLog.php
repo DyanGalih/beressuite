@@ -107,7 +107,7 @@ class EmailLog extends Model
         return false;
     }
 
-    public function validMailable(string $expectedClass)
+    public function validMailable(string $expectedClass, int|string|null $companyId = null)
     {
         if ($this->revoked_at !== null) {
             return null;
@@ -126,8 +126,7 @@ class EmailLog extends Model
             return null;
         }
 
-        $headerCompany = request()->header('company');
-        if ($headerCompany && (int) $mailable->company_id !== (int) $headerCompany) {
+        if ($companyId && (int) $mailable->company_id !== (int) $companyId) {
             return null;
         }
 

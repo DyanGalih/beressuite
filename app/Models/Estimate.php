@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Actions\Estimate\CreateEstimate;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -244,9 +243,10 @@ class Estimate extends Model implements HasMedia, AuditableContract
 
     public function sendEstimateData(array $data, bool $withAttachment = true): array
     {
+        $data['company_id'] = $this->company_id;
         $data['estimate'] = $this->toArray();
-        $data['user'] = $this->customer->toArray();
-        $data['company'] = $this->company->toArray();
+        $data['user'] = $this->customer?->toArray() ?? [];
+        $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray() ?? [];
         $data['body'] = $this->getEmailBody($data['body']);
         $data['attach'] = [
             'enabled' => $this->getEmailAttachmentSetting(),
@@ -258,24 +258,17 @@ class Estimate extends Model implements HasMedia, AuditableContract
         return $data;
     }
 
-    public static function createItems(
-        self $estimate,
-        iterable $estimateItems,
-        float|int|null $exchangeRate = null
-    ): void {
-        CreateEstimate::createItems($estimate, $estimateItems, $exchangeRate);
-    }
-
-    public static function createTaxes(
-        self $estimate,
-        iterable $taxes,
-        float|int|null $exchangeRate = null
-    ): void {
-        CreateEstimate::createTaxes($estimate, $taxes, $exchangeRate);
-    }
-
     public function getPDFData(bool $preview = false): View|\Barryvdh\DomPDF\PDF
     {
+        $this->loadMissing([
+            'items.taxes',
+            'customer.company',
+            'customer.currency',
+            'customer.billingAddress.country',
+            'customer.shippingAddress.country',
+            'company.address.country',
+        ]);
+
         $taxes = collect();
 
         if ($this->tax_per_item === 'YES') {

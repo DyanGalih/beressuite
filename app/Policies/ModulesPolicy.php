@@ -11,7 +11,7 @@ class ModulesPolicy
 
     public function manageModules(User $user)
     {
-        if ($user->isOwner()) {
+        if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
         }
 
