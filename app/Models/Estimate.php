@@ -326,9 +326,8 @@ class Estimate extends Model implements HasMedia
             if (! empty($taxes)) {
                 foreach ($taxes as $tax) {
                     if (gettype($tax['amount']) !== 'NULL') {
-                        unset($tax['collective_tax']);
                         $tax['company_id'] = $companyId;
-                        $item->taxes()->create($tax);
+                        $item->taxes()->create(Tax::filterTaxPayload($tax));
                     }
                 }
             }
@@ -352,7 +351,7 @@ class Estimate extends Model implements HasMedia
                 $tax['base_amount'] = $tax['amount'] * $exchange_rate;
                 $tax['currency_id'] = $estimate->currency_id;
 
-                $estimate->taxes()->create($tax);
+                $estimate->taxes()->create(Tax::filterTaxPayload($tax));
             }
         }
     }

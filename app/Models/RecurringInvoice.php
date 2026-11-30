@@ -250,8 +250,7 @@ class RecurringInvoice extends Model
                 foreach ($taxes as $tax) {
                     $tax['company_id'] = $recurringInvoice->company_id;
                     if (gettype($tax['amount']) !== "NULL") {
-                        unset($tax['collective_tax']);
-                        $item->taxes()->create($tax);
+                        $item->taxes()->create(Tax::filterTaxPayload($tax));
                     }
                 }
             }
@@ -264,7 +263,7 @@ class RecurringInvoice extends Model
             $tax['company_id'] = $recurringInvoice->company_id;
 
             if (gettype($tax['amount']) !== "NULL") {
-                $recurringInvoice->taxes()->create($tax);
+                $recurringInvoice->taxes()->create(Tax::filterTaxPayload($tax));
             }
         }
     }

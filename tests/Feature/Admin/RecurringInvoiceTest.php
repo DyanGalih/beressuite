@@ -62,6 +62,7 @@ test('store recurring invoice', function () {
 });
 
 test('store recurring invoice with extra frontend store fields succeeds without mass assignment exception', function () {
+    $taxType = \App\Models\TaxType::factory()->create();
     $recurringInvoice = RecurringInvoice::factory()->raw([
         'customFields' => [],
         'selectedNote' => null,
@@ -77,6 +78,14 @@ test('store recurring invoice with extra frontend store fields succeeds without 
             'sub_total' => 100,
             'sales_tax_type' => null,
             'sales_tax_address_type' => null,
+            'taxes' => [
+                array_merge(\App\Models\Tax::factory()->raw([
+                    'tax_type_id' => $taxType->id,
+                ]), [
+                    'type' => 'GENERAL',
+                    'collective_tax' => 0,
+                ]),
+            ],
         ])
     ];
 

@@ -7,6 +7,7 @@ use App\Models\CompanySetting;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -107,10 +108,10 @@ class ConvertEstimateToInvoice implements Action
                         $tax['exchange_rate'] = $exchangeRate;
                         $tax['base_amount'] = ($tax['amount'] ?? 0) * $exchangeRate;
                         $tax['currency_id'] = $estimate->currency_id;
-                        unset($tax['id'], $tax['estimate_id'], $tax['estimate_item_id'], $tax['collective_tax']);
+                        unset($tax['id'], $tax['estimate_id'], $tax['estimate_item_id']);
 
                         if (! empty($tax['amount'])) {
-                            $item->taxes()->create($tax);
+                            $item->taxes()->create(Tax::filterTaxPayload($tax));
                         }
                     }
                 }
@@ -124,7 +125,7 @@ class ConvertEstimateToInvoice implements Action
                     $tax['currency_id'] = $estimate->currency_id;
                     unset($tax['id'], $tax['estimate_id']);
 
-                    $invoice->taxes()->create($tax);
+                    $invoice->taxes()->create(Tax::filterTaxPayload($tax));
                 }
             }
 

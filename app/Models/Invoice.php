@@ -440,8 +440,7 @@ class Invoice extends Model implements HasMedia
                     $tax['currency_id'] = $invoice->currency_id;
 
                     if (gettype($tax['amount']) !== "NULL") {
-                        unset($tax['collective_tax']);
-                        $item->taxes()->create($tax);
+                        $item->taxes()->create(Tax::filterTaxPayload($tax));
                     }
                 }
             }
@@ -467,7 +466,7 @@ class Invoice extends Model implements HasMedia
                     unset($tax['recurring_invoice_id']);
                 }
 
-                $invoice->taxes()->create($tax);
+                $invoice->taxes()->create(Tax::filterTaxPayload($tax));
             }
         }
     }
