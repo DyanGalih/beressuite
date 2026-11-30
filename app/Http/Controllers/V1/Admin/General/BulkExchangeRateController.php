@@ -136,12 +136,12 @@ class BulkExchangeRateController extends Controller
         $model->loadMissing('taxes');
 
         if ($model->relationLoaded('taxes') && $model->taxes->isNotEmpty()) {
-            $model->taxes->each(function ($tax) use ($model) {
+            foreach ($model->taxes as $tax) {
                 $tax->update([
                     'exchange_rate' => $model->exchange_rate,
                     'base_amount' => $tax->amount * $model->exchange_rate,
                 ]);
-            });
+            }
         }
     }
 }
