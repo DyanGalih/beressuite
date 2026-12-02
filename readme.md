@@ -52,12 +52,12 @@ Our mission is to make invoicing and everyday financial administration accessibl
 
 ---
 
-## MCP Integration (AI Assistants)
+## MCP & AI Assistant Integration
 
-BeresSuite supports AI assistant integrations (such as ChatGPT, Claude Desktop/Code, Cursor, Codex, and Antigravity CLI) through the companion standalone NestJS service **[beressuite-mcp](https://github.com/DyanGalih/beressuite-mcp)** (located at `mcp/README.md` in the multi-repo workspace).
+BeresSuite exposes a company-pinned, ability-scoped `/api/v1` REST surface and an OpenAPI 3.1 specification (`/api/v1/openapi.yaml`) that Model Context Protocol (MCP) servers and AI assistants (such as ChatGPT, Claude, Cursor, Codex, and CLI agents) can integrate with safely.
 
-- **Architecture**: `beressuite-mcp` connects exclusively over BeresSuite's authenticated `/api/v1` endpoints using a **Company Owner-issued, company-pinned Sanctum API token** (`BERESUITE_API_TOKEN`) and enforces a two-step preview-and-confirm workflow before executing mutating Sales or Finance operations.
-- **Setup & Clients**: See the [beressuite-mcp repository](https://github.com/DyanGalih/beressuite-mcp) for installation, tool groups, security constraints, and client integration guides.
+- **Authentication & Least-Privilege Scoping**: As a **Company Owner**, generate a dedicated Sanctum API token in **Admin Settings → API Tokens** (`/admin/settings/api-tokens`) with only the `:read` / `:write` abilities your integration needs (for example `customers:read`, `items:read`, `invoices:read`, `estimates:read`, `expenses:read`, `payments:read`, and optional `:write` abilities) plus an explicit `expires_at` expiration.
+- **API Contract & Tenancy**: MCP integrations connect over `/api/v1` using `Authorization: Bearer <token>` and the pinned `company` header, with server-side tenant isolation (`CompanyMiddleware`), ability enforcement (`EnforceTokenAbilities`), and per-token rate limiting (`api-token`).
 
 ## Documentation
 
