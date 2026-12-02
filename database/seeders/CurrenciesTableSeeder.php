@@ -604,7 +604,7 @@ class CurrenciesTableSeeder extends Seeder
 
 
         foreach ($currencies as $currency) {
-            Currency::create($currency);
+            Currency::updateOrCreate(['code' => $currency['code']], $currency);
         }
     }
 }
