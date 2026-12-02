@@ -44,25 +44,17 @@ Our mission is to make invoicing and everyday financial administration accessibl
 - **SPA Chunk Splitting & PWA Caching**: Route-level dynamic `import()` splitting minimizes initial bundle size, while Workbox precaches static build assets and enforces `NetworkOnly` on `/api/*`, `/pdf/*`, and receipt routes.
 
 ### Security Improvements
-- **Company-Pinned, Ability-Scoped API Tokens**: Owners can issue, rotate, and revoke least-privilege Sanctum tokens (`:read` / `:write` abilities per domain) in **Admin Settings → API Tokens**, enforced fail-closed by `EnforceTokenAbilities` and `CompanyMiddleware`.
-- **Rate Limiting & Session Hardening**: Added per-token API rate limiting (`api-token`), login throttling (`auth-login`), `SecurityHeaders` middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), and `scopeBindings()` on scoped customer routes.
+- **Company-Pinned, Ability-Scoped Sanctum Tokens**: Owners can issue, rotate, and revoke least-privilege Sanctum tokens (`:read` / `:write` abilities per domain) in **Admin Settings**, enforced fail-closed by `EnforceTokenAbilities` and `CompanyMiddleware`.
+- **Rate Limiting & Session Hardening**: Added login throttling (`auth-login`), token rate limiting (`api-token`), `SecurityHeaders` middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), and `scopeBindings()` on scoped customer routes.
 - **Strict Eloquent Safety**: Enabled `Model::shouldBeStrict()` in non-production environments to catch lazy-loading, unfillable-attribute, and missing-attribute bugs early.
 - **Transactional Audit Trails**: Financial entities (`Invoice`, `Estimate`, `Payment`, `Expense`, `Transaction`) and `CompanySetting` implement `owen-it/laravel-auditing` for user, IP, and before/after state attribution.
 - **Hardened Attack Surface**: Permanently decommissioned the legacy in-app self-updater and runtime module installer endpoints to eliminate arbitrary file upload/write and extraction vectors.
 
 ---
 
-## MCP & AI Assistant Integration
-
-BeresSuite exposes a company-pinned, ability-scoped `/api/v1` REST surface and an OpenAPI 3.1 specification (`/api/v1/openapi.yaml`) that Model Context Protocol (MCP) servers and AI assistants (such as ChatGPT, Claude, Cursor, Codex, and CLI agents) can integrate with safely.
-
-- **Authentication & Least-Privilege Scoping**: As a **Company Owner**, generate a dedicated Sanctum API token in **Admin Settings → API Tokens** (`/admin/settings/api-tokens`) with only the `:read` / `:write` abilities your integration needs (for example `customers:read`, `items:read`, `invoices:read`, `estimates:read`, `expenses:read`, `payments:read`, and optional `:write` abilities) plus an explicit `expires_at` expiration.
-- **API Contract & Tenancy**: MCP integrations connect over `/api/v1` using `Authorization: Bearer <token>` and the pinned `company` header, with server-side tenant isolation (`CompanyMiddleware`), ability enforcement (`EnforceTokenAbilities`), and per-token rate limiting (`api-token`).
-
 ## Documentation
 
 - **Quickstart & Landing Page**: [docs/index.html](docs/index.html)
-- **OpenAPI 3.1 Specification**: Served from `/api/v1/openapi.yaml` (requires authentication with `company:read` unless `API_OPENAPI_PUBLIC=true`)
 
 ---
 
