@@ -25,6 +25,7 @@ test('rerunning database seeder preserves and repairs reference data', function 
     $countryId = Country::find(1)->id;
     $currencyCount = Currency::count();
     $currencyCode = 'USD';
+    $currencyId = Currency::where('code', $currencyCode)->value('id');
 
     DB::table('countries')->where('id', $countryId)->update([
         'code' => 'ZZ',
@@ -69,6 +70,7 @@ test('rerunning database seeder preserves and repairs reference data', function 
     $this->assertEquals(93, $country->phonecode);
     $this->assertNotNull($currency);
     $this->assertEquals('USD', $currency->code);
+    $this->assertEquals($currencyId, $currency->id);
     $this->assertEquals('US Dollar', $currency->name);
     $this->assertEquals('$', $currency->symbol);
     $this->assertNotNull($restoredCountry);
