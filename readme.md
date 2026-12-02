@@ -23,9 +23,46 @@ Our mission is to make invoicing and everyday financial administration accessibl
 
 ## Technology Stack
 
-- **Backend**: Laravel 12 (PHP 8.3+)
-- **Frontend**: Vue 3 SPA with Vite & Tailwind CSS
+- **Backend**: Laravel 12 (`^12.0`), PHP `^8.3`, Laravel Sanctum `^4.0`, Spatie Laravel Data `^4.23`, Laravel Auditing `^14.0`, Silber Bouncer, Pest `^3.0`
+- **Frontend**: Vue 3 (`^3.5.45` Composition API), Pinia `^4.1.0`, Vite `^8.3.8`, Tailwind CSS `^4.3.5`, `vite-plugin-pwa` `^2.0.0`
 - **Database**: MySQL / MariaDB (production), SQLite (testing & local dev)
+
+---
+
+## Platform Modernization Highlights
+
+### Laravel 12 & Architecture Upgrade
+- **Modern Laravel 12 Foundation**: Fluent routing, middleware aliases, and exception handling in `bootstrap/app.php`; consolidated policies, gates, and rate limiters in `AppServiceProvider`; modernized `App\` PSR-4 autoloading; and method-based Eloquent `casts()`.
+- **Layered Monolith & DTOs**: Multi-entity workflows encapsulated in single-purpose invokable Actions (`app/Actions/`) backed by typed Spatie Laravel Data DTOs (`app/Data/`) and tested with Pest.
+- **PWA-Ready Vue 3 SPA**: Upgraded to Vue 3.5, Pinia 4, Vite 8, and Tailwind CSS 4 with standalone web app manifest support and non-disruptive service worker update notifications (`PwaNotifier`).
+
+### Speed & Performance Improvements
+- **Consolidated Dashboard Queries**: Replaced iterative monthly dashboard loops with grouped SQL aggregations (`GROUP BY`) in `DashboardController`.
+- **Composite Tenancy Indexes**: Added `company_id`-prefixed composite indexes across core transactional tables (`invoices`, `payments`, `expenses`, `estimates`).
+- **Settings Memoization**: Added request-scoped in-memory static memoization for `Setting` and `CompanySetting` lookups (with automatic cache invalidation on writes and queued jobs).
+- **N+1 Query Elimination**: Optimized list endpoints with eager loading (`with()`) and lean `*TableData` DTO transformations.
+- **SPA Chunk Splitting & PWA Caching**: Route-level dynamic `import()` splitting minimizes initial bundle size, while Workbox precaches static build assets and enforces `NetworkOnly` on `/api/*`, `/pdf/*`, and receipt routes.
+
+### Security Improvements
+- **Company-Pinned, Ability-Scoped API Tokens**: Owners can issue, rotate, and revoke least-privilege Sanctum tokens (`:read` / `:write` abilities per domain) in **Admin Settings → API Tokens**, enforced fail-closed by `EnforceTokenAbilities` and `CompanyMiddleware`.
+- **Rate Limiting & Session Hardening**: Added per-token API rate limiting (`api-token`), login throttling (`auth-login`), `SecurityHeaders` middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), and `scopeBindings()` on scoped customer routes.
+- **Strict Eloquent Safety**: Enabled `Model::shouldBeStrict()` in non-production environments to catch lazy-loading, unfillable-attribute, and missing-attribute bugs early.
+- **Transactional Audit Trails**: Financial entities (`Invoice`, `Estimate`, `Payment`, `Expense`, `Transaction`) and `CompanySetting` implement `owen-it/laravel-auditing` for user, IP, and before/after state attribution.
+- **Hardened Attack Surface**: Permanently decommissioned the legacy in-app self-updater and runtime module installer endpoints to eliminate arbitrary file upload/write and extraction vectors.
+
+---
+
+## MCP Integration (AI Assistants)
+
+BeresSuite supports AI assistant integrations (such as ChatGPT, Claude Desktop/Code, Cursor, Codex, and Antigravity CLI) through the companion standalone NestJS service **[beressuite-mcp](https://github.com/DyanGalih/beressuite-mcp)** (located at `mcp/README.md` in the multi-repo workspace).
+
+- **Architecture**: `beressuite-mcp` connects exclusively over BeresSuite's authenticated `/api/v1` endpoints using a **Company Owner-issued, company-pinned Sanctum API token** (`BERESUITE_API_TOKEN`) and enforces a two-step preview-and-confirm workflow before executing mutating Sales or Finance operations.
+- **Setup & Clients**: See the [beressuite-mcp repository](https://github.com/DyanGalih/beressuite-mcp) for installation, tool groups, security constraints, and client integration guides.
+
+## Documentation
+
+- **Quickstart & Landing Page**: [docs/index.html](docs/index.html)
+- **OpenAPI 3.1 Specification**: Served from `/api/v1/openapi.yaml` (requires authentication with `company:read` unless `API_OPENAPI_PUBLIC=true`)
 
 ---
 
