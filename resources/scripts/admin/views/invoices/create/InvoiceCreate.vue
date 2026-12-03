@@ -50,6 +50,16 @@
           </router-link>
 
           <BaseButton
+            variant="primary-outline"
+            type="button"
+            class="mr-3"
+            :disabled="!hasDraft"
+            @click="discardDraft"
+          >
+            {{ $t('general.clear_draft') }}
+          </BaseButton>
+
+          <BaseButton
             :loading="isSaving"
             :disabled="isSaving"
             variant="primary"
@@ -104,6 +114,7 @@
 
             <!-- Invoice Custom Fields -->
             <InvoiceCustomFields
+              :key="fieldsReloadKey"
               type="Invoice"
               :is-edit="isEdit"
               :is-loading="isLoadingContent"
@@ -163,11 +174,18 @@ import SelectTemplateModal from '@/scripts/admin/components/modal-components/Sel
 import TaxTypeModal from '@/scripts/admin/components/modal-components/TaxTypeModal.vue'
 import ItemModal from '@/scripts/admin/components/modal-components/ItemModal.vue'
 import SalesTax from '@/scripts/admin/components/estimate-invoice-common/SalesTax.vue'
+import useDocumentDraft from '@/scripts/helpers/use-document-draft'
+import { useDialogStore } from '@/scripts/stores/dialog'
+import { useNotificationStore } from '@/scripts/stores/notification'
+import { useDraftStore } from '@/scripts/stores/draft'
 
 const invoiceStore = useInvoiceStore()
 const companyStore = useCompanyStore()
 const customFieldStore = useCustomFieldStore()
 const moduleStore = useModuleStore()
+const dialogStore = useDialogStore()
+const notificationStore = useNotificationStore()
+const draftStore = useDraftStore()
 const { t } = useI18n()
 let route = useRoute()
 let router = useRouter()
@@ -215,7 +233,10 @@ const rules = {
     required: helpers.withMessage(t('validation.required'), required),
   },
   invoice_number: {
-    required: helpers.withMessage(t('validation.required'), required),
+    required: helpers.withMessage(
+      t('validation.required'),
+      requiredIf(() => isEdit.value || invoiceStore.newInvoice.use_custom_number)
+    ),
   },
   exchange_rate: {
     required: requiredIf(function () {
@@ -237,9 +258,76 @@ v$.value.$reset
 invoiceStore.resetCurrentInvoice()
 invoiceStore.fetchInvoiceInitialSettings(isEdit.value)
 
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
+const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
+  entity: 'invoice',
+  store: invoiceStore,
+  formKey: 'newInvoice',
+  recordId: isEdit.value ? route.params.id : null,
+  isLoading: () => isLoadingContent.value,
+})
+
+// Restoring while the form is still loading would let the fetched record
+// overwrite the draft, so both restore and observation wait for loading to end.
+watch(
+  isLoadingContent,
+  (loading) => {
+    if (loading) {
+      return
+    }
+
+    if (restore({ serverUpdatedAt: invoiceStore.newInvoice.updated_at })) {
+      notificationStore.showNotification({
+        type: 'success',
+        message: t('general.draft_restored'),
+      })
+    }
+
+    start()
+  },
+  { immediate: true }
+)
+
+function discardDraft() {
+  dialogStore
+    .openDialog({
+      title: t('general.are_you_sure'),
+      message: t('general.draft_clear_confirm'),
+      yesLabel: t('general.ok'),
+      noLabel: t('general.cancel'),
+      variant: 'danger',
+      size: 'lg',
+      hideNoButton: false,
+    })
+    .then((confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
+      withSuppressedWrite(() => {
+        clear()
+        fieldsReloadKey.value += 1
+        invoiceStore.resetCurrentInvoice()
+        invoiceStore.fetchInvoiceInitialSettings(isEdit.value, {
+          queryCustomer: route.query.customer ?? null,
+          recordId: route.params.id ?? null,
+        })
+      })
+    })
+}
+
 watch(
   () => invoiceStore.newInvoice.customer,
   (newVal) => {
+    // A draft restores customer and selectedCurrency together, so deriving the
+    // currency from the customer here would discard a currency the user chose.
+    if (draftStore.isRestoring) {
+      return
+    }
+
     if (newVal && newVal.currency) {
       invoiceStore.newInvoice.selectedCurrency = newVal.currency
     } else {
@@ -272,6 +360,7 @@ async function submitForm() {
 
     const response = await action(data)
 
+    clear()
     router.push(`/admin/invoices/${response.data.data.id}/view`)
   } catch {
     isSaving.value = false

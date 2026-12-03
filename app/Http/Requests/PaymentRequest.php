@@ -25,6 +25,10 @@ class PaymentRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
+            'use_custom_number' => [
+                'sometimes',
+                'boolean',
+            ],
             'payment_date' => [
                 'required',
             ],
@@ -38,10 +42,6 @@ class PaymentRequest extends FormRequest
             ],
             'amount' => [
                 'required',
-            ],
-            'payment_number' => [
-                'required',
-                Rule::unique('payments')->where('company_id', $this->header('company')),
             ],
             'invoice_id' => [
                 'nullable',
@@ -58,9 +58,20 @@ class PaymentRequest extends FormRequest
             ],
         ];
 
+        if ($this->isMethod('POST') && $this->boolean('use_custom_number')) {
+            $rules['payment_number'] = [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('payments')->where('company_id', $this->header('company')),
+            ];
+        }
+
         if ($this->isMethod('PUT')) {
             $rules['payment_number'] = [
                 'required',
+                'string',
+                'max:255',
                 Rule::unique('payments')
                     ->ignore($this->route('payment')->id)
                     ->where('company_id', $this->header('company')),

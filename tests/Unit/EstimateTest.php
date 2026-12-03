@@ -37,7 +37,10 @@ test('estimate has many taxes', function () {
 });
 
 test('create estimate', function () {
-    $estimate = Estimate::factory()->raw();
+    $estimate = Estimate::factory()->raw([
+        'use_custom_number' => true,
+        'estimate_number' => 'UNIT-EST-000001',
+    ]);
 
     $item = EstimateItem::factory()->raw();
 

@@ -38,16 +38,32 @@
       <BaseInputGroup
         :label="$t('estimates.estimate_number')"
         :content-loading="isLoading"
-        required
+        :required="isEdit || estimateStore.newEstimate.use_custom_number"
         :error="
           v.estimate_number.$error && v.estimate_number.$errors[0].$message
+        "
+        :help-text="
+          isEdit
+            ? ''
+            : $t(
+                estimateStore.newEstimate.use_custom_number
+                  ? 'estimates.custom_number_help'
+                  : 'estimates.automatic_number_help'
+              )
         "
       >
         <BaseInput
           v-model="estimateStore.newEstimate.estimate_number"
           :content-loading="isLoading"
+          :disabled="!isEdit && !estimateStore.newEstimate.use_custom_number"
         >
         </BaseInput>
+        <BaseCheckbox
+          v-if="!isEdit"
+          v-model="estimateStore.newEstimate.use_custom_number"
+          class="mt-2"
+          :label="$t('estimates.use_custom_number')"
+        />
       </BaseInputGroup>
 
       <!-- <BaseInputGroup

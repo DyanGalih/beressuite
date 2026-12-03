@@ -18,6 +18,16 @@
 
         <template #actions>
           <BaseButton
+            variant="primary-outline"
+            type="button"
+            class="mr-3"
+            :disabled="!hasDraft"
+            @click="discardDraft"
+          >
+            {{ $t('general.clear_draft') }}
+          </BaseButton>
+
+          <BaseButton
             :loading="isSaving"
             :disabled="isSaving"
             variant="primary"
@@ -64,11 +74,36 @@
           <BaseInputGroup
             :label="$t('payments.payment_number')"
             :content-loading="isLoadingContent"
-            required
+            :required="
+              isEdit || paymentStore.currentPayment.use_custom_number
+            "
+            :help-text="
+              isEdit
+                ? ''
+                : $t(
+                    paymentStore.currentPayment.use_custom_number
+                      ? 'payments.custom_number_help'
+                      : 'payments.automatic_number_help'
+                  )
+            "
+            :error="
+              v$.currentPayment.payment_number.$error &&
+              v$.currentPayment.payment_number.$errors[0].$message
+            "
           >
             <BaseInput
               v-model="paymentStore.currentPayment.payment_number"
               :content-loading="isLoadingContent"
+              :disabled="
+                !isEdit && !paymentStore.currentPayment.use_custom_number
+              "
+              @input="v$.currentPayment.payment_number.$touch()"
+            />
+            <BaseCheckbox
+              v-if="!isEdit"
+              v-model="paymentStore.currentPayment.use_custom_number"
+              class="mt-2"
+              :label="$t('payments.use_custom_number')"
             />
           </BaseInputGroup>
 
@@ -191,6 +226,7 @@
 
         <!-- Payment Custom Fields -->
         <PaymentCustomFields
+          :key="fieldsReloadKey"
           type="Payment"
           :is-edit="isEdit"
           :is-loading="isLoadingContent"
@@ -258,6 +294,7 @@ import {
   reactive,
   computed,
   inject,
+  watch,
   watchEffect,
   onBeforeUnmount,
 } from 'vue'
@@ -285,12 +322,15 @@ import { useGlobalStore } from '@/scripts/admin/stores/global'
 import SelectNotePopup from '@/scripts/admin/components/SelectNotePopup.vue'
 import PaymentCustomFields from '@/scripts/admin/components/custom-fields/CreateCustomFields.vue'
 import PaymentModeModal from '@/scripts/admin/components/modal-components/PaymentModeModal.vue'
+import useDocumentDraft from '@/scripts/helpers/use-document-draft'
+import { useDialogStore } from '@/scripts/stores/dialog'
 
 const route = useRoute()
 const router = useRouter()
 
 const paymentStore = usePaymentStore()
 const notificationStore = useNotificationStore()
+const dialogStore = useDialogStore()
 const customerStore = useCustomerStore()
 const customFieldStore = useCustomFieldStore()
 const companyStore = useCompanyStore()
@@ -343,6 +383,15 @@ const rules = computed(() => {
       payment_date: {
         required: helpers.withMessage(t('validation.required'), required),
       },
+      payment_number: {
+        required: helpers.withMessage(
+          t('validation.required'),
+          requiredIf(
+            () =>
+              isEdit.value || paymentStore.currentPayment.use_custom_number
+          )
+        ),
+      },
       amount: {
         required: helpers.withMessage(t('validation.required'), required),
         between: helpers.withMessage(
@@ -389,6 +438,95 @@ paymentStore.fetchPaymentInitialData(isEdit.value)
 
 if (route.params.id && !isEdit.value) {
   setInvoiceFromUrl()
+}
+
+// `payments/:id/create` reuses this component, and there `route.params.id` is the
+// invoice, not the payment. Draft identity must come from the route name or every
+// invoice's payment draft would land in one shared bucket.
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
+// The saved payment's amount is what contributes to the invoice balance when
+// recalculating the payable limit on an edit. Captured before a draft restore,
+// because after a restore currentPayment.amount holds an unsaved draft value.
+const savedPaymentAmount = ref(0)
+
+const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
+  entity: 'payment',
+  store: paymentStore,
+  formKey: 'currentPayment',
+  recordId: isEdit.value ? route.params.id : null,
+  scope: !isEdit.value && route.params.id ? route.params.id : null,
+  isLoading: () => isLoadingContent.value,
+})
+
+watch(
+  isLoadingContent,
+  (loading) => {
+    if (loading) {
+      return
+    }
+
+    savedPaymentAmount.value = paymentStore.currentPayment.amount ?? 0
+
+    if (restore({ serverUpdatedAt: paymentStore.currentPayment.updated_at })) {
+      // The route is authoritative for which invoice a payment belongs to, so a
+      // drafted invoice_id can never mis-attach this payment.
+      if (!isEdit.value && route.params.id) {
+        // Route parameters are strings while the invoice list holds numeric ids,
+        // and the payable-amount lookup compares them with ===.
+        paymentStore.currentPayment.invoice_id = Number(route.params.id)
+      }
+
+      notificationStore.showNotification({
+        type: 'success',
+        message: t('general.draft_restored'),
+      })
+    }
+
+    start()
+  },
+  { immediate: true }
+)
+
+function discardDraft() {
+  dialogStore
+    .openDialog({
+      title: t('general.are_you_sure'),
+      message: t('general.draft_clear_confirm'),
+      yesLabel: t('general.ok'),
+      noLabel: t('general.cancel'),
+      variant: 'danger',
+      size: 'lg',
+      hideNoButton: false,
+    })
+    .then((confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
+      withSuppressedWrite(() => {
+        clear()
+        fieldsReloadKey.value += 1
+        paymentStore.resetCurrentPayment()
+
+        // Re-apply the route context in the same order the form opened with:
+        // resetting to the stub otherwise leaves a link-scoped payment without
+        // its customer or invoice, forcing the user to pick them again.
+        if (route.query.customer) {
+          paymentStore.currentPayment.customer_id = route.query.customer
+        }
+
+        paymentStore.fetchPaymentInitialData(isEdit.value, {
+          recordId: route.params.id ?? null,
+        })
+
+        if (route.params.id && !isEdit.value) {
+          setInvoiceFromUrl()
+        }
+      })
+    })
 }
 
 async function addPaymentMode() {
@@ -456,9 +594,13 @@ function onCustomerChange(customer_id) {
             (inv) => inv.id === paymentStore.currentPayment.invoice_id
           )
 
-          paymentStore.currentPayment.maxPayableAmount =
-            selectedInvoice.value.due_amount +
-            paymentStore.currentPayment.amount
+          // Only an existing payment already contributes its saved amount. For
+          // a new payment the unsaved amount must not raise the payable limit,
+          // and on an edit the figure has to be the saved one rather than a
+          // restored draft value, which is not yet part of the balance.
+          paymentStore.currentPayment.maxPayableAmount = isEdit.value
+            ? selectedInvoice.value.due_amount + savedPaymentAmount.value
+            : selectedInvoice.value.due_amount
 
           if (amount.value === 0) {
             amount.value = selectedInvoice.value.due_amount / 100
@@ -509,6 +651,7 @@ async function submitPaymentData() {
 
     response = await action(data)
 
+    clear()
     router.push(`/admin/payments/${response.data.data.id}/view`)
   } catch (err) {
     isSaving.value = false
@@ -516,15 +659,8 @@ async function submitPaymentData() {
 }
 
 function selectNewCustomer(id) {
-  let params = {
-    userId: id,
-  }
-
-  if (route.params.id) params.model_id = route.params.id
-
   paymentStore.currentPayment.invoice_id = selectedInvoice.value = null
   paymentStore.currentPayment.amount = 0
   invoiceList.value = []
-  paymentStore.getNextNumber(params, true)
 }
 </script>

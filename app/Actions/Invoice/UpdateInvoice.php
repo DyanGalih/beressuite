@@ -38,6 +38,7 @@ class UpdateInvoice implements Action
                 'taxes',
                 'customFields',
                 'invoiceSend',
+                'use_custom_number',
                 'subject',
                 'body',
             ]);

@@ -36,6 +36,7 @@ class EstimateResource extends JsonResource
             'base_tax' => $this->base_tax,
             'sequence_number' => $this->sequence_number,
             'currency_id' => $this->currency_id,
+            'updated_at' => $this->updated_at,
             'formatted_expiry_date' => $this->formattedExpiryDate,
             'formatted_estimate_date' => $this->formattedEstimateDate,
             'estimate_pdf_url' => $this->estimatePdfUrl,

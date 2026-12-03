@@ -38,13 +38,14 @@ test('testGetInvoices', function () {
 test('create invoice', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'taxes' => [Tax::factory()->raw()],
             'items' => [InvoiceItem::factory()->raw()],
         ]);
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'template_name' => $invoice['template_name'],
@@ -61,13 +62,14 @@ test('create invoice', function () {
 test('create invoice as sent', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'taxes' => [Tax::factory()->raw()],
             'items' => [InvoiceItem::factory()->raw()],
         ]);
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'invoice_number' => $invoice['invoice_number'],
@@ -248,6 +250,7 @@ test('clone invoice', function () {
 test('create invoice with negative tax', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'taxes' => [Tax::factory()->raw([
                 'percent' => -9.99
             ])],
@@ -256,7 +259,7 @@ test('create invoice with negative tax', function () {
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'invoice_number' => $invoice['invoice_number'],
@@ -275,6 +278,7 @@ test('create invoice with negative tax', function () {
 test('create invoice with tax per item', function () {
     $invoice = Invoice::factory()
         ->raw([
+                'use_custom_number' => true,
                 'tax_per_item' => 'YES',
                 'items' => [
                     InvoiceItem::factory()->raw([
@@ -288,7 +292,7 @@ test('create invoice with tax per item', function () {
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'invoice_number' => $invoice['invoice_number'],
@@ -307,6 +311,7 @@ test('create invoice with tax per item', function () {
 test('create invoice with EUR currency', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'discount_type' => 'fixed',
             'discount_val' => 20,
             'sub_total' => 100,
@@ -340,7 +345,7 @@ test('create invoice with EUR currency', function () {
             ])],
         ]);
 
-    $response = postJson('api/v1/invoices', $invoice)->assertOk();
+    $response = postJson('api/v1/invoices', $invoice)->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'template_name' => $invoice['template_name'],
@@ -446,6 +451,7 @@ test('create invoice omitting currency_id and exchange_rate uses company currenc
     ]);
 
     $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
         'customer_id' => $customer->id,
         'discount_type' => 'fixed',
         'discount_val' => 0,
@@ -462,7 +468,7 @@ test('create invoice omitting currency_id and exchange_rate uses company currenc
     ]);
     unset($invoice['currency_id'], $invoice['exchange_rate']);
 
-    postJson('api/v1/invoices', $invoice)->assertOk();
+    postJson('api/v1/invoices', $invoice)->assertCreated();
 
     $createdInvoice = Invoice::where('customer_id', $customer->id)->latest('id')->first();
     expect($createdInvoice)->not->toBeNull()
