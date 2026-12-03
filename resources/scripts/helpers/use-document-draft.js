@@ -445,31 +445,33 @@ export function clearAllDrafts(companyId = null) {
 // alone is not enough: the form still mounted at that moment is dirty, and its
 // unmount (and any pending debounced save) would write the financial draft back
 // into storage immediately after it had been removed.
-let writersDisabled = false
-
-// A storage flag is per-tab, but localStorage is shared. A dirty form left open in
-// another tab keeps a live debounced autosave and unload handler, either of which
-// would rewrite the financial draft immediately after logout cleared it. 'storage'
-// events fire only in the other tabs, which is exactly the gap, so the session
-// state is broadcast through a sentinel key and every tab refuses to write.
+// A boolean cannot say which session a helper belongs to. Broadcasting an "open"
+// state at login re-enabled stale helpers left over from the previous session, whose
+// in-memory form contents a later edit or unload would write straight back after
+// login had cleared storage — so a different user in the same company could restore
+// another user's draft. Writers are instead bound to a session generation token: each
+// helper captures the token when it is created and writes only while it is still
+// current, which invalidates an old helper permanently rather than until next login.
 const SESSION_KEY = `${DRAFT_PREFIX}:session`
 
-function broadcastSessionState(state) {
+function readGeneration() {
   try {
-    Ls.set(SESSION_KEY, state)
+    return Ls.get(SESSION_KEY) || '0'
   } catch {
-    // A blocked storage API still leaves this tab's own writers disabled.
+    return '0'
   }
 }
 
-export function disableDraftWrites() {
-  writersDisabled = true
-  broadcastSessionState('locked')
-}
+let generation = readGeneration()
 
-export function enableDraftWrites() {
-  writersDisabled = false
-  broadcastSessionState('open')
+export function invalidateDraftWriters() {
+  generation = String(Date.now())
+
+  try {
+    Ls.set(SESSION_KEY, generation)
+  } catch {
+    // A blocked storage API still invalidates this tab's existing helpers.
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -478,9 +480,9 @@ if (typeof window !== 'undefined') {
       return
     }
 
-    // Anything other than an explicit 'open' locks the tab, so a removed key or a
-    // tampered value fails closed rather than re-enabling persistence.
-    writersDisabled = event.newValue !== 'open'
+    // A removed or unreadable token still advances the local value, so other tabs
+    // fail closed instead of keeping a previous session's writers alive.
+    generation = event.newValue || `invalidated:${Date.now()}`
   })
 }
 
@@ -501,6 +503,7 @@ export default function useDocumentDraft({
   onRestored = () => {},
 } = {}) {
   const companyId = resolveCompanyId()
+  const createdGeneration = generation
   const draftStore = useDraftStore()
   const isEditMode = !!recordId
   const mode = recordId ? String(recordId) : 'new'
@@ -551,7 +554,7 @@ export default function useDocumentDraft({
       return
     }
 
-    if (writersDisabled) {
+    if (generation !== createdGeneration) {
       return
     }
 
