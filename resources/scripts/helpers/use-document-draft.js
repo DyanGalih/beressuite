@@ -265,7 +265,7 @@ function buildKey({ entity, mode, companyId, scope }) {
   return `${DRAFT_PREFIX}:${entity}:${mode}:${companyId}${scopePart}`
 }
 
-function buildPayload(entity, form) {
+function buildPayload(entity, form, isEdit) {
   const allowed = DRAFTABLE_FIELDS[entity]
   const payload = {}
 
@@ -278,7 +278,15 @@ function buildPayload(entity, form) {
       return
     }
 
-    if (field === NUMBER_FIELD[entity] && !form.use_custom_number) {
+    // On a create form a generated number must never come back as though the
+    // user had entered it, so it is drafted only in explicit custom mode. On an
+    // edit form the number is an ordinary editable field and use_custom_number
+    // is never set there, so it is always the user's own value.
+    if (
+      field === NUMBER_FIELD[entity] &&
+      !isEdit &&
+      !form.use_custom_number
+    ) {
       return
     }
 
@@ -302,7 +310,7 @@ function buildPayload(entity, form) {
 // that bounds writes must bound reads, or a tampered key could place `id`,
 // `company_id`, or `status` into the submitted payload, and a `__proto__` key
 // would reach Object.assign and replace the form object's prototype.
-function sanitizeIncoming(entity, data) {
+function sanitizeIncoming(entity, data, isEdit) {
   const allowed = DRAFTABLE_FIELDS[entity]
   const clean = {}
 
@@ -315,7 +323,11 @@ function sanitizeIncoming(entity, data) {
       return
     }
 
-    if (field === NUMBER_FIELD[entity] && data.use_custom_number !== true) {
+    if (
+      field === NUMBER_FIELD[entity] &&
+      !isEdit &&
+      data.use_custom_number !== true
+    ) {
       return
     }
 
@@ -457,6 +469,7 @@ export default function useDocumentDraft({
   onRestored = () => {},
 } = {}) {
   const companyId = resolveCompanyId()
+  const isEditMode = !!recordId
   const mode = recordId ? String(recordId) : 'new'
   const key = buildKey({ entity, mode, companyId, scope })
   const hasDraft = ref(false)
@@ -509,7 +522,7 @@ export default function useDocumentDraft({
       return
     }
 
-    const payload = buildPayload(entity, form)
+    const payload = buildPayload(entity, form, isEditMode)
     const serialized = JSON.stringify(payload)
 
     // Matching the untouched form means nothing is unsaved: dropping the draft
@@ -538,7 +551,7 @@ export default function useDocumentDraft({
     }
 
     const form = store?.[formKey]
-    serverBaseline = form ? JSON.stringify(buildPayload(entity, form)) : null
+    serverBaseline = form ? JSON.stringify(buildPayload(entity, form, isEditMode)) : null
   }
 
   const persistDebounced = useDebounceFn(persist, DRAFT_DEBOUNCE_MS)
@@ -618,7 +631,7 @@ export default function useDocumentDraft({
     }
 
     const form = store?.[formKey]
-    const incoming = sanitizeIncoming(entity, stored.data)
+    const incoming = sanitizeIncoming(entity, stored.data, isEditMode)
 
     if (!form || Object.keys(incoming).length === 0) {
       removeRaw(key)
@@ -641,7 +654,7 @@ export default function useDocumentDraft({
 
     Object.assign(form, incoming)
     applyCustomFieldAnswers(form)
-    restoredBaseline = JSON.stringify(buildPayload(entity, form))
+    restoredBaseline = JSON.stringify(buildPayload(entity, form, isEditMode))
     hasDraft.value = true
     dirty.value = true
     onRestored(stored)

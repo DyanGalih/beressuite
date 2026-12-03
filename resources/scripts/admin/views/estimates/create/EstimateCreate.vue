@@ -115,6 +115,7 @@
 
             <!-- Estimate Custom Fields -->
             <EstimateCustomFields
+              :key="fieldsReloadKey"
               type="Estimate"
               :is-edit="isEdit"
               :is-loading="isLoadingContent"
@@ -266,6 +267,10 @@ customFieldStore.resetCustomFields()
 v$.value.$reset
 estimateStore.fetchEstimateInitialSettings(isEdit.value)
 
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
 const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
   entity: 'estimate',
   store: estimateStore,
@@ -312,6 +317,7 @@ function discardDraft() {
 
       withSuppressedWrite(() => {
         clear()
+        fieldsReloadKey.value += 1
         estimateStore.resetCurrentEstimate()
         estimateStore.fetchEstimateInitialSettings(isEdit.value, {
           queryCustomer: route.query.customer ?? null,

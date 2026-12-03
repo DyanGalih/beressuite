@@ -114,6 +114,7 @@
 
             <!-- Invoice Custom Fields -->
             <InvoiceCustomFields
+              :key="fieldsReloadKey"
               type="Invoice"
               :is-edit="isEdit"
               :is-loading="isLoadingContent"
@@ -278,6 +279,10 @@ recurringInvoiceStore.fetchRecurringInvoiceInitialSettings(isEdit.value)
 customFieldStore.resetCustomFields()
 v$.value.$reset
 
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
 const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
   entity: 'recurring_invoice',
   store: recurringInvoiceStore,
@@ -326,6 +331,7 @@ function discardDraft() {
 
       withSuppressedWrite(() => {
         clear()
+        fieldsReloadKey.value += 1
         recurringInvoiceStore.resetCurrentRecurringInvoice()
         recurringInvoiceStore.fetchRecurringInvoiceInitialSettings(
           isEdit.value,

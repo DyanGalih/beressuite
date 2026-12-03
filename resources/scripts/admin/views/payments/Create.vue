@@ -226,6 +226,7 @@
 
         <!-- Payment Custom Fields -->
         <PaymentCustomFields
+          :key="fieldsReloadKey"
           type="Payment"
           :is-edit="isEdit"
           :is-loading="isLoadingContent"
@@ -442,6 +443,15 @@ if (route.params.id && !isEdit.value) {
 // `payments/:id/create` reuses this component, and there `route.params.id` is the
 // invoice, not the payment. Draft identity must come from the route name or every
 // invoice's payment draft would land in one shared bucket.
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
+// The saved payment's amount is what contributes to the invoice balance when
+// recalculating the payable limit on an edit. Captured before a draft restore,
+// because after a restore currentPayment.amount holds an unsaved draft value.
+const savedPaymentAmount = ref(0)
+
 const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
   entity: 'payment',
   store: paymentStore,
@@ -457,6 +467,8 @@ watch(
     if (loading) {
       return
     }
+
+    savedPaymentAmount.value = paymentStore.currentPayment.amount ?? 0
 
     if (restore({ serverUpdatedAt: paymentStore.currentPayment.updated_at })) {
       // The route is authoritative for which invoice a payment belongs to, so a
@@ -496,6 +508,7 @@ function discardDraft() {
 
       withSuppressedWrite(() => {
         clear()
+        fieldsReloadKey.value += 1
         paymentStore.resetCurrentPayment()
 
         // Re-apply the route context in the same order the form opened with:
@@ -583,10 +596,10 @@ function onCustomerChange(customer_id) {
 
           // Only an existing payment already contributes its saved amount. For
           // a new payment the unsaved amount must not raise the payable limit,
-          // and a restored draft can carry a non-zero one.
+          // and on an edit the figure has to be the saved one rather than a
+          // restored draft value, which is not yet part of the balance.
           paymentStore.currentPayment.maxPayableAmount = isEdit.value
-            ? selectedInvoice.value.due_amount +
-              paymentStore.currentPayment.amount
+            ? selectedInvoice.value.due_amount + savedPaymentAmount.value
             : selectedInvoice.value.due_amount
 
           if (amount.value === 0) {

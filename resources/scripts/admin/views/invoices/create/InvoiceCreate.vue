@@ -114,6 +114,7 @@
 
             <!-- Invoice Custom Fields -->
             <InvoiceCustomFields
+              :key="fieldsReloadKey"
               type="Invoice"
               :is-edit="isEdit"
               :is-loading="isLoadingContent"
@@ -255,6 +256,10 @@ v$.value.$reset
 invoiceStore.resetCurrentInvoice()
 invoiceStore.fetchInvoiceInitialSettings(isEdit.value)
 
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
 const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
   entity: 'invoice',
   store: invoiceStore,
@@ -302,6 +307,7 @@ function discardDraft() {
 
       withSuppressedWrite(() => {
         clear()
+        fieldsReloadKey.value += 1
         invoiceStore.resetCurrentInvoice()
         invoiceStore.fetchInvoiceInitialSettings(isEdit.value, {
           queryCustomer: route.query.customer ?? null,

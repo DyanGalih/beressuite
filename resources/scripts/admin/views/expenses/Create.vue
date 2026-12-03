@@ -254,6 +254,7 @@
 
           <!-- Expense Custom Fields -->
           <ExpenseCustomFields
+            :key="fieldsReloadKey"
             :is-edit="isEdit"
             class="col-span-2"
             :is-loading="isFetchingInitialData"
@@ -417,6 +418,10 @@ customFieldStore.resetCustomFields()
 
 loadData()
 
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
 const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
   entity: 'expense',
   store: expenseStore,
@@ -463,6 +468,7 @@ function discardDraft() {
 
       withSuppressedWrite(() => {
         clear()
+        fieldsReloadKey.value += 1
         isAttachmentReceiptRemoved.value = false
         expenseStore.resetCurrentExpenseData()
         loadData()
