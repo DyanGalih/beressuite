@@ -463,6 +463,7 @@ function discardDraft() {
 
       withSuppressedWrite(() => {
         clear()
+        isAttachmentReceiptRemoved.value = false
         expenseStore.resetCurrentExpenseData()
         loadData()
       })

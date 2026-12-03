@@ -327,6 +327,38 @@ function sanitizeIncoming(entity, data) {
   return clean
 }
 
+// On an edit form the custom-field answers are read back out of `fields` by
+// CreateCustomFields.vue's mergeExistingValues(), which runs whenever `fields`
+// changes. Restoring only customFields[].value therefore loses the edited answer
+// to the record's original one. Mirroring each restored answer into the matching
+// fields entry keeps the merge consistent without touching a component that four
+// entities share, and a form with no `fields` yet (a create) is left alone.
+function applyCustomFieldAnswers(form) {
+  const rows = form.customFields
+  const stored = form.fields
+
+  if (!Array.isArray(rows) || !Array.isArray(stored) || stored.length === 0) {
+    return
+  }
+
+  rows.forEach((row) => {
+    if (
+      !row ||
+      row.id === undefined ||
+      row.value === undefined ||
+      row.value === null
+    ) {
+      return
+    }
+
+    const match = stored.find((field) => field.custom_field_id === row.id)
+
+    if (match) {
+      match.default_answer = row.value
+    }
+  })
+}
+
 function readRaw(key) {
   try {
     const stored = Ls.get(key)
@@ -420,6 +452,7 @@ export default function useDocumentDraft({
   // clear() had just removed and stored a draft for a form nobody had typed
   // into yet. Callers wrap those writes in suspend()/resume().
   let baseline = null
+  let releaseSuppression = null
   const suspended = ref(false)
 
   const suspend = () => {
@@ -442,10 +475,15 @@ export default function useDocumentDraft({
     const payload = buildPayload(entity, form)
     const serialized = JSON.stringify(payload)
 
-    // A write identical to the baseline is not a user edit. This catches the
-    // late child-component initializations that finish after loading settles,
-    // which otherwise store a draft for a form nobody has typed into.
+    // A payload identical to the baseline is not a new edit — that catches the
+    // late child-component writes that finish after loading settles. But an
+    // existing draft must then be dropped rather than left behind: reverting a
+    // field to its original value has to restore the original value, not the
+    // text that was deleted again.
     if (serialized === baseline) {
+      removeRaw(key)
+      hasDraft.value = false
+
       return
     }
 
@@ -484,14 +522,22 @@ export default function useDocumentDraft({
       { deep: true }
     )
 
-    window.addEventListener('beforeunload', persist)
-    onBeforeUnmount(() => {
-      persist()
-      stopWatcher?.()
-      stopWatcher = null
-      window.removeEventListener('beforeunload', persist)
-    })
   }
+
+  // Vue registers lifecycle hooks synchronously during setup(), so teardown is
+  // installed here rather than inside start(), which the forms call only after
+  // asynchronous loading finishes. Registering it in start() silently installed
+  // nothing, leaving the watcher and the unload listener alive after navigation —
+  // so a second document's edits could be written under the first document's key.
+  window.addEventListener('beforeunload', persist)
+
+  onBeforeUnmount(() => {
+    persist()
+    stopWatcher?.()
+    stopWatcher = null
+    releaseSuppression?.()
+    window.removeEventListener('beforeunload', persist)
+  })
 
   const restore = ({ serverUpdatedAt = null } = {}) => {
     if (!companyId) {
@@ -545,6 +591,7 @@ export default function useDocumentDraft({
     }
 
     Object.assign(form, incoming)
+    applyCustomFieldAnswers(form)
     hasDraft.value = true
     dirty.value = true
     captureBaseline()
@@ -562,14 +609,46 @@ export default function useDocumentDraft({
   // Runs a programmatic form rewrite — clear, reset, re-seed — without letting
   // the resulting mutations look like user edits, then re-baselines once the
   // form has settled.
+  const SUPPRESS_EVENTS = ['pointerdown', 'keydown', 'change']
+
   const withSuppressedWrite = (applyChanges) => {
     suspend()
     hasDraft.value = false
 
     try {
       applyChanges()
-    } finally {
-      setTimeout(resume, DRAFT_RESUME_DELAY_MS)
+    } catch {
+      // A failing reset must still leave the form observable for the user.
+    }
+
+    // Suppression exists only to hide the programmatic rewrite, so it ends at
+    // the first genuine interaction rather than after a fixed interval — a
+    // blind delay silently discarded real keystrokes and then recorded them as
+    // the baseline. Listening in the capture phase means this runs before the
+    // form's own handler, so the edit itself is still measured against the
+    // pre-edit baseline. The timeout only bounds the case where the user never
+    // interacts.
+    const release = () => {
+      SUPPRESS_EVENTS.forEach((event) =>
+        window.removeEventListener(event, release, true)
+      )
+      clearTimeout(timer)
+      releaseSuppression = null
+      resume()
+    }
+
+    SUPPRESS_EVENTS.forEach((event) =>
+      window.addEventListener(event, release, true)
+    )
+
+    const timer = setTimeout(release, DRAFT_RESUME_DELAY_MS)
+
+    releaseSuppression = () => {
+      SUPPRESS_EVENTS.forEach((event) =>
+        window.removeEventListener(event, release, true)
+      )
+      clearTimeout(timer)
+      releaseSuppression = null
     }
   }
 

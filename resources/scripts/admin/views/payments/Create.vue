@@ -20,7 +20,7 @@
           <BaseButton
             variant="primary-outline"
             type="button"
-            class="mr-3 hidden sm:flex"
+            class="mr-3"
             :disabled="!hasDraft"
             @click="discardDraft"
           >
@@ -462,7 +462,9 @@ watch(
       // The route is authoritative for which invoice a payment belongs to, so a
       // drafted invoice_id can never mis-attach this payment.
       if (!isEdit.value && route.params.id) {
-        paymentStore.currentPayment.invoice_id = route.params.id
+        // Route parameters are strings while the invoice list holds numeric ids,
+        // and the payable-amount lookup compares them with ===.
+        paymentStore.currentPayment.invoice_id = Number(route.params.id)
       }
 
       notificationStore.showNotification({
@@ -495,9 +497,21 @@ function discardDraft() {
       withSuppressedWrite(() => {
         clear()
         paymentStore.resetCurrentPayment()
+
+        // Re-apply the route context in the same order the form opened with:
+        // resetting to the stub otherwise leaves a link-scoped payment without
+        // its customer or invoice, forcing the user to pick them again.
+        if (route.query.customer) {
+          paymentStore.currentPayment.customer_id = route.query.customer
+        }
+
         paymentStore.fetchPaymentInitialData(isEdit.value, {
           recordId: route.params.id ?? null,
         })
+
+        if (route.params.id && !isEdit.value) {
+          setInvoiceFromUrl()
+        }
       })
     })
 }
@@ -567,9 +581,13 @@ function onCustomerChange(customer_id) {
             (inv) => inv.id === paymentStore.currentPayment.invoice_id
           )
 
-          paymentStore.currentPayment.maxPayableAmount =
-            selectedInvoice.value.due_amount +
-            paymentStore.currentPayment.amount
+          // Only an existing payment already contributes its saved amount. For
+          // a new payment the unsaved amount must not raise the payable limit,
+          // and a restored draft can carry a non-zero one.
+          paymentStore.currentPayment.maxPayableAmount = isEdit.value
+            ? selectedInvoice.value.due_amount +
+              paymentStore.currentPayment.amount
+            : selectedInvoice.value.due_amount
 
           if (amount.value === 0) {
             amount.value = selectedInvoice.value.due_amount / 100
