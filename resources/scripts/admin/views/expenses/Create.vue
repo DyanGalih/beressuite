@@ -579,9 +579,16 @@ async function submitForm() {
       await expenseStore.addExpense(formData)
     }
     isSaving.value = false
-    expenseStore.currentExpense.attachment_receipt = null
-    isAttachmentReceiptRemoved.value = false
-    clear()
+
+    // Suppressed so these post-save mutations cannot queue a watcher callback
+    // that the unmount hook then persists over the key clear() just removed,
+    // which would make a saved expense reappear as unsaved work.
+    withSuppressedWrite(() => {
+      expenseStore.currentExpense.attachment_receipt = null
+      isAttachmentReceiptRemoved.value = false
+      clear()
+    })
+
     router.push('/admin/expenses')
   } catch {
     isSaving.value = false
