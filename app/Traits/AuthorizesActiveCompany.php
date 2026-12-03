@@ -2,7 +2,6 @@
 
 namespace App\Traits;
 
-use App\Models\PersonalAccessToken;
 use App\Models\User;
 
 trait AuthorizesActiveCompany
@@ -55,10 +54,10 @@ trait AuthorizesActiveCompany
      */
     private function resolveActiveCompany(User $user): int|string|null
     {
-        $token = $user->currentAccessToken();
+        $pinnedCompanyId = $user->tokenCompanyId();
 
-        if ($token instanceof PersonalAccessToken && is_numeric($token->company_id)) {
-            return (int) $token->company_id;
+        if ($pinnedCompanyId !== null) {
+            return $pinnedCompanyId;
         }
 
         $activeCompany = request()->header('company');

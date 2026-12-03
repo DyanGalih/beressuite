@@ -10,7 +10,6 @@ use App\Http\Requests\ProfileRequest;
 use App\Http\Resources\CompanyResource;
 use App\Http\Resources\UserResource;
 use App\Models\Company;
-use App\Models\PersonalAccessToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -112,7 +111,7 @@ class CompanyController extends Controller
         $user = $request->user();
         $companies = $user->companies()->with('address.country');
 
-        if ($user->currentAccessToken() instanceof PersonalAccessToken) {
+        if ($user->isTokenAuthenticated()) {
             $companies->whereKey($request->header('company'));
         }
 

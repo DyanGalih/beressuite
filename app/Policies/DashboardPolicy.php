@@ -13,7 +13,7 @@ class DashboardPolicy
     use HandlesAuthorization;
     use AuthorizesActiveCompany;
 
-    public function view(User $user, Company $company)
+    public function view(User $user, Company $company): bool
     {
         if (BouncerFacade::can('dashboard') && $this->activeCompanyMatches($user, $company->id)) {
             return true;

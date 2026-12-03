@@ -34,7 +34,7 @@ class UserResource extends JsonResource
             'is_owner' => $this->isOwnerForCompany($request->header('company')),
             'is_super_admin' => $this->isSuperAdmin(),
             'roles' => $this->when(
-                $request->bearerToken() === null,
+                ! $this->isTokenAuthenticated(),
                 fn () => $this->roles
             ),
             'formatted_created_at' => $this->formatCreatedAt($request->header('company')),

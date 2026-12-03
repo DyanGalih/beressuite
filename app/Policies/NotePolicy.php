@@ -13,7 +13,7 @@ class NotePolicy
     use HandlesAuthorization;
     use AuthorizesActiveCompany;
 
-    public function manageNotes(User $user, ?Note $note = null)
+    public function manageNotes(User $user, ?Note $note = null): bool
     {
         if ($note && ! $this->withinActiveCompany($user, $note)) {
             return false;
@@ -26,7 +26,7 @@ class NotePolicy
         return false;
     }
 
-    public function viewNotes(User $user, ?Note $note = null)
+    public function viewNotes(User $user, ?Note $note = null): bool
     {
         if ($note && ! $this->withinActiveCompany($user, $note)) {
             return false;

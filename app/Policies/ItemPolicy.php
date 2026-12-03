@@ -18,7 +18,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-item', Item::class)) {
             return true;
@@ -32,7 +32,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function view(User $user, Item $item)
+    public function view(User $user, Item $item): bool
     {
         if (BouncerFacade::can('view-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
@@ -46,7 +46,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-item', Item::class)) {
             return true;
@@ -60,7 +60,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function update(User $user, Item $item)
+    public function update(User $user, Item $item): bool
     {
         if (BouncerFacade::can('edit-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
@@ -74,7 +74,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function delete(User $user, Item $item)
+    public function delete(User $user, Item $item): bool
     {
         if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
@@ -88,7 +88,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function restore(User $user, Item $item)
+    public function restore(User $user, Item $item): bool
     {
         if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
@@ -102,7 +102,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function forceDelete(User $user, Item $item)
+    public function forceDelete(User $user, Item $item): bool
     {
         if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
@@ -116,7 +116,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function deleteMultiple(User $user)
+    public function deleteMultiple(User $user): bool
     {
         if (BouncerFacade::can('delete-item', Item::class)) {
             return true;

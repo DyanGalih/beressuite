@@ -362,6 +362,31 @@ class User extends Authenticatable implements HasMedia
         return $this->role === 'super admin';
     }
 
+    /**
+     * Whether the current request was authenticated with a persistent API token rather than
+     * a browser session. One owner for that question: testing for a bearer header instead
+     * would report the transport, not the resolved credential.
+     */
+    public function isTokenAuthenticated(): bool
+    {
+        return $this->currentAccessToken() instanceof PersonalAccessToken;
+    }
+
+    /**
+     * The company a token is pinned to, or null for a session request or a legacy token
+     * issued before pinning. Unlike the company header, this cannot be set by the caller.
+     */
+    public function tokenCompanyId(): int|null
+    {
+        $token = $this->currentAccessToken();
+
+        if (! $token instanceof PersonalAccessToken || ! is_numeric($token->company_id)) {
+            return null;
+        }
+
+        return (int) $token->company_id;
+    }
+
     public function isOwnerForCompany(int|string|null $companyId): bool
     {
         if (! Schema::hasColumn('companies', 'owner_id')) {

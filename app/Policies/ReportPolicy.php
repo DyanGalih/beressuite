@@ -13,7 +13,7 @@ class ReportPolicy
     use HandlesAuthorization;
     use AuthorizesActiveCompany;
 
-    public function viewReport(User $user, Company $company)
+    public function viewReport(User $user, Company $company): bool
     {
         // The controller resolves $company from a route hash, not from the authenticated
         // company, so membership alone lets a multi-company caller read a foreign report.
