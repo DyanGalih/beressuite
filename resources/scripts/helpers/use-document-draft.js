@@ -215,6 +215,7 @@ export const DRAFTABLE_FIELDS = {
     'currency_id',
     'payment_method_id',
     'selectedCurrency',
+    'exchange_rate',
     'customFields',
     'fields',
   ],
@@ -420,6 +421,20 @@ export function clearAllDrafts(companyId = null) {
   listDraftKeys(companyId).forEach(removeRaw)
 }
 
+// Draft writers are disabled at logout before storage is cleared. Clearing keys
+// alone is not enough: the form still mounted at that moment is dirty, and its
+// unmount (and any pending debounced save) would write the financial draft back
+// into storage immediately after it had been removed.
+let writersDisabled = false
+
+export function disableDraftWrites() {
+  writersDisabled = true
+}
+
+export function enableDraftWrites() {
+  writersDisabled = false
+}
+
 /**
  * Mirrors a transaction document form into browser storage so an interrupted
  * session can be resumed, and owns restore, expiry, and clearing.
@@ -451,7 +466,14 @@ export default function useDocumentDraft({
   // A deep watcher sees both as changes, which re-created the draft that
   // clear() had just removed and stored a draft for a form nobody had typed
   // into yet. Callers wrap those writes in suspend()/resume().
-  let baseline = null
+  // Two baselines, because one cannot express both rules. serverBaseline is the
+  // untouched form state: matching it means there is nothing unsaved, so the
+  // draft is dropped. restoredBaseline is the content of a draft the user has
+  // restored but not yet re-edited: matching it means unsaved work is still
+  // present and the draft must survive. A single baseline deleted exactly that
+  // work on the second refresh.
+  let serverBaseline = null
+  let restoredBaseline = null
   let releaseSuppression = null
   const suspended = ref(false)
 
@@ -462,6 +484,8 @@ export default function useDocumentDraft({
 
   const resume = () => {
     suspended.value = false
+    serverBaseline = null
+    restoredBaseline = null
     captureBaseline()
   }
 
@@ -472,18 +496,26 @@ export default function useDocumentDraft({
       return
     }
 
+    if (writersDisabled) {
+      return
+    }
+
     const payload = buildPayload(entity, form)
     const serialized = JSON.stringify(payload)
 
-    // A payload identical to the baseline is not a new edit — that catches the
-    // late child-component writes that finish after loading settles. But an
-    // existing draft must then be dropped rather than left behind: reverting a
-    // field to its original value has to restore the original value, not the
-    // text that was deleted again.
-    if (serialized === baseline) {
+    // Matching the untouched form means nothing is unsaved: dropping the draft
+    // here is what stops a reverted edit from restoring deleted text later.
+    if (serialized === serverBaseline) {
       removeRaw(key)
       hasDraft.value = false
 
+      return
+    }
+
+    // Matching a restored draft means unsaved work the user has not changed
+    // since restoring it. It must not be deleted on the next refresh or
+    // unmount, or a draft could be recovered exactly once and then lost.
+    if (restoredBaseline !== null && serialized === restoredBaseline) {
       return
     }
 
@@ -492,8 +524,12 @@ export default function useDocumentDraft({
   }
 
   const captureBaseline = () => {
+    if (serverBaseline !== null) {
+      return
+    }
+
     const form = store?.[formKey]
-    baseline = form ? JSON.stringify(buildPayload(entity, form)) : null
+    serverBaseline = form ? JSON.stringify(buildPayload(entity, form)) : null
   }
 
   const persistDebounced = useDebounceFn(persist, DRAFT_DEBOUNCE_MS)
@@ -590,11 +626,13 @@ export default function useDocumentDraft({
       delete incoming.customer_id
     }
 
+    captureBaseline()
+
     Object.assign(form, incoming)
     applyCustomFieldAnswers(form)
+    restoredBaseline = JSON.stringify(buildPayload(entity, form))
     hasDraft.value = true
     dirty.value = true
-    captureBaseline()
     onRestored(stored)
 
     return true

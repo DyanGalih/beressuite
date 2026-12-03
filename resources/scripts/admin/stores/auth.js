@@ -2,7 +2,11 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
-import { clearAllDrafts } from '@/scripts/helpers/use-document-draft'
+import {
+  clearAllDrafts,
+  disableDraftWrites,
+  enableDraftWrites,
+} from '@/scripts/helpers/use-document-draft'
 
 export const useAuthStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -30,7 +34,10 @@ export const useAuthStore = (useWindow = false) => {
                   // Draft keys are scoped by company rather than by user, so a
                   // session that expired without logout would otherwise leave
                   // one tenant member's financial draft visible to the next.
+                  // Writers are re-enabled only after that removal, so a new
+                  // session can never persist over a previous one's data.
                   clearAllDrafts()
+                  enableDraftWrites()
                   resolve(response)
 
                   setTimeout(() => {
@@ -49,8 +56,12 @@ export const useAuthStore = (useWindow = false) => {
 
       logout() {
         return new Promise((resolve, reject) => {
-          // Cleared before the request, so an offline or failing logout still
-          // ends the session's stored drafts instead of leaving them behind.
+          // Writers are stopped before storage is cleared: the transaction form
+          // is usually still mounted here, and its unmount would otherwise write
+          // the financial draft straight back after the clear. Disabling first
+          // also covers an offline or failing logout, which still must not leave
+          // drafts behind.
+          disableDraftWrites()
           clearAllDrafts()
 
           axios
