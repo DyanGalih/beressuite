@@ -447,12 +447,41 @@ export function clearAllDrafts(companyId = null) {
 // into storage immediately after it had been removed.
 let writersDisabled = false
 
+// A storage flag is per-tab, but localStorage is shared. A dirty form left open in
+// another tab keeps a live debounced autosave and unload handler, either of which
+// would rewrite the financial draft immediately after logout cleared it. 'storage'
+// events fire only in the other tabs, which is exactly the gap, so the session
+// state is broadcast through a sentinel key and every tab refuses to write.
+const SESSION_KEY = `${DRAFT_PREFIX}:session`
+
+function broadcastSessionState(state) {
+  try {
+    Ls.set(SESSION_KEY, state)
+  } catch {
+    // A blocked storage API still leaves this tab's own writers disabled.
+  }
+}
+
 export function disableDraftWrites() {
   writersDisabled = true
+  broadcastSessionState('locked')
 }
 
 export function enableDraftWrites() {
   writersDisabled = false
+  broadcastSessionState('open')
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== SESSION_KEY) {
+      return
+    }
+
+    // Anything other than an explicit 'open' locks the tab, so a removed key or a
+    // tampered value fails closed rather than re-enabling persistence.
+    writersDisabled = event.newValue !== 'open'
+  })
 }
 
 /**
