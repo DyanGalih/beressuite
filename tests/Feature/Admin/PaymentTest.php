@@ -269,3 +269,237 @@ test('create payment with partially paid', function () {
         'paid_status' => $response['data']['invoice']['paid_status'],
     ]);
 });
+
+test('admin payment detail preserves relations under strict mode, hits cache, and rejects active-company mismatch before cache lookup', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+    $companyB = \App\Models\Company::create([
+        'name' => 'Company B Pay',
+        'owner_id' => $user->id,
+        'slug' => 'company-b-pay-cache',
+        'unique_hash' => 'company-b-pay-cache-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+
+    $invoice = Invoice::factory()->create(['company_id' => $companyA->id]);
+    $paymentMethod = \App\Models\PaymentMethod::factory()->create(['company_id' => $companyA->id]);
+    $customField = \App\Models\CustomField::factory()->create([
+        'company_id' => $companyA->id,
+        'model_type' => 'Payment',
+    ]);
+
+    $payment = Payment::factory()->create([
+        'company_id' => $companyA->id,
+        'invoice_id' => $invoice->id,
+        'payment_method_id' => $paymentMethod->id,
+        'notes' => 'Initial payment note',
+    ]);
+    $payment->fields()->create([
+        'custom_field_id' => $customField->id,
+        'company_id' => $companyA->id,
+        'type' => 'string',
+        'string_answer' => 'Ref #123',
+    ]);
+
+    $adminPaymentKey = Payment::detailCacheKey('admin', $companyA->id, $payment->id);
+    \Illuminate\Support\Facades\Cache::forget($adminPaymentKey);
+
+    $first = getJson("api/v1/payments/{$payment->id}")->assertOk();
+    expect($first->json('data.notes'))->toBe('Initial payment note')
+        ->and($first->json('data.customer'))->toBeArray()
+        ->and($first->json('data.invoice.id'))->toBe($invoice->id)
+        ->and($first->json('data.payment_method.id'))->toBe($paymentMethod->id)
+        ->and($first->json('data.company.id'))->toBe($companyA->id)
+        ->and($first->json('data.currency'))->toBeArray()
+        ->and($first->json('data.fields.0.string_answer'))->toBe('Ref #123')
+        ->and(\Illuminate\Support\Facades\Cache::get($adminPaymentKey))->toBeArray();
+
+    // Verify emailed payment link JSON endpoint preserves relations under strict mode.
+    $emailLog = \App\Models\EmailLog::factory()->create([
+        'mailable_type' => Payment::class,
+        'mailable_id' => $payment->id,
+        'token' => 'public-payment-strict-token',
+    ]);
+    $publicResp = getJson("/customer/payments/{$emailLog->token}")->assertOk();
+    expect($publicResp->json('data.invoice.id'))->toBe($invoice->id)
+        ->and($publicResp->json('data.customer'))->toBeArray()
+        ->and($publicResp->json('data.company.id'))->toBe($companyA->id);
+
+    // Direct DB write proves second Admin read hits cache.
+    \Illuminate\Support\Facades\DB::table('payments')
+        ->where('id', $payment->id)
+        ->update(['notes' => 'Direct DB payment note']);
+
+    $cached = getJson("api/v1/payments/{$payment->id}")->assertOk();
+    expect($cached->json('data.notes'))->toBe('Initial payment note');
+
+    // Multi-company active-header mismatch (403) and unauthorized outsider (403) do not read warm cache.
+    $this->withHeaders(['company' => $companyB->id])
+        ->getJson("api/v1/payments/{$payment->id}")
+        ->assertForbidden();
+
+    $outsider = User::factory()->create();
+    $outsider->companies()->attach($companyB->id);
+    Sanctum::actingAs($outsider, ['*']);
+
+    $this->withHeaders(['company' => $companyB->id])
+        ->getJson("api/v1/payments/{$payment->id}")
+        ->assertForbidden();
+});
+
+test('payment and invoice detail caches flush bidirectionally across create, generatePayment, update, delete, and bulk mutators', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $customer = \App\Models\Customer::factory()->create(['company_id' => $company->id]);
+
+    $invoice1 = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'sub_total' => 500,
+        'total' => 500,
+        'due_amount' => 500,
+        'exchange_rate' => 1,
+    ]);
+    $invoice2 = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'sub_total' => 500,
+        'total' => 500,
+        'due_amount' => 500,
+        'exchange_rate' => 1,
+    ]);
+
+    $inv1AdminKey = Invoice::detailCacheKey('admin', $company->id, $invoice1->id);
+    $inv1CustKey = Invoice::detailCacheKey('customer', $company->id, $invoice1->id);
+    $inv2AdminKey = Invoice::detailCacheKey('admin', $company->id, $invoice2->id);
+    $inv2CustKey = Invoice::detailCacheKey('customer', $company->id, $invoice2->id);
+
+    // 1. CreatePayment flushes linked invoice's admin & customer caches.
+    getJson("api/v1/invoices/{$invoice1->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($inv1CustKey, ['id' => $invoice1->id], 900);
+
+    $createPayload = Payment::factory()->raw([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'invoice_id' => $invoice1->id,
+        'amount' => 200,
+        'exchange_rate' => 1,
+        'payment_number' => 'PAY-CACHE-001',
+    ]);
+    $created = postJson('api/v1/payments', $createPayload)->assertOk();
+    $paymentId = $created->json('data.id');
+
+    expect(\Illuminate\Support\Facades\Cache::get($inv1AdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv1CustKey))->toBeNull();
+
+    // 2. UpdatePayment moving from invoice1 -> invoice2 flushes payment AND both invoices.
+    $payAdminKey = Payment::detailCacheKey('admin', $company->id, $paymentId);
+    $payCustKey = Payment::detailCacheKey('customer', $company->id, $paymentId);
+
+    getJson("api/v1/payments/{$paymentId}")->assertOk();
+    getJson("api/v1/invoices/{$invoice1->id}")->assertOk();
+    getJson("api/v1/invoices/{$invoice2->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($payCustKey, ['id' => $paymentId], 900);
+    \Illuminate\Support\Facades\Cache::put($inv1CustKey, ['id' => $invoice1->id], 900);
+    \Illuminate\Support\Facades\Cache::put($inv2CustKey, ['id' => $invoice2->id], 900);
+
+    $updatePayload = Payment::factory()->raw([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'invoice_id' => $invoice2->id,
+        'amount' => 200,
+        'exchange_rate' => 1,
+        'payment_number' => 'PAY-CACHE-001',
+    ]);
+    putJson("api/v1/payments/{$paymentId}", $updatePayload)->assertOk();
+
+    expect(\Illuminate\Support\Facades\Cache::get($payAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($payCustKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv1AdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv1CustKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv2AdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv2CustKey))->toBeNull();
+
+    // 3. DeletePayments enforces mandatory company scoping and flushes payment + invoice2.
+    getJson("api/v1/payments/{$paymentId}")->assertOk();
+    getJson("api/v1/invoices/{$invoice2->id}")->assertOk();
+
+    $otherCompanyId = $company->id + 999;
+    (new \App\Actions\Payment\DeletePayments())([$paymentId], $otherCompanyId);
+    expect(Payment::find($paymentId))->not->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($payAdminKey))->toBeArray();
+
+    postJson('api/v1/payments/delete', ['ids' => [$paymentId]])->assertOk();
+    expect(Payment::find($paymentId))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($payAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv2AdminKey))->toBeNull();
+
+    // 4. Payment::generatePayment() flushes invoice2 cache.
+    getJson("api/v1/invoices/{$invoice2->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($inv2CustKey, ['id' => $invoice2->id], 900);
+    $tx = \App\Models\Transaction::create([
+        'company_id' => $company->id,
+        'invoice_id' => $invoice2->id,
+        'type' => 'Payment',
+        'status' => 'SUCCESS',
+        'transaction_date' => now(),
+    ]);
+    $generated = Payment::generatePayment($tx);
+    expect(\Illuminate\Support\Facades\Cache::get($inv2AdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($inv2CustKey))->toBeNull();
+
+    // 5. Bulk mutators: User::deleteUsers and DeleteCustomers flush standalone payment cache.
+    $creator = User::factory()->create();
+    $standalonePayment = Payment::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'invoice_id' => null,
+        'creator_id' => $creator->id,
+    ]);
+    $standaloneKey = Payment::detailCacheKey('admin', $company->id, $standalonePayment->id);
+    getJson("api/v1/payments/{$standalonePayment->id}")->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($standaloneKey))->toBeArray();
+
+    User::deleteUsers([$creator->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($standaloneKey))->toBeNull();
+
+    getJson("api/v1/payments/{$standalonePayment->id}")->assertOk();
+    \App\Models\Payment::where('id', $generated->id)->delete();
+    (new \App\Actions\Customer\DeleteCustomers())([$customer->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($standaloneKey))->toBeNull();
+
+    // 6. DeleteCustomers with FK cascade enabled flushes invoice-linked payment caches captured pre-delete.
+    \Illuminate\Support\Facades\DB::statement('PRAGMA foreign_keys = ON');
+    $cascadeCustomer = \App\Models\Customer::factory()->create(['company_id' => $company->id]);
+    $cascadeInvoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $cascadeCustomer->id,
+    ]);
+    $cascadePayment = Payment::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $cascadeCustomer->id,
+        'invoice_id' => $cascadeInvoice->id,
+    ]);
+    $cascadePayAdminKey = Payment::detailCacheKey('admin', $company->id, $cascadePayment->id);
+    $cascadePayCustKey = Payment::detailCacheKey('customer', $company->id, $cascadePayment->id);
+    getJson("api/v1/payments/{$cascadePayment->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($cascadePayCustKey, ['id' => $cascadePayment->id], 900);
+    expect(\Illuminate\Support\Facades\Cache::get($cascadePayAdminKey))->toBeArray();
+
+    (new \App\Actions\Customer\DeleteCustomers())([$cascadeCustomer->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($cascadePayAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($cascadePayCustKey))->toBeNull();
+
+    // 7. Company::deleteCompany flushes company payments.
+    $ephemeralCompany = \App\Models\Company::create([
+        'name' => 'Ephemeral Pay Co',
+        'owner_id' => $user->id,
+        'slug' => 'ephemeral-pay-co',
+        'unique_hash' => 'ephemeral-pay-co-hash',
+    ]);
+    $ephemeralPayment = Payment::factory()->create(['company_id' => $ephemeralCompany->id, 'invoice_id' => null]);
+    $ephemeralPayKey = Payment::detailCacheKey('admin', $ephemeralCompany->id, $ephemeralPayment->id);
+    \Illuminate\Support\Facades\Cache::put($ephemeralPayKey, ['id' => $ephemeralPayment->id], 900);
+    $ephemeralCompany->deleteCompany($user);
+    expect(\Illuminate\Support\Facades\Cache::get($ephemeralPayKey))->toBeNull();
+});

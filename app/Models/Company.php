@@ -354,7 +354,17 @@ class Company extends Model implements HasMedia
             }
 
             if ($this->payments()->exists()) {
+                $paymentTargets = $this->payments()
+                    ->get(['id', 'company_id'])
+                    ->map(static fn (Payment $payment): array => [
+                        'entity' => 'payment',
+                        'company_id' => $payment->company_id,
+                        'id' => $payment->id,
+                    ])
+                    ->all();
+
                 $this->payments()->delete();
+                Payment::flushDetailCacheTargetsAfterCommit($paymentTargets);
             }
 
             if ($this->paymentMethods()->exists()) {
@@ -371,6 +381,14 @@ class Company extends Model implements HasMedia
             }
 
             if ($this->invoices()->exists()) {
+                $invoiceTargets = $this->invoices
+                    ->map(static fn (Invoice $invoice): array => [
+                        'entity' => 'invoice',
+                        'company_id' => $invoice->company_id,
+                        'id' => $invoice->id,
+                    ])
+                    ->all();
+
                 $this->invoices->map(function ($invoice) {
                     $this->checkModelData($invoice);
 
@@ -380,6 +398,7 @@ class Company extends Model implements HasMedia
                 });
 
                 $this->invoices()->delete();
+                Invoice::flushDetailCacheTargetsAfterCommit($invoiceTargets);
             }
 
             if ($this->recurringInvoices()->exists()) {

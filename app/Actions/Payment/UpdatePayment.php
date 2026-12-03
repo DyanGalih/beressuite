@@ -23,7 +23,7 @@ class UpdatePayment implements Action
         if ($data instanceof PaymentData) {
             $companyId ??= $payment->company_id;
             $customFields ??= $data->customFields;
-            $payload = $data->rawPayload;
+            $payload = Arr::except($data->rawPayload, ['customFields']);
             $amount = $data->amount;
             $customerId = $data->customer_id;
             $invoiceId = array_key_exists('invoice_id', $payload)
@@ -102,12 +102,17 @@ class UpdatePayment implements Action
                 $payment->updateCustomFields($customFields);
             }
 
+            $payment->flushDetailCacheAfterCommit();
+
             return Payment::with([
-                'customer',
+                'customer.currency',
                 'company',
                 'invoice',
                 'paymentMethod',
-                'fields',
+                'currency',
+                'transaction',
+                'fields.customField.company',
+                'fields.company',
             ])->findOrFail($payment->id);
         });
     }

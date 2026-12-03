@@ -77,16 +77,32 @@ class PaymentsController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Request $request, Payment $payment): PaymentResource
+    public function show(Request $request, Payment $payment): PaymentResource|JsonResponse
     {
         $this->authorize('view', $payment);
+        abort_unless((string) $payment->company_id === (string) $request->header('company'), 403, 'Resource does not belong to the active company.');
 
-        $payment->load([
-            'fields.customField.company',
-            'fields.company',
-        ]);
+        $payload = Payment::rememberDetailPayload(
+            'admin',
+            $payment->company_id,
+            $payment->id,
+            function () use ($payment, $request): array {
+                $payment->load([
+                    'customer.currency',
+                    'invoice',
+                    'paymentMethod',
+                    'company',
+                    'currency',
+                    'transaction',
+                    'fields.customField.company',
+                    'fields.company',
+                ]);
 
-        return new PaymentResource($payment);
+                return (new PaymentResource($payment))->toResponse($request)->getData(true)['data'];
+            }
+        );
+
+        return response()->json(['data' => $payload]);
     }
 
     /**
@@ -109,7 +125,7 @@ class PaymentsController extends Controller
     {
         $this->authorize('delete multiple payments');
 
-        (new DeletePayments())($request->ids);
+        (new DeletePayments())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

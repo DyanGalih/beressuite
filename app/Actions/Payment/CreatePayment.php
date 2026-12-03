@@ -91,11 +91,14 @@ class CreatePayment implements Action
             }
 
             return Payment::with([
-                'customer',
+                'customer.currency',
                 'company',
                 'invoice',
                 'paymentMethod',
-                'fields',
+                'currency',
+                'transaction',
+                'fields.customField.company',
+                'fields.company',
             ])->findOrFail($payment->id);
         });
     }

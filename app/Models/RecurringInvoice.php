@@ -429,7 +429,17 @@ class RecurringInvoice extends Model
             $recurringInvoice = self::find($id);
 
             if ($recurringInvoice->invoices()->exists()) {
+                $invoiceTargets = $recurringInvoice->invoices()
+                    ->get(['id', 'company_id'])
+                    ->map(static fn (Invoice $invoice): array => [
+                        'entity' => 'invoice',
+                        'company_id' => $invoice->company_id,
+                        'id' => $invoice->id,
+                    ])
+                    ->all();
+
                 $recurringInvoice->invoices()->update(['recurring_invoice_id' => null]);
+                Invoice::flushDetailCacheTargetsAfterCommit($invoiceTargets);
             }
 
             if ($recurringInvoice->items()->exists()) {

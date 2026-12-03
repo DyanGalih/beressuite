@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App;
+use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -30,6 +31,44 @@ class Invoice extends Model implements HasMedia, AuditableContract
     use Auditable;
     use FinancialAuditable;
     use HasCustomFieldsTrait;
+    use CachesDetailPayload;
+
+    protected static function detailCacheEntity(): string
+    {
+        return 'invoice';
+    }
+
+    /**
+     * @return array<int, array{entity: string, company_id: int|string, id: int|string}>
+     */
+    protected function detailCacheTargets(): array
+    {
+        if ($this->company_id === null || $this->getKey() === null) {
+            return [];
+        }
+
+        $targets = [
+            [
+                'entity' => 'invoice',
+                'company_id' => $this->company_id,
+                'id' => $this->getKey(),
+            ],
+        ];
+
+        $paymentIds = Payment::whereCompany($this->company_id)
+            ->where('invoice_id', $this->getKey())
+            ->pluck('id');
+
+        foreach ($paymentIds as $paymentId) {
+            $targets[] = [
+                'entity' => 'payment',
+                'company_id' => $this->company_id,
+                'id' => $paymentId,
+            ];
+        }
+
+        return $targets;
+    }
 
     public const STATUS_DRAFT = 'DRAFT';
     public const STATUS_SENT = 'SENT';
