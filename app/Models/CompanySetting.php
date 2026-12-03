@@ -119,6 +119,32 @@ class CompanySetting extends Model implements AuditableContract
 
             unset(self::$cache[self::cacheKey((string) $key, $company_id)]);
         }
+
+        if ($company_id !== null && array_intersect(array_keys($settings), [
+            'retrospective_edits',
+            'carbon_date_format',
+            'moment_date_format',
+        ]) !== []) {
+            $targets = [];
+
+            foreach (Invoice::whereCompany($company_id)->pluck('id') as $invoiceId) {
+                $targets[] = [
+                    'entity' => 'invoice',
+                    'company_id' => $company_id,
+                    'id' => $invoiceId,
+                ];
+            }
+
+            foreach (Payment::whereCompany($company_id)->pluck('id') as $paymentId) {
+                $targets[] = [
+                    'entity' => 'payment',
+                    'company_id' => $company_id,
+                    'id' => $paymentId,
+                ];
+            }
+
+            Invoice::flushDetailCacheTargetsAfterCommit($targets);
+        }
     }
 
     public static function getAllSettings(int|string|null $company_id = null): Collection

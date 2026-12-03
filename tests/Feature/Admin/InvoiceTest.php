@@ -795,6 +795,15 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
         ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
 
+    // 6c. CompanySetting::setSettings flushes cached invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    \App\Models\CompanySetting::setSettings(['retrospective_edits' => 'allow'], $company->id);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
     // 7. DeleteInvoices flushes standalone invoice cache after removing linked payment.
     \App\Models\Payment::where('id', $linkedPayment->id)->delete();
     getJson("api/v1/invoices/{$invoice->id}")->assertOk();
@@ -815,4 +824,44 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
     \Illuminate\Support\Facades\Cache::put($ephemeralKey, ['id' => $ephemeralCompanyInvoice->id], 900);
     $ephemeralCompany->deleteCompany($user);
     expect(\Illuminate\Support\Facades\Cache::get($ephemeralKey))->toBeNull();
+});
+
+test('customer portal profile update flushes cached invoice and payment detail payloads', function () {
+    $company = \App\Models\Company::first();
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $company->id,
+        'enable_portal' => true,
+    ]);
+    $invoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+    ]);
+    $payment = \App\Models\Payment::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'invoice_id' => $invoice->id,
+    ]);
+
+    \App\Models\CompanySetting::setSettings(['enable_portal' => 'YES'], $company->id);
+
+    $adminInvKey = Invoice::detailCacheKey('admin', $company->id, $invoice->id);
+    $custInvKey = Invoice::detailCacheKey('customer', $company->id, $invoice->id);
+    $adminPayKey = \App\Models\Payment::detailCacheKey('admin', $company->id, $payment->id);
+    $custPayKey = \App\Models\Payment::detailCacheKey('customer', $company->id, $payment->id);
+
+    \Illuminate\Support\Facades\Cache::put($adminInvKey, ['id' => $invoice->id], 900);
+    \Illuminate\Support\Facades\Cache::put($custInvKey, ['id' => $invoice->id], 900);
+    \Illuminate\Support\Facades\Cache::put($adminPayKey, ['id' => $payment->id], 900);
+    \Illuminate\Support\Facades\Cache::put($custPayKey, ['id' => $payment->id], 900);
+
+    \Laravel\Sanctum\Sanctum::actingAs($customer, ['*'], 'customer');
+    postJson("api/v1/{$company->slug}/customer/profile", [
+        'name' => 'Portal Updated Customer',
+        'email' => $customer->email ?? 'portal-customer@example.com',
+    ])->assertOk();
+
+    expect(\Illuminate\Support\Facades\Cache::get($adminInvKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($custInvKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($adminPayKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($custPayKey))->toBeNull();
 });

@@ -237,4 +237,27 @@ class Customer extends Authenticatable implements HasMedia
             $query->whereOrder($field, $orderBy);
         }
     }
+
+    public function flushDetailCachesAfterCommit(int|string|null $companyId = null): void
+    {
+        $targetCompanyId = $companyId ?? $this->company_id;
+        if ($targetCompanyId === null) {
+            return;
+        }
+
+        $invoiceTargets = Invoice::detailCacheTargetsForInvoices(
+            $this->invoices()->whereCompany($targetCompanyId)->get(['id', 'company_id'])
+        );
+        $paymentTargets = $this->payments()
+            ->whereCompany($targetCompanyId)
+            ->get(['id', 'company_id'])
+            ->map(static fn (Payment $payment): array => [
+                'entity' => 'payment',
+                'company_id' => $payment->company_id,
+                'id' => $payment->id,
+            ])
+            ->all();
+
+        Invoice::flushDetailCacheTargetsAfterCommit(array_merge($invoiceTargets, $paymentTargets));
+    }
 }

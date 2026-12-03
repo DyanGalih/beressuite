@@ -38,6 +38,8 @@ class ProfileController extends Controller
             $customer->addresses()->create($request->getBillingAddress());
         }
 
+        $customer->flushDetailCachesAfterCommit($company->id);
+
         $customer->load(['billingAddress.country', 'shippingAddress.country', 'fields.customField', 'fields.company', 'company.address.country', 'currency']);
 
         return new CustomerResource($customer);
