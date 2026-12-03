@@ -48,6 +48,7 @@ test('create payment', function () {
     ]);
 
     $payment = Payment::factory()->raw([
+        'use_custom_number' => true,
         'invoice_id' => $invoice->id,
         'payment_number' => "PAY-000001",
         'amount' => $invoice->due_amount,
@@ -56,7 +57,7 @@ test('create payment', function () {
 
     $response = postJson('api/v1/payments', $payment);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('payments', [
         'payment_number' => $payment['payment_number'],
@@ -192,11 +193,12 @@ test('delete payment', function () {
 
 test('create payment without invoice', function () {
     $payment = Payment::factory()->raw([
+        'use_custom_number' => true,
         'payment_number' => "PAY-000001",
         'exchange_rate' => 1
     ]);
 
-    postJson('api/v1/payments', $payment)->assertOk();
+    postJson('api/v1/payments', $payment)->assertCreated();
 
     $this->assertDatabaseHas('payments', [
         'payment_number' => $payment['payment_number'],
@@ -214,12 +216,13 @@ test('create payment with invoice', function () {
     $invoice = Invoice::factory()->create();
 
     $payment = Payment::factory()->raw([
+        'use_custom_number' => true,
         'invoice_id' => $invoice->id,
         'amount' => $invoice->due_amount,
         'exchange_rate' => 1
     ]);
 
-    postJson('api/v1/payments', $payment)->assertOk();
+    postJson('api/v1/payments', $payment)->assertCreated();
 
     $this->assertDatabaseHas('payments', [
         'payment_number' => $payment['payment_number'],
@@ -244,6 +247,7 @@ test('create payment with partially paid', function () {
     ]);
 
     $payment = Payment::factory()->raw([
+        'use_custom_number' => true,
         'invoice_id' => $invoice->id,
         'customer_id' => $invoice->customer_id,
         'exchange_rate' => $invoice->exchange_rate,
@@ -251,7 +255,7 @@ test('create payment with partially paid', function () {
         'currency_id' => $invoice->currency_id
     ]);
 
-    $response = postJson("api/v1/payments", $payment)->assertOk();
+    $response = postJson("api/v1/payments", $payment)->assertCreated();
 
     $this->assertDatabaseHas('payments', [
         'payment_number' => $payment['payment_number'],

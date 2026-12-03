@@ -99,7 +99,27 @@ async function getInitialCustomFields() {
 
   let data = res.data.data
 
-  data.map((d) => (d.value = d.default_answer))
+  // This fetch resolves independently of the form's own initial settings, so it
+  // can land either before or after a draft is restored. Rebuilding every row
+  // from default_answer here silently discarded values the user had already
+  // entered, so carry any existing value forward and fall back to the default
+  // only for rows the user has not touched.
+  // A row must only count as answered when it actually holds a value. JSON
+  // drops undefined properties entirely, so a restored row can arrive with no
+  // value key at all; treating that as a user choice would blank a field that
+  // should show its default. An explicit empty string is kept, since clearing a
+  // field is a deliberate answer rather than an absence of one.
+  const existingValues = new Map(
+    (props.store[props.storeProp].customFields || [])
+      .filter((field) => field.value !== undefined && field.value !== null)
+      .map((field) => [field.id, field.value])
+  )
+
+  data.map((d) => {
+    d.value = existingValues.has(d.id)
+      ? existingValues.get(d.id)
+      : d.default_answer
+  })
 
   props.store[props.storeProp].customFields = lodash.sortBy(
     data,

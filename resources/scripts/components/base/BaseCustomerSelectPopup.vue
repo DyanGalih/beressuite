@@ -396,7 +396,6 @@ import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
 import { useUserStore } from '@/scripts/admin/stores/user'
 import abilities from '@/scripts/admin/stub/abilities'
-import { useRoute } from 'vue-router'
 import CustomerModal from '@/scripts/admin/components/modal-components/CustomerModal.vue'
 
 const props = defineProps({
@@ -425,7 +424,6 @@ const globalStore = useGlobalStore()
 const invoiceStore = useInvoiceStore()
 const recurringInvoiceStore = useRecurringInvoiceStore()
 const userStore = useUserStore()
-const routes = useRoute()
 const { t } = useI18n()
 const search = ref(null)
 const isSearchingCustomer = ref(false)
@@ -511,16 +509,9 @@ function initGenerator(name) {
 }
 
 function selectNewCustomer(id, close) {
-  let params = {
-    userId: id,
-  }
-  if (routes.params.id) params.model_id = routes.params.id
-
   if (props.type === 'estimate') {
-    estimateStore.getNextNumber(params, true)
     estimateStore.selectCustomer(id)
   } else if (props.type === 'invoice') {
-    invoiceStore.getNextNumber(params, true)
     invoiceStore.selectCustomer(id)
   } else {
     recurringInvoiceStore.selectCustomer(id)

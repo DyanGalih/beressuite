@@ -29,6 +29,8 @@ test('next number', function () {
     $response->assertStatus(200)->assertJson([
         'nextNumber' => 'INV-000001',
     ]);
+    getJson('api/v1/next-number?key='.$key)
+        ->assertJsonPath('nextNumber', 'INV-000001');
 
     $key = 'estimate';
 

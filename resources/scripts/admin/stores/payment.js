@@ -53,34 +53,36 @@ export const usePaymentStore = (useWindow = false) => {
     },
 
     actions: {
-      fetchPaymentInitialData(isEdit) {
+      fetchPaymentInitialData(isEdit, context = null) {
         const companyStore = useCompanyStore()
-        const route = useRoute()
+
+        // useRoute() resolves only while setup() is active, so a later caller
+        // must pass the record id in rather than read it here.
+        const route = context ? null : useRoute()
+        const recordId = context?.recordId ?? route?.params?.id ?? null
 
         this.isFetchingInitialData = true
 
         let actions = []
         if (isEdit) {
-          actions = [this.fetchPayment(route.params.id)]
+          actions = [this.fetchPayment(recordId)]
         }
         Promise.all([
           this.fetchPaymentModes({ limit: 'all' }),
-          this.getNextNumber(),
           ...actions,
         ])
-          .then(async ([res1, res2, res3]) => {
+          .then(async ([res1, res2]) => {
             if (isEdit) {
-              if (res3.data.data.invoice) {
+              if (res2.data.data.invoice) {
                 this.currentPayment.maxPayableAmount = parseInt(
-                  res3.data.data.invoice.due_amount
+                  res2.data.data.invoice.due_amount
                 )
               }
             }
 
             // On Create
-            else if (!isEdit && res2.data) {
+            else if (!isEdit) {
               this.currentPayment.payment_date = moment().format('YYYY-MM-DD')
-              this.currentPayment.payment_number = res2.data.nextNumber
               this.currentPayment.currency =
                 companyStore.selectedCompanyCurrency
             }
@@ -301,14 +303,11 @@ export const usePaymentStore = (useWindow = false) => {
         })
       },
 
-      getNextNumber(params, setState = false) {
+      getNextNumber(params) {
         return new Promise((resolve, reject) => {
           axios
             .get(`/api/v1/next-number?key=payment`, { params })
             .then((response) => {
-              if (setState) {
-                this.currentPayment.payment_number = response.data.nextNumber
-              }
               resolve(response)
             })
             .catch((err) => {

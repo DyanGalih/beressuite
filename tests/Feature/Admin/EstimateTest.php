@@ -40,6 +40,7 @@ test('get estimates', function () {
 
 test('create estimate', function () {
     $estimate = Estimate::factory()->raw([
+        'use_custom_number' => true,
         'estimate_number' => 'EST-000006',
         'items' => [
             EstimateItem::factory()->raw(),
@@ -282,6 +283,7 @@ test('get estimate templates', function () {
 
 test('create estimate with tax per item', function () {
     $estimate = Estimate::factory()->raw([
+        'use_custom_number' => true,
         'estimate_number' => 'EST-000006',
         'tax_per_item' => 'YES',
         'items' => [

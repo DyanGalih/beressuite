@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Services\SerialNumberFormatter;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Vinkla\Hashids\Facades\Hashids;
 
 class CreatePayment implements Action
@@ -23,9 +24,10 @@ class CreatePayment implements Action
         if ($data instanceof PaymentData) {
             $companyId ??= $data->rawPayload['company_id'] ?? null;
             $customFields ??= $data->customFields;
-            $payload = $data->rawPayload;
+            $payload = Arr::except($data->rawPayload, ['use_custom_number']);
             $amount = $data->amount;
             $invoiceId = $data->invoice_id;
+            $useCustomNumber = $data->useCustomNumber;
 
             if (empty($payload)) {
                 $exchangeRate = $data->exchange_rate ?? 1;
@@ -42,16 +44,19 @@ class CreatePayment implements Action
                     'currency_id' => $data->currency_id,
                     'exchange_rate' => $exchangeRate,
                 ];
+            } else {
+                $payload['payment_number'] = $data->payment_number;
             }
         } else {
             $customFields ??= $data['customFields'] ?? null;
-            $payload = Arr::except($data, ['customFields']);
+            $useCustomNumber = (bool) ($data['use_custom_number'] ?? false);
+            $payload = Arr::except($data, ['customFields', 'use_custom_number']);
             $amount = $payload['amount'];
             $invoiceId = $payload['invoice_id'] ?? null;
             $companyId ??= $payload['company_id'] ?? null;
         }
 
-        return DB::transaction(function () use ($payload, $amount, $invoiceId, $companyId, $customFields): Payment {
+        return DB::transaction(function () use ($payload, $amount, $invoiceId, $companyId, $customFields, $useCustomNumber): Payment {
             if ($companyId !== null) {
                 $payload['company_id'] = $companyId;
             }
@@ -67,17 +72,37 @@ class CreatePayment implements Action
                     ->subtractInvoicePayment($amount);
             }
 
-            $payment = Payment::create($payload);
-            $payment->unique_hash = Hashids::connection(Payment::class)->encode($payment->id);
-
+            $paymentModel = new Payment();
             $serial = (new SerialNumberFormatter())
-                ->setModel($payment)
-                ->setCompany($payment->company_id)
-                ->setCustomer($payment->customer_id)
+                ->setModel($paymentModel)
+                ->setCompany($payload['company_id'] ?? null)
+                ->setCustomer($payload['customer_id'] ?? null)
                 ->setNextNumbers();
 
-            $payment->sequence_number = $serial->nextSequenceNumber;
-            $payment->customer_sequence_number = $serial->nextCustomerSequenceNumber;
+            if ($useCustomNumber) {
+                $paymentNumber = $payload['payment_number'] ?? null;
+
+                if ($paymentNumber === null || $paymentNumber === '') {
+                    throw ValidationException::withMessages([
+                        'payment_number' => ['The payment number field is required.'],
+                    ]);
+                }
+
+                if (Payment::whereCompany($payload['company_id'])
+                    ->where('payment_number', $paymentNumber)
+                    ->exists()) {
+                    throw ValidationException::withMessages([
+                        'payment_number' => ['The payment number has already been taken.'],
+                    ]);
+                }
+            } else {
+                $payload['payment_number'] = $serial->getNextNumber();
+            }
+
+            $payload['sequence_number'] = $serial->nextSequenceNumber;
+            $payload['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $payment = Payment::create($payload);
+            $payment->unique_hash = Hashids::connection(Payment::class)->encode($payment->id);
             $payment->save();
 
             $companyId ??= $payment->company_id;
