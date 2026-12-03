@@ -243,9 +243,12 @@ function isBinary(value) {
 }
 
 function resolveCompanyId() {
-  // The server-hydrated store value is preferred: `selectedCompany` in storage is
-  // user-writable, so it is a fallback for an uninitialised session, not the
-  // authority for tenant identity.
+  // Only the server-hydrated company may scope a draft key. The persisted
+  // `selectedCompany` value is plain writable storage, so using it as a fallback
+  // would let a spoofed value place one tenant's financial draft in another
+  // tenant's bucket. An unhydrated store therefore means no drafting at all:
+  // persist() and restore() both refuse to run on an empty company id, which is
+  // the correct degradation for a guess about tenancy.
   try {
     const { selectedCompany } = useCompanyStore()
 
@@ -256,11 +259,7 @@ function resolveCompanyId() {
     // No active pinia instance outside a mounted application.
   }
 
-  try {
-    return Ls.get('selectedCompany') || ''
-  } catch {
-    return ''
-  }
+  return ''
 }
 
 function buildKey({ entity, mode, companyId, scope }) {
