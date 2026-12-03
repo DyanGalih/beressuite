@@ -44,27 +44,25 @@ trait AuthorizesActiveCompany
     }
 
     /**
-     * Resolve the company a request is acting within. CompanyMiddleware sets the header for
-     * every route in the API group, but routes outside it, such as the report endpoints in
-     * routes/web.php, never do. For those, a bearer token is still bound to exactly one
-     * company, so its pinned company is authoritative. A browser session resolves to null
-     * and keeps membership-only behaviour, which is what the report company picker relies
-     * on to browse any of a user's own companies.
+     * Resolve the company a request is acting within. A pinned token's company is a property
+     * of the credential, so it must outrank the request header: CompanyMiddleware normalises
+     * the header inside the API group, where the two always agree, but routes outside it —
+     * such as the report endpoints in routes/web.php — leave the header exactly as the caller
+     * sent it. Consulting the header first would let a token pinned to one company reach
+     * another simply by naming it in a header. A browser session has no PersonalAccessToken
+     * and falls through to the header, keeping membership-only behaviour for the report
+     * company picker.
      */
     private function resolveActiveCompany(User $user): int|string|null
     {
-        $activeCompany = request()->header('company');
-
-        if ($activeCompany !== null && $activeCompany !== '') {
-            return $activeCompany;
-        }
-
         $token = $user->currentAccessToken();
 
         if ($token instanceof PersonalAccessToken && is_numeric($token->company_id)) {
-            return $token->company_id;
+            return (int) $token->company_id;
         }
 
-        return null;
+        $activeCompany = request()->header('company');
+
+        return ($activeCompany !== null && $activeCompany !== '') ? $activeCompany : null;
     }
 }

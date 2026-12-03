@@ -472,9 +472,10 @@ test('the shared active-company owner separates membership from active company',
         ->and($gate->id($user, null))->toBeFalse();
 });
 
-// 10.5/10.6: the report endpoints carry no company middleware, so no active-company header
-// exists there and a pinned token must instead be bounded by its own pin. The final
-// assertion is the positive control: the same token may still reach its own company.
+// 10.5/10.6: the report endpoints carry no company middleware, so nothing normalises the
+// company header there. A pinned token must therefore be bounded by its own pin rather than
+// by whatever header the caller sends — the forged-header assertion below is what proves the
+// ordering, and it was missing when this test first landed, which let a real bypass pass.
 test('a token pinned to one company cannot read another company report', function () {
     $user = User::find(1);
     $companyA = $user->companies()->first();
@@ -495,6 +496,14 @@ test('a token pinned to one company cannot read another company report', functio
     $this->withToken($bearer)
         ->getJson("/reports/profit-loss/{$companyB->unique_hash}")
         ->assertForbidden();
+
+    // The pinned company must outrank a caller-supplied header on routes that have no
+    // CompanyMiddleware. Before that ordering was fixed, naming the target company in the
+    // header made it the active company, so the equality check passed and the report served.
+    $forged = $this->withToken($bearer)
+        ->getJson("/reports/profit-loss/{$companyB->unique_hash}", ['company' => (string) $companyB->id]);
+
+    expect($forged->status())->toBe(403);
 
     $own = $this->withToken($bearer)
         ->getJson("/reports/profit-loss/{$companyA->unique_hash}");
