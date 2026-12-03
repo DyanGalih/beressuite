@@ -43,28 +43,43 @@ class Invoice extends Model implements HasMedia, AuditableContract
      */
     protected function detailCacheTargets(): array
     {
-        if ($this->company_id === null || $this->getKey() === null) {
-            return [];
+        return static::detailCacheTargetsForInvoices([$this]);
+    }
+
+    /**
+     * @param iterable<int, Invoice> $invoices
+     * @return array<int, array{entity: string, company_id: int|string, id: int|string}>
+     */
+    public static function detailCacheTargetsForInvoices(iterable $invoices): array
+    {
+        $targets = [];
+        $invoiceIdsByCompany = [];
+
+        foreach ($invoices as $invoice) {
+            if ($invoice->company_id === null || $invoice->getKey() === null) {
+                continue;
+            }
+
+            $targets[] = [
+                'entity' => 'invoice',
+                'company_id' => $invoice->company_id,
+                'id' => $invoice->getKey(),
+            ];
+            $invoiceIdsByCompany[$invoice->company_id][] = $invoice->getKey();
         }
 
-        $targets = [
-            [
-                'entity' => 'invoice',
-                'company_id' => $this->company_id,
-                'id' => $this->getKey(),
-            ],
-        ];
+        foreach ($invoiceIdsByCompany as $companyId => $invoiceIds) {
+            $paymentIds = Payment::whereCompany($companyId)
+                ->whereIn('invoice_id', $invoiceIds)
+                ->pluck('id');
 
-        $paymentIds = Payment::whereCompany($this->company_id)
-            ->where('invoice_id', $this->getKey())
-            ->pluck('id');
-
-        foreach ($paymentIds as $paymentId) {
-            $targets[] = [
-                'entity' => 'payment',
-                'company_id' => $this->company_id,
-                'id' => $paymentId,
-            ];
+            foreach ($paymentIds as $paymentId) {
+                $targets[] = [
+                    'entity' => 'payment',
+                    'company_id' => $companyId,
+                    'id' => $paymentId,
+                ];
+            }
         }
 
         return $targets;

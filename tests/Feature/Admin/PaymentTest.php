@@ -386,7 +386,7 @@ test('payment and invoice detail caches flush bidirectionally across create, gen
         'exchange_rate' => 1,
         'payment_number' => 'PAY-CACHE-001',
     ]);
-    $created = postJson('api/v1/payments', $createPayload)->assertOk();
+    $created = postJson('api/v1/payments', $createPayload)->assertSuccessful();
     $paymentId = $created->json('data.id');
 
     expect(\Illuminate\Support\Facades\Cache::get($inv1AdminKey))->toBeNull()

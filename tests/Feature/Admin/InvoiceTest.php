@@ -744,7 +744,7 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
         'mailable_id' => $invoice->id,
         'token' => 'view-flush-token',
     ]);
-    $this->get("/customer/invoices/view/{$viewTokenLog->token}")->assertOk();
+    $this->withoutVite()->get("/customer/invoices/view/{$viewTokenLog->token}")->assertOk();
     expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
 
@@ -765,15 +765,35 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
     $recurring = \App\Models\RecurringInvoice::factory()->create(['company_id' => $company->id]);
     $invoice->update(['creator_id' => $creator->id, 'recurring_invoice_id' => $recurring->id]);
 
-    $warmAll();
-    \App\Models\RecurringInvoice::deleteRecurringInvoice([$recurring->id]);
-    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
-        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+    $paymentCustomerKey = \App\Models\Payment::detailCacheKey('customer', $company->id, $linkedPayment->id);
 
     $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    \App\Models\RecurringInvoice::deleteRecurringInvoice([$recurring->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
     User::deleteUsers([$creator->id]);
     expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
-        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6b. UpdateCustomer flushes cached invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    putJson("api/v1/customers/{$customer->id}", [
+        'name' => 'Updated Customer Name',
+        'currency_id' => $customer->currency_id,
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
 
     // 7. DeleteInvoices flushes standalone invoice cache after removing linked payment.
     \App\Models\Payment::where('id', $linkedPayment->id)->delete();

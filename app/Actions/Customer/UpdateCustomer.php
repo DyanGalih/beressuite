@@ -5,6 +5,8 @@ namespace App\Actions\Customer;
 use App\Actions\Action;
 use App\Data\Customer\CustomerData;
 use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
 use Illuminate\Support\Facades\DB;
 
 class UpdateCustomer implements Action
@@ -33,6 +35,24 @@ class UpdateCustomer implements Action
 
             if (! empty($data->customFields)) {
                 $customer->updateCustomFields($data->customFields);
+            }
+
+            $targetCompanyId = $companyId ?? $customer->company_id;
+            if ($targetCompanyId !== null) {
+                $invoiceTargets = Invoice::detailCacheTargetsForInvoices(
+                    $customer->invoices()->whereCompany($targetCompanyId)->get(['id', 'company_id'])
+                );
+                $paymentTargets = $customer->payments()
+                    ->whereCompany($targetCompanyId)
+                    ->get(['id', 'company_id'])
+                    ->map(static fn (Payment $payment): array => [
+                        'entity' => 'payment',
+                        'company_id' => $payment->company_id,
+                        'id' => $payment->id,
+                    ])
+                    ->all();
+
+                Invoice::flushDetailCacheTargetsAfterCommit(array_merge($invoiceTargets, $paymentTargets));
             }
 
             return Customer::with(['billingAddress', 'shippingAddress', 'fields'])->find($customer->id);

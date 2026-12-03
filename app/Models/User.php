@@ -438,14 +438,9 @@ class User extends Authenticatable implements HasMedia
             $user = self::find($id);
 
             if ($user->invoices()->exists()) {
-                $invoiceTargets = $user->invoices()
-                    ->get(['id', 'company_id'])
-                    ->map(static fn (Invoice $invoice): array => [
-                        'entity' => 'invoice',
-                        'company_id' => $invoice->company_id,
-                        'id' => $invoice->id,
-                    ])
-                    ->all();
+                $invoiceTargets = Invoice::detailCacheTargetsForInvoices(
+                    $user->invoices()->get(['id', 'company_id'])
+                );
 
                 $user->invoices()->update(['creator_id' => null]);
                 Invoice::flushDetailCacheTargetsAfterCommit($invoiceTargets);
