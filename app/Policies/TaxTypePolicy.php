@@ -4,12 +4,14 @@ namespace App\Policies;
 
 use App\Models\TaxType;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class TaxTypePolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -32,7 +34,7 @@ class TaxTypePolicy
      */
     public function view(User $user, TaxType $taxType)
     {
-        if (BouncerFacade::can('view-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('view-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -60,7 +62,7 @@ class TaxTypePolicy
      */
     public function update(User $user, TaxType $taxType)
     {
-        if (BouncerFacade::can('edit-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('edit-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -74,7 +76,7 @@ class TaxTypePolicy
      */
     public function delete(User $user, TaxType $taxType)
     {
-        if (BouncerFacade::can('delete-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('delete-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -88,7 +90,7 @@ class TaxTypePolicy
      */
     public function restore(User $user, TaxType $taxType)
     {
-        if (BouncerFacade::can('delete-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('delete-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -102,7 +104,7 @@ class TaxTypePolicy
      */
     public function forceDelete(User $user, TaxType $taxType)
     {
-        if (BouncerFacade::can('delete-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('delete-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 

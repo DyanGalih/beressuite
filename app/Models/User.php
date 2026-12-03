@@ -357,6 +357,11 @@ class User extends Authenticatable implements HasMedia
         return $this->companies()->where('owner_id', $this->id)->exists();
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super admin';
+    }
+
     public function isOwnerForCompany(int|string|null $companyId): bool
     {
         if (! Schema::hasColumn('companies', 'owner_id')) {
@@ -408,11 +413,16 @@ class User extends Authenticatable implements HasMedia
 
     public function checkAccess(array|object $data, int|string|null $companyId = null): bool
     {
+        $attributes = is_array($data) ? $data : (array) ($data->data ?? []);
+
+        if ((bool) ($attributes['super_admin_only'] ?? false)) {
+            return $this->isSuperAdmin();
+        }
+
         if ($companyId !== null ? $this->isOwnerForCompany($companyId) : $this->isOwner()) {
             return true;
         }
 
-        $attributes = is_array($data) ? $data : (array) ($data->data ?? []);
         $ownerOnly = (bool) ($attributes['owner_only'] ?? false);
         $ability = $attributes['ability'] ?? '';
         $model = $attributes['model'] ?? '';

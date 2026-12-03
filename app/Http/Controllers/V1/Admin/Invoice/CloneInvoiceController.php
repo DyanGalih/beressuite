@@ -13,6 +13,7 @@ class CloneInvoiceController extends Controller
     public function __invoke(Request $request, Invoice $invoice, CloneInvoice $cloneInvoice): InvoiceResource
     {
         $this->authorize('create', Invoice::class);
+        $this->authorize('view', $invoice);
 
         $newInvoice = $cloneInvoice($invoice, $request->header('company'));
 

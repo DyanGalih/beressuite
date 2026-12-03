@@ -4,12 +4,14 @@ namespace App\Policies;
 
 use App\Models\Item;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class ItemPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -32,7 +34,7 @@ class ItemPolicy
      */
     public function view(User $user, Item $item)
     {
-        if (BouncerFacade::can('view-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('view-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -60,7 +62,7 @@ class ItemPolicy
      */
     public function update(User $user, Item $item)
     {
-        if (BouncerFacade::can('edit-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('edit-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -74,7 +76,7 @@ class ItemPolicy
      */
     public function delete(User $user, Item $item)
     {
-        if (BouncerFacade::can('delete-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -88,7 +90,7 @@ class ItemPolicy
      */
     public function restore(User $user, Item $item)
     {
-        if (BouncerFacade::can('delete-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -102,7 +104,7 @@ class ItemPolicy
      */
     public function forceDelete(User $user, Item $item)
     {
-        if (BouncerFacade::can('delete-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 

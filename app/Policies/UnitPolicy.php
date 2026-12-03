@@ -5,12 +5,14 @@ namespace App\Policies;
 use App\Models\Item;
 use App\Models\Unit;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class UnitPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -33,7 +35,7 @@ class UnitPolicy
      */
     public function view(User $user, Unit $unit)
     {
-        if (BouncerFacade::can('view-item', Item::class) && $user->hasCompany($unit->company_id)) {
+        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -61,7 +63,7 @@ class UnitPolicy
      */
     public function update(User $user, Unit $unit)
     {
-        if (BouncerFacade::can('view-item', Item::class) && $user->hasCompany($unit->company_id)) {
+        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -75,7 +77,7 @@ class UnitPolicy
      */
     public function delete(User $user, Unit $unit)
     {
-        if (BouncerFacade::can('view-item', Item::class) && $user->hasCompany($unit->company_id)) {
+        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -89,7 +91,7 @@ class UnitPolicy
      */
     public function restore(User $user, Unit $unit)
     {
-        if (BouncerFacade::can('view-item', Item::class) && $user->hasCompany($unit->company_id)) {
+        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -103,7 +105,7 @@ class UnitPolicy
      */
     public function forceDelete(User $user, Unit $unit)
     {
-        if (BouncerFacade::can('view-item', Item::class) && $user->hasCompany($unit->company_id)) {
+        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 

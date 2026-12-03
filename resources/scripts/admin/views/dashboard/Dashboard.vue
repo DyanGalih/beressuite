@@ -13,6 +13,8 @@ const router = useRouter()
 onMounted(() => {
   if (route.meta.ability && !userStore.hasAbilities(route.meta.ability)) {
     router.push({ name: 'account.settings' })
+  } else if (route.meta.isSuperAdmin && !userStore.currentUser.is_super_admin) {
+    router.push({ name: 'account.settings' })
   } else if (route.meta.isOwner && !userStore.currentUser.is_owner) {
     router.push({ name: 'account.settings' })
   }

@@ -4,12 +4,14 @@ namespace App\Policies;
 
 use App\Models\Customer;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class CustomerPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -32,8 +34,10 @@ class CustomerPolicy
      */
     public function view(User $user, Customer $customer)
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('view-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('view-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -61,8 +65,10 @@ class CustomerPolicy
      */
     public function update(User $user, Customer $customer)
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('edit-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('edit-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -76,8 +82,10 @@ class CustomerPolicy
      */
     public function delete(User $user, Customer $customer)
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('delete-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('delete-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -91,8 +99,10 @@ class CustomerPolicy
      */
     public function restore(User $user, Customer $customer)
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('delete-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('delete-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -106,8 +116,10 @@ class CustomerPolicy
      */
     public function forceDelete(User $user, Customer $customer)
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('delete-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('delete-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 

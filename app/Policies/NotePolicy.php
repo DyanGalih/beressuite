@@ -4,17 +4,18 @@ namespace App\Policies;
 
 use App\Models\Note;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class NotePolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     public function manageNotes(User $user, ?Note $note = null)
     {
-        $activeCompany = request()->header('company');
-        if ($note && (! $user->hasCompany($note->company_id) || ($activeCompany && (int) $note->company_id !== (int) $activeCompany))) {
+        if ($note && ! $this->withinActiveCompany($user, $note)) {
             return false;
         }
 
@@ -27,8 +28,7 @@ class NotePolicy
 
     public function viewNotes(User $user, ?Note $note = null)
     {
-        $activeCompany = request()->header('company');
-        if ($note && (! $user->hasCompany($note->company_id) || ($activeCompany && (int) $note->company_id !== (int) $activeCompany))) {
+        if ($note && ! $this->withinActiveCompany($user, $note)) {
             return false;
         }
 

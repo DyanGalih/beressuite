@@ -158,7 +158,7 @@ test('update item', function () {
     ]);
 });
 
-test('update item preserves original company even when header selects another company', function () {
+test('update item is denied when the header selects another company', function () {
     $user = User::find(1);
     $initialCompany = $user->companies()->first();
     $secondCompany = \App\Models\Company::factory()->create();
@@ -183,6 +183,38 @@ test('update item preserves original company even when header selects another co
     ];
 
     $response = putJson('api/v1/items/'.$item->id, $updateItem);
+    $response->assertForbidden();
+
+    // Denied outright, so nothing about the row changes.
+    $this->assertDatabaseHas('items', [
+        'id' => $item->id,
+        'company_id' => $initialCompany->id,
+        'name' => $item->name,
+    ]);
+});
+
+// The original test's real guard: a client must never move an item to another company by
+// sending company_id in the body. Cross-company writes are now refused by active-company
+// equality, so the same guarantee is asserted where the update is otherwise permitted. The
+// 200 below is also the positive control proving the denial above is tenant-driven.
+test('update item ignores a forged company_id and keeps the original company', function () {
+    $user = User::find(1);
+    $initialCompany = $user->companies()->first();
+    $secondCompany = \App\Models\Company::factory()->create();
+    $secondCompany->setupDefaultData();
+    $user->companies()->attach($secondCompany->id);
+
+    $item = Item::factory()->create([
+        'company_id' => $initialCompany->id,
+    ]);
+
+    $response = putJson('api/v1/items/'.$item->id, [
+        'name' => 'Updated Name',
+        'price' => 150,
+        'description' => 'Updated Desc',
+        'company_id' => $secondCompany->id,
+    ]);
+
     $response->assertOk();
 
     $this->assertDatabaseHas('items', [

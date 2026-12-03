@@ -13,7 +13,9 @@ use App\Models\Company;
 use App\Models\CompanySetting;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomField;
 use App\Models\Estimate;
+use App\Models\ExchangeRateProvider;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -23,13 +25,18 @@ use App\Models\Payment;
 use App\Models\Tax;
 use App\Models\User;
 use App\Policies\CustomerPolicy;
+use App\Policies\CustomFieldPolicy;
+use App\Policies\ExchangeRateProviderPolicy;
 use App\Policies\NotePolicy;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Sanctum\Sanctum;
 
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
+
+use Silber\Bouncer\BouncerFacade;
 
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
@@ -370,4 +377,202 @@ test('estimate state machine rejects invalid status transitions', function () {
     $acceptedEstimate = new Estimate(['status' => Estimate::STATUS_ACCEPTED]);
     expect($acceptedEstimate->canTransitionTo(Estimate::STATUS_DRAFT))->toBeFalse()
         ->and($acceptedEstimate->canTransitionTo(Estimate::STATUS_SENT))->toBeFalse();
+});
+
+// Guards the AuthorizesActiveCompany extraction: membership covers both companies here,
+// so active-company equality is the only thing that can deny these records.
+test('policies sharing the active-company check all deny a foreign record', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+
+    $companyB = Company::create([
+        'name' => 'Active Company Corp',
+        'owner_id' => $user->id,
+        'slug' => 'active-company-corp',
+        'unique_hash' => 'active-company-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+
+    BouncerFacade::scope()->to($companyB->id);
+    BouncerFacade::allow($user)->everything();
+    BouncerFacade::scope()->to($companyA->id);
+
+    $foreignCustomField = CustomField::factory()->create(['company_id' => $companyB->id]);
+    $foreignProvider = ExchangeRateProvider::factory()->create(['company_id' => $companyB->id]);
+    $foreignCustomer = Customer::factory()->create(['company_id' => $companyB->id]);
+    $foreignNote = Note::factory()->create(['company_id' => $companyB->id]);
+
+    request()->headers->set('company', $companyA->id);
+
+    expect((new CustomFieldPolicy())->view($user, $foreignCustomField))->toBeFalse()
+        ->and((new CustomFieldPolicy())->update($user, $foreignCustomField))->toBeFalse()
+        ->and((new CustomFieldPolicy())->delete($user, $foreignCustomField))->toBeFalse()
+        ->and((new ExchangeRateProviderPolicy())->view($user, $foreignProvider))->toBeFalse()
+        ->and((new CustomerPolicy())->view($user, $foreignCustomer))->toBeFalse()
+        ->and((new NotePolicy())->viewNotes($user, $foreignNote))->toBeFalse()
+        ->and((new NotePolicy())->manageNotes($user, $foreignNote))->toBeFalse();
+});
+
+// Covers the 10.1/10.2/10.5 rollout of the shared owner at the boundary that owns the
+// rule. Asserted through the trait rather than through the policies on purpose: Bouncer
+// grants in this fixture are not reliable enough to tell a tenant denial from a permission
+// denial, and the policies themselves are exercised end-to-end by ApiTokensTest.
+test('the shared active-company owner separates membership from active company', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+
+    $companyB = Company::create([
+        'name' => 'Foreign Aggregate Corp',
+        'owner_id' => $user->id,
+        'slug' => 'foreign-aggregate-corp',
+        'unique_hash' => 'foreign-aggregate-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+
+    // The trait owns this rule, so it is asserted directly with no Bouncer grant in the
+    // path: a policy-level assertion here cannot tell a tenant denial from a permission
+    // denial, and the policies themselves are covered end-to-end by ApiTokensTest.
+    $gate = new class () {
+        use AuthorizesActiveCompany;
+
+        public function model(User $user, ?object $model): bool
+        {
+            return $this->withinActiveCompany($user, $model);
+        }
+
+        public function id(User $user, int|string|null $companyId): bool
+        {
+            return $this->activeCompanyMatches($user, $companyId);
+        }
+    };
+
+    $stranger = Company::create([
+        'name' => 'Stranger Corp',
+        'slug' => 'stranger-corp',
+        'unique_hash' => 'stranger-corp-hash',
+    ]);
+
+    $invoice = Invoice::factory()->create(['company_id' => $companyB->id]);
+
+    // The record's own company is active: allowed.
+    request()->headers->set('company', $companyB->id);
+    expect($gate->model($user, $invoice))->toBeTrue()
+        ->and($gate->id($user, $companyB->id))->toBeTrue();
+
+    // A different company is active although the user belongs to both: denied. This is the
+    // case a membership-only check lets straight through.
+    request()->headers->set('company', $companyA->id);
+    expect($gate->model($user, $invoice))->toBeFalse()
+        ->and($gate->id($user, $companyB->id))->toBeFalse();
+
+    // No active company: membership decides, which is the behaviour before this change.
+    request()->headers->remove('company');
+    expect($gate->model($user, $invoice))->toBeTrue()
+        ->and($gate->id($user, $stranger->id))->toBeFalse()
+        ->and($gate->id($user, null))->toBeFalse();
+});
+
+// 10.5/10.6: the report endpoints carry no company middleware, so no active-company header
+// exists there and a pinned token must instead be bounded by its own pin. The final
+// assertion is the positive control: the same token may still reach its own company.
+test('a token pinned to one company cannot read another company report', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+
+    $companyB = Company::factory()->create();
+    $companyB->setupDefaultData();
+    $user->companies()->attach($companyB->id);
+
+    foreach ([$companyA->id, $companyB->id] as $scopeId) {
+        BouncerFacade::scope()->to($scopeId);
+        BouncerFacade::allow($user)->everything();
+    }
+
+    $issued = $user->createToken('Report Pin', ['reports:read']);
+    $issued->accessToken->forceFill(['company_id' => $companyA->id])->save();
+    $bearer = $issued->plainTextToken;
+
+    $this->withToken($bearer)
+        ->getJson("/reports/profit-loss/{$companyB->unique_hash}")
+        ->assertForbidden();
+
+    $own = $this->withToken($bearer)
+        ->getJson("/reports/profit-loss/{$companyA->unique_hash}");
+
+    expect($own->status())->not->toBe(403);
+});
+
+// 10.3 and 10.4: clone and convert authorize the destination but previously ignored the
+// source record. The same-company happy paths live in InvoiceTest "clone invoice" and
+// EstimateTest's convert case, so only the foreign-document denial and the absence of any
+// destination are asserted here.
+test('a token pinned to one company cannot clone or convert another company document', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+
+    $companyB = Company::factory()->create();
+    $companyB->setupDefaultData();
+    $user->companies()->attach($companyB->id);
+
+    foreach ([$companyA->id, $companyB->id] as $scopeId) {
+        BouncerFacade::scope()->to($scopeId);
+        BouncerFacade::allow($user)->everything();
+    }
+
+    $foreignInvoice = Invoice::factory()->create(['company_id' => $companyB->id]);
+    $foreignEstimate = Estimate::factory()->create(['company_id' => $companyB->id]);
+
+    $issued = $user->createToken('Clone Convert Pin', [
+        'invoices:read', 'invoices:write', 'estimates:read', 'estimates:write',
+    ]);
+    $issued->accessToken->forceFill(['company_id' => $companyA->id])->save();
+    $bearer = $issued->plainTextToken;
+
+    $invoiceCount = Invoice::withoutGlobalScopes()->count();
+
+    $this->withToken($bearer)
+        ->postJson("/api/v1/invoices/{$foreignInvoice->id}/clone")
+        ->assertForbidden();
+
+    $this->withToken($bearer)
+        ->postJson("/api/v1/estimates/{$foreignEstimate->id}/convert-to-invoice")
+        ->assertForbidden();
+
+    expect(Invoice::withoutGlobalScopes()->count())->toBe($invoiceCount)
+        ->and($foreignInvoice->fresh()->company_id)->toBe($companyB->id)
+        ->and($foreignEstimate->fresh()->company_id)->toBe($companyB->id);
+});
+
+// End-to-end proof of the same rule through a real pinned token, where the ability grants
+// are known to work: the second half shows the denial is tenant-driven, not permission-driven.
+test('a token pinned to one company is denied a foreign invoice but keeps its own', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+
+    $companyB = Company::create([
+        'name' => 'Foreign Invoice Corp',
+        'owner_id' => $user->id,
+        'slug' => 'foreign-invoice-corp',
+        'unique_hash' => 'foreign-invoice-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+
+    foreach ([$companyA->id, $companyB->id] as $scopeId) {
+        BouncerFacade::scope()->to($scopeId);
+        BouncerFacade::allow($user)->everything();
+    }
+
+    $ownInvoice = Invoice::factory()->create(['company_id' => $companyA->id]);
+    $foreignInvoice = Invoice::factory()->create(['company_id' => $companyB->id]);
+
+    $issued = $user->createToken('Invoice Pin', ['invoices:read']);
+    $issued->accessToken->forceFill(['company_id' => $companyA->id])->save();
+
+    $this->withToken($issued->plainTextToken)
+        ->getJson("/api/v1/invoices/{$ownInvoice->id}")
+        ->assertOk();
+
+    $this->withToken($issued->plainTextToken)
+        ->getJson("/api/v1/invoices/{$foreignInvoice->id}", ['company' => (string) $companyA->id])
+        ->assertForbidden();
 });
