@@ -211,7 +211,7 @@ const expectedStoreIds = {
     'customers',
     'dashboard',
   ],
-  'resources/scripts/stores': ['dialog', 'modal', 'notification'],
+  'resources/scripts/stores': ['dialog', 'draft', 'modal', 'notification'],
 }
 for (const [directory, expectedIds] of Object.entries(expectedStoreIds)) {
   const actualIds = []

@@ -1,7 +1,8 @@
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import Ls from '@/scripts/services/ls.js'
 import { useCompanyStore } from '@/scripts/admin/stores/company'
+import { useDraftStore } from '@/scripts/stores/draft'
 
 const DRAFT_PREFIX = 'crater:draft'
 
@@ -469,6 +470,7 @@ export default function useDocumentDraft({
   onRestored = () => {},
 } = {}) {
   const companyId = resolveCompanyId()
+  const draftStore = useDraftStore()
   const isEditMode = !!recordId
   const mode = recordId ? String(recordId) : 'new'
   const key = buildKey({ entity, mode, companyId, scope })
@@ -652,12 +654,22 @@ export default function useDocumentDraft({
 
     captureBaseline()
 
+    // Announced so child editors that fetch their own data on store changes
+    // skip it for this cascade: the currency converter would otherwise fetch a
+    // live rate over the drafted exchange_rate, and the custom-field list would
+    // re-merge server answers over restored ones.
+    draftStore.isRestoring = true
+
     Object.assign(form, incoming)
     applyCustomFieldAnswers(form)
     restoredBaseline = JSON.stringify(buildPayload(entity, form, isEditMode))
     hasDraft.value = true
     dirty.value = true
     onRestored(stored)
+
+    nextTick(() => {
+      draftStore.isRestoring = false
+    })
 
     return true
   }

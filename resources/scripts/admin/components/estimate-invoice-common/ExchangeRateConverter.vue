@@ -49,6 +49,7 @@ import { watch, computed, ref, onBeforeUnmount } from 'vue'
 import { useGlobalStore } from '@/scripts/admin/stores/global'
 import { useCompanyStore } from '@/scripts/admin/stores/company'
 import { useExchangeRateStore } from '@/scripts/admin/stores/exchange-rate'
+import { useDraftStore } from '@/scripts/stores/draft'
 
 const props = defineProps({
   v: {
@@ -79,6 +80,7 @@ const props = defineProps({
 const globalStore = useGlobalStore()
 const companyStore = useCompanyStore()
 const exchangeRateStore = useExchangeRateStore()
+const draftStore = useDraftStore()
 const hasActiveProvider = ref(false)
 let isFetching = ref(false)
 
@@ -145,7 +147,10 @@ function setCustomerCurrency(v) {
 
 async function onChangeCurrency(v) {
   if (v !== companyCurrency.value.id) {
-    if (!props.isEdit && v) {
+    // A draft restore writes currency_id, and fetching the live rate here would
+    // replace the rate the user actually entered, changing the base-currency
+    // amount of the restored form.
+    if (!props.isEdit && v && !draftStore.isRestoring) {
       await getCurrenctExchangeRate(v)
     }
 

@@ -22,10 +22,12 @@
 import moment from 'moment'
 import lodash from 'lodash'
 import { useCustomFieldStore } from '@/scripts/admin/stores/custom-field'
+import { useDraftStore } from '@/scripts/stores/draft'
 import { watch } from 'vue'
 import SingleField from './CreateCustomFieldsSingle.vue'
 
 const customFieldStore = useCustomFieldStore()
+const draftStore = useDraftStore()
 
 const props = defineProps({
   store: {
@@ -132,6 +134,12 @@ async function getInitialCustomFields() {
 watch(
   () => props.store[props.storeProp].fields,
   (val) => {
+    // A draft restore assigns fields and has already applied the user's own
+    // answers; re-merging here would overwrite them with the server originals.
+    if (draftStore.isRestoring) {
+      return
+    }
+
     mergeExistingValues()
   }
 )
