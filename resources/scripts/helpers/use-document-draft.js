@@ -284,7 +284,10 @@ function buildPayload(entity, form) {
 
     const value = form[field]
 
-    if (value === undefined || value === null || isBinary(value)) {
+    // An explicit null is a user decision, not an absence: clearing a nullable
+    // field such as customer_id must be drafted, or a restore silently leaves
+    // the server's original value in place. Only undefined means "no value".
+    if (value === undefined || isBinary(value)) {
       return
     }
 
@@ -318,7 +321,9 @@ function sanitizeIncoming(entity, data) {
 
     const value = data[field]
 
-    if (value === undefined || value === null || isBinary(value)) {
+    // Explicit nulls are restored as well, so a cleared nullable field is not
+    // silently reverted to the server's original value.
+    if (value === undefined || isBinary(value)) {
       return
     }
 
@@ -475,6 +480,7 @@ export default function useDocumentDraft({
   let serverBaseline = null
   let restoredBaseline = null
   let releaseSuppression = null
+  let disposed = false
   const suspended = ref(false)
 
   const suspend = () => {
@@ -492,7 +498,10 @@ export default function useDocumentDraft({
   const persist = () => {
     const form = store?.[formKey]
 
-    if (!companyId || !form || !dirty.value || suspended.value) {
+    // After teardown the store may already have been reset by the owning form's
+    // own unmount hook, so a still-pending debounced write must not run: it
+    // would overwrite the draft just saved with empty default values.
+    if (disposed || !companyId || !form || !dirty.value || suspended.value) {
       return
     }
 
@@ -569,6 +578,8 @@ export default function useDocumentDraft({
 
   onBeforeUnmount(() => {
     persist()
+    disposed = true
+    dirty.value = false
     stopWatcher?.()
     stopWatcher = null
     releaseSuppression?.()
