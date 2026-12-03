@@ -21,6 +21,10 @@ class EstimatesRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
+            'use_custom_number' => [
+                'sometimes',
+                'boolean',
+            ],
             'estimate_date' => [
                 'required',
             ],
@@ -31,10 +35,6 @@ class EstimatesRequest extends FormRequest
                 'required',
                 Rule::exists('customers', 'id')
                     ->where('company_id', $this->header('company')),
-            ],
-            'estimate_number' => [
-                'required',
-                Rule::unique('estimates')->where('company_id', $this->header('company'))
             ],
             'exchange_rate' => [
                 'nullable'
@@ -115,9 +115,20 @@ class EstimatesRequest extends FormRequest
             };
         }
 
+        if ($this->isMethod('POST') && $this->boolean('use_custom_number')) {
+            $rules['estimate_number'] = [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('estimates')->where('company_id', $this->header('company')),
+            ];
+        }
+
         if ($this->isMethod('PUT')) {
             $rules['estimate_number'] = [
                 'required',
+                'string',
+                'max:255',
                 Rule::unique('estimates')
                     ->ignore($this->route('estimate')->id)
                     ->where('company_id', $this->header('company')),

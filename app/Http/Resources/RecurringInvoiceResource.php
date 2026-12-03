@@ -40,6 +40,7 @@ class RecurringInvoiceResource extends JsonResource
             'template_name' => $this->template_name,
             'sales_tax_type' => $this->sales_tax_type,
             'sales_tax_address_type' => $this->sales_tax_address_type,
+            'updated_at' => $this->updated_at,
             'fields' => $this->when($this->relationLoaded('fields'), function () {
                 return CustomFieldValueResource::collection($this->fields);
             }),

@@ -332,19 +332,25 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
         Object.assign(this.newRecurringInvoice.items[data.index], { ...data })
       },
 
-      async fetchRecurringInvoiceInitialSettings(isEdit) {
+      async fetchRecurringInvoiceInitialSettings(isEdit, context = null) {
         const companyStore = useCompanyStore()
         const customerStore = useCustomerStore()
         const itemStore = useItemStore()
         const invoiceStore = useInvoiceStore()
         const taxTypeStore = useTaxTypeStore()
-        const route = useRoute()
+
+        // useRoute() resolves only while setup() is active, so a later caller
+        // must pass these values in rather than read them here.
+        const route = context ? null : useRoute()
+        const queryCustomer =
+          context?.queryCustomer ?? route?.query?.customer ?? null
+        const recordId = context?.recordId ?? route?.params?.id ?? null
 
         this.isFetchingInitialSettings = true
         this.newRecurringInvoice.currency = companyStore.selectedCompanyCurrency
 
-        if (route.query.customer) {
-          let response = await customerStore.fetchCustomer(route.query.customer)
+        if (queryCustomer) {
+          let response = await customerStore.fetchCustomer(queryCustomer)
           this.newRecurringInvoice.customer = response.data.data
           this.selectCustomer(response.data.data.id)
         }
@@ -366,7 +372,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
             .add(7, 'days')
             .format('YYYY-MM-DD')
         } else {
-          editActions = [this.fetchRecurringInvoice(route.params.id)]
+          editActions = [this.fetchRecurringInvoice(recordId)]
         }
 
         Promise.all([

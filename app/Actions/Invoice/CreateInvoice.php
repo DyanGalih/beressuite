@@ -12,6 +12,7 @@ use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Vinkla\Hashids\Facades\Hashids;
 
 class CreateInvoice implements Action
@@ -24,20 +25,24 @@ class CreateInvoice implements Action
     ): Invoice {
         if ($data instanceof InvoiceData) {
             $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
+            $payload = Arr::except($data->rawPayload, ['use_custom_number']);
+            $payload['invoice_number'] = $data->invoice_number;
 
             return $this->persist(
-                $data->rawPayload,
+                $payload,
                 $data->items,
                 $data->taxes ?? [],
                 $data->customFields,
                 $companyId,
-                (bool) $data->invoiceSend
+                (bool) $data->invoiceSend,
+                $data->useCustomNumber
             );
         }
 
         $invoiceItems = $data['items'] ?? (is_array($items) ? $items : []);
         $invoiceTaxes = $data['taxes'] ?? $taxes;
         $customFields ??= $data['customFields'] ?? null;
+        $useCustomNumber = (bool) ($data['use_custom_number'] ?? false);
 
         return $this->persist(
             Arr::except($data, [
@@ -45,6 +50,7 @@ class CreateInvoice implements Action
                 'taxes',
                 'customFields',
                 'invoiceSend',
+                'use_custom_number',
                 'subject',
                 'body',
             ]),
@@ -52,7 +58,8 @@ class CreateInvoice implements Action
             $invoiceTaxes,
             $customFields,
             $data['company_id'] ?? null,
-            (bool) ($data['invoiceSend'] ?? false)
+            (bool) ($data['invoiceSend'] ?? false),
+            $useCustomNumber
         );
     }
 
@@ -62,10 +69,11 @@ class CreateInvoice implements Action
         iterable $taxes,
         iterable|object|null $customFields,
         int|string|null $companyId,
-        bool $send
+        bool $send,
+        bool $useCustomNumber
     ): Invoice {
-        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send): Invoice {
-            if ($companyId !== null && empty($payload['company_id'])) {
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send, $useCustomNumber): Invoice {
+            if ($companyId !== null) {
                 $payload['company_id'] = $companyId;
             }
 
@@ -73,16 +81,36 @@ class CreateInvoice implements Action
                 $payload['status'] = Invoice::STATUS_SENT;
             }
 
-            $invoice = Invoice::create($payload);
-
+            $invoiceModel = new Invoice();
             $serial = (new SerialNumberFormatter())
-                ->setModel($invoice)
-                ->setCompany($invoice->company_id)
-                ->setCustomer($invoice->customer_id)
+                ->setModel($invoiceModel)
+                ->setCompany($payload['company_id'] ?? null)
+                ->setCustomer($payload['customer_id'] ?? null)
                 ->setNextNumbers();
 
-            $invoice->sequence_number = $serial->nextSequenceNumber;
-            $invoice->customer_sequence_number = $serial->nextCustomerSequenceNumber;
+            if ($useCustomNumber) {
+                $invoiceNumber = $payload['invoice_number'] ?? null;
+
+                if ($invoiceNumber === null || $invoiceNumber === '') {
+                    throw ValidationException::withMessages([
+                        'invoice_number' => ['The invoice number field is required.'],
+                    ]);
+                }
+
+                if (Invoice::whereCompany($payload['company_id'])
+                    ->where('invoice_number', $invoiceNumber)
+                    ->exists()) {
+                    throw ValidationException::withMessages([
+                        'invoice_number' => ['The invoice number has already been taken.'],
+                    ]);
+                }
+            } else {
+                $payload['invoice_number'] = $serial->getNextNumber();
+            }
+
+            $payload['sequence_number'] = $serial->nextSequenceNumber;
+            $payload['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $invoice = Invoice::create($payload);
             $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
             $invoice->save();
 

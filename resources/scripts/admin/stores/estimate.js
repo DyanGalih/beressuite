@@ -120,14 +120,11 @@ export const useEstimateStore = (useWindow = false) => {
         })
       },
 
-      getNextNumber(params, setState = false) {
+      getNextNumber(params) {
         return new Promise((resolve, reject) => {
           axios
             .get(`/api/v1/next-number?key=estimate`, { params })
             .then((response) => {
-              if (setState) {
-                this.newEstimate.estimate_number = response.data.nextNumber
-              }
               resolve(response)
             })
             .catch((err) => {
@@ -489,19 +486,25 @@ export const useEstimateStore = (useWindow = false) => {
         }
       },
 
-      async fetchEstimateInitialSettings(isEdit) {
+      async fetchEstimateInitialSettings(isEdit, context = null) {
         const companyStore = useCompanyStore()
         const customerStore = useCustomerStore()
         const itemStore = useItemStore()
         const taxTypeStore = useTaxTypeStore()
-        const route = useRoute()
         const userStore = useUserStore()
+
+        // useRoute() resolves only while setup() is active, so a later caller
+        // must pass these values in rather than read them here.
+        const route = context ? null : useRoute()
+        const queryCustomer =
+          context?.queryCustomer ?? route?.query?.customer ?? null
+        const recordId = context?.recordId ?? route?.params?.id ?? null
 
         this.isFetchingInitialSettings = true
         this.newEstimate.selectedCurrency = companyStore.selectedCompanyCurrency
 
-        if (route.query.customer) {
-          let response = await customerStore.fetchCustomer(route.query.customer)
+        if (queryCustomer) {
+          let response = await customerStore.fetchCustomer(queryCustomer)
           this.newEstimate.customer = response.data.data
           this.newEstimate.customer_id = response.data.data.id
         }
@@ -530,7 +533,7 @@ export const useEstimateStore = (useWindow = false) => {
               .format('YYYY-MM-DD')
           }
         } else {
-          editActions = [this.fetchEstimate(route.params.id)]
+          editActions = [this.fetchEstimate(recordId)]
         }
 
         Promise.all([
@@ -541,17 +544,12 @@ export const useEstimateStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchEstimateTemplates(),
-          this.getNextNumber(),
           taxTypeStore.fetchTaxTypes({ limit: 'all' }),
           ...editActions,
         ])
-          .then(async ([res1, res2, res3, res4, res5, res6, res7]) => {
+          .then(async ([res1, res2, res3, res4, res5, res6]) => {
             // Create
             if (!isEdit) {
-              if (res4.data) {
-                this.newEstimate.estimate_number = res4.data.nextNumber
-              }
-
               this.setTemplate(this.templates[0].name)
               this.newEstimate.template_name = userStore.currentUserSettings
                 .default_estimate_template

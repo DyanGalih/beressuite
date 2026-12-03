@@ -36,6 +36,7 @@ class UpdateEstimate implements Action
                 'taxes',
                 'customFields',
                 'estimateSend',
+                'use_custom_number',
                 'subject',
                 'body',
             ]);

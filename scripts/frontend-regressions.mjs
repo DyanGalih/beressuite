@@ -746,4 +746,92 @@ assert.equal(
   'CI workflow must upload service worker and workbox scripts in frontend-build artifact'
 )
 
+const draftHelperFile = 'resources/scripts/helpers/use-document-draft.js'
+const draftHelperSource = await read(draftHelperFile)
+const draftFormFiles = [
+  'resources/scripts/admin/views/invoices/create/InvoiceCreate.vue',
+  'resources/scripts/admin/views/estimates/create/EstimateCreate.vue',
+  'resources/scripts/admin/views/recurring-invoices/create/RecurringInvoiceCreate.vue',
+  'resources/scripts/admin/views/payments/Create.vue',
+  'resources/scripts/admin/views/expenses/Create.vue',
+]
+
+// ponytail: this harness scans source text, so these assertions prove wiring and
+// the single-owner rule only. Whether a restored draft actually repopulates a
+// form, and whether tampered storage is filtered, still needs a browser pass.
+for (const file of draftFormFiles) {
+  const content = await read(file)
+  assert.equal(
+    content.includes('useDocumentDraft'),
+    true,
+    `${file} must persist drafts through the shared helper`,
+  )
+  assert.equal(
+    content.includes('discardDraft'),
+    true,
+    `${file} must expose a draft clear control`,
+  )
+  assert.equal(
+    content.includes("Ls.set('crater:draft") || content.includes('draft:key'),
+    false,
+    `${file} must not build or write draft keys itself`,
+  )
+}
+
+for (const file of scripts) {
+  if (file === draftHelperFile) {
+    continue
+  }
+  const content = await read(file)
+  assert.equal(
+    content.includes('crater:draft'),
+    false,
+    `${file} must not duplicate the draft key namespace owned by ${draftHelperFile}`,
+  )
+}
+
+assert.equal(
+  draftHelperSource.includes('${DRAFT_PREFIX}:${entity}:${mode}:${companyId}'),
+  true,
+  'draft keys must carry entity, mode, and company scope',
+)
+assert.equal(
+  draftHelperSource.includes('Object.assign(form, incoming)'),
+  true,
+  'draft restore must apply the sanitized payload',
+)
+assert.equal(
+  draftHelperSource.includes('Object.assign(form, stored.data)'),
+  false,
+  'draft restore must filter stored data before applying it',
+)
+assert.equal(
+  draftHelperSource.includes("'id',") &&
+    draftHelperSource.includes("'company_id',") &&
+    draftHelperSource.includes("'paid_status',"),
+  true,
+  'draft exclusions must keep server-owned identifiers out of stored payloads',
+)
+
+assert.equal(
+  draftHelperSource.includes('function pruneNested('),
+  true,
+  'draft filtering must recurse into nested objects and arrays',
+)
+assert.equal(
+  draftHelperSource.includes('payload[field] = pruneNested(value)'),
+  true,
+  'draft write path must prune nested server-owned values',
+)
+assert.equal(
+  draftHelperSource.includes('clean[field] = pruneNested(value)'),
+  true,
+  'draft read path must prune nested server-owned values',
+)
+assert.equal(
+  draftHelperSource.includes("key.split(':')[4] !== String(companyId)"),
+  true,
+  'draft keys must match the company segment positionally rather than by substring',
+)
+
 console.log('Frontend regression checks passed')

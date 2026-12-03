@@ -1,0 +1,586 @@
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { useDebounceFn } from '@vueuse/core'
+import Ls from '@/scripts/services/ls.js'
+import { useCompanyStore } from '@/scripts/admin/stores/company'
+
+const DRAFT_PREFIX = 'crater:draft'
+
+// ponytail: fixed retention window, not a CompanySetting. Upgrade path is a
+// per-company setting if a real data-retention requirement ever appears.
+const DRAFT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+const DRAFT_DEBOUNCE_MS = 800
+
+// ponytail: a fixed quiet period after a programmatic reset, not an event. The
+// initial-settings actions resolve before their inner Promise.all settles and
+// child editors fetch on their own schedule, so there is no single completion
+// signal to resume on. The upgrade path is explicit dirty marking from real
+// input events, which removes the timing assumption entirely.
+const DRAFT_RESUME_DELAY_MS = 1500
+
+// Values a draft must never carry, regardless of what a form object happens to
+// hold. An edit form receives the entire API resource through Object.assign, so
+// this guard also stops server-only fields from round-tripping as user input.
+const NEVER_DRAFT = [
+  'id',
+  'company_id',
+  'creator_id',
+  'unique_hash',
+  'paid_status',
+  'due_amount',
+  'sequence_number',
+  'created_at',
+  'updated_at',
+  'total',
+  'sub_total',
+  'tax',
+  'base_total',
+  'base_sub_total',
+  'base_tax',
+  'base_discount_val',
+  'base_due_amount',
+  'base_amount',
+  'currency',
+  'invoices',
+  'in_use',
+  'attachment_receipt',
+  'attachment_receipt_url',
+  'attachment_receipt_meta',
+  'receiptFiles',
+  'maxPayableAmount',
+]
+
+const NEVER_DRAFT_SET = new Set(NEVER_DRAFT)
+
+// Keys stripped from nested objects and arrays, such as a `customer` payload or
+// an `items` row. Deliberately narrower than NEVER_DRAFT: a row's `id` is the
+// client-generated key that CreateItems.vue relies on for its `:key` and for
+// updateItem(index), so removing it at depth would break restored rows.
+// ponytail: nested rows keep their `id`; the upgrade path is a per-entity nested
+// schema if a nested identifier ever becomes authoritative server-side.
+const NEVER_DRAFT_NESTED = [
+  'company_id',
+  'creator_id',
+  'unique_hash',
+  'sequence_number',
+  'paid_status',
+  'due_amount',
+  'base_total',
+  'base_sub_total',
+  'base_tax',
+  'base_discount_val',
+  'base_due_amount',
+  'base_amount',
+  'created_at',
+  'updated_at',
+  'attachment_receipt',
+  'attachment_receipt_url',
+  'attachment_receipt_meta',
+  'receiptFiles',
+  'in_use',
+]
+
+const NEVER_DRAFT_NESTED_SET = new Set(NEVER_DRAFT_NESTED)
+
+// Applied on both write and read, so stored drafts never carry tenant or derived
+// values at any depth and a tampered nested object cannot reintroduce them.
+function pruneNested(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => pruneNested(item))
+  }
+
+  // Date is an object whose keys are empty, so reducing it below would store an
+  // inert {} instead of the picker value. vue-flatpickr-component can emit one.
+  if (value instanceof Date) {
+    return value
+  }
+
+  if (value && typeof value === 'object' && !isBinary(value)) {
+    return Object.keys(value).reduce((acc, key) => {
+      if (NEVER_DRAFT_NESTED_SET.has(key)) {
+        return acc
+      }
+
+      acc[key] = pruneNested(value[key])
+
+      return acc
+    }, {})
+  }
+
+  return value
+}
+
+// The fields a user actually owns, per entity. Adding a field to a form means
+// adding it here too, and the visible symptom of forgetting is a value that is
+// simply not restored.
+export const DRAFTABLE_FIELDS = {
+  invoice: [
+    'use_custom_number',
+    'invoice_number',
+    'customer',
+    'customer_id',
+    'template_name',
+    'invoice_date',
+    'due_date',
+    'notes',
+    'reference_number',
+    'discount',
+    'discount_type',
+    'discount_val',
+    'tax_per_item',
+    'discount_per_item',
+    'sales_tax_type',
+    'sales_tax_address_type',
+    'exchange_rate',
+    'taxes',
+    'items',
+    'customFields',
+    'fields',
+    'selectedNote',
+    'selectedCurrency',
+  ],
+  estimate: [
+    'use_custom_number',
+    'estimate_number',
+    'customer',
+    'customer_id',
+    'template_name',
+    'estimate_date',
+    'expiry_date',
+    'notes',
+    'reference_number',
+    'discount',
+    'discount_type',
+    'discount_val',
+    'tax_per_item',
+    'discount_per_item',
+    'sales_tax_type',
+    'sales_tax_address_type',
+    'exchange_rate',
+    'items',
+    'taxes',
+    'customFields',
+    'fields',
+    'selectedNote',
+    'selectedCurrency',
+  ],
+  recurring_invoice: [
+    'use_custom_number',
+    'customer',
+    'customer_id',
+    'invoice_template_id',
+    'template_name',
+    'notes',
+    'discount',
+    'discount_type',
+    'discount_val',
+    'starts_at',
+    'next_invoice_date',
+    'status',
+    'send_automatically',
+    'frequency',
+    'limit_by',
+    'limit_count',
+    'limit_date',
+    'tax_per_item',
+    'discount_per_item',
+    'exchange_rate',
+    'items',
+    'taxes',
+    'customFields',
+    'fields',
+    'selectedNote',
+    'selectedFrequency',
+  ],
+  payment: [
+    'use_custom_number',
+    'payment_number',
+    'customer_id',
+    'selectedCustomer',
+    'invoice_id',
+    'payment_date',
+    'amount',
+    'payment_method_id',
+    'currency_id',
+    'exchange_rate',
+    'notes',
+    'customFields',
+    'fields',
+  ],
+  expense: [
+    'expense_category_id',
+    'expense_date',
+    'amount',
+    'notes',
+    'customer_id',
+    'currency_id',
+    'payment_method_id',
+    'selectedCurrency',
+    'customFields',
+    'fields',
+  ],
+}
+
+// A backend-generated document number must never return to a form as though the
+// user had entered it. Custom mode is the only state that makes the value the
+// user's own, and the number field is required alongside it.
+const NUMBER_FIELD = {
+  invoice: 'invoice_number',
+  estimate: 'estimate_number',
+  payment: 'payment_number',
+}
+
+function isBinary(value) {
+  return (
+    typeof File !== 'undefined' &&
+    value instanceof File
+  ) ||
+    (typeof Blob !== 'undefined' && value instanceof Blob)
+}
+
+function resolveCompanyId() {
+  // The server-hydrated store value is preferred: `selectedCompany` in storage is
+  // user-writable, so it is a fallback for an uninitialised session, not the
+  // authority for tenant identity.
+  try {
+    const { selectedCompany } = useCompanyStore()
+
+    if (selectedCompany?.id) {
+      return String(selectedCompany.id)
+    }
+  } catch {
+    // No active pinia instance outside a mounted application.
+  }
+
+  try {
+    return Ls.get('selectedCompany') || ''
+  } catch {
+    return ''
+  }
+}
+
+function buildKey({ entity, mode, companyId, scope }) {
+  const scopePart = scope ? `:${scope}` : ''
+
+  return `${DRAFT_PREFIX}:${entity}:${mode}:${companyId}${scopePart}`
+}
+
+function buildPayload(entity, form) {
+  const allowed = DRAFTABLE_FIELDS[entity]
+  const payload = {}
+
+  if (!Array.isArray(allowed) || !form) {
+    return payload
+  }
+
+  allowed.forEach((field) => {
+    if (NEVER_DRAFT_SET.has(field) || !(field in form)) {
+      return
+    }
+
+    if (field === NUMBER_FIELD[entity] && !form.use_custom_number) {
+      return
+    }
+
+    const value = form[field]
+
+    if (value === undefined || value === null || isBinary(value)) {
+      return
+    }
+
+    payload[field] = pruneNested(value)
+  })
+
+  return payload
+}
+
+// Stored data is untrusted input: anything with file access to the browser
+// profile, or any script on this origin, can rewrite a draft. The same allowlist
+// that bounds writes must bound reads, or a tampered key could place `id`,
+// `company_id`, or `status` into the submitted payload, and a `__proto__` key
+// would reach Object.assign and replace the form object's prototype.
+function sanitizeIncoming(entity, data) {
+  const allowed = DRAFTABLE_FIELDS[entity]
+  const clean = {}
+
+  if (!Array.isArray(allowed) || !data || typeof data !== 'object') {
+    return clean
+  }
+
+  Object.keys(data).forEach((field) => {
+    if (!allowed.includes(field) || NEVER_DRAFT_SET.has(field)) {
+      return
+    }
+
+    if (field === NUMBER_FIELD[entity] && data.use_custom_number !== true) {
+      return
+    }
+
+    const value = data[field]
+
+    if (value === undefined || value === null || isBinary(value)) {
+      return
+    }
+
+    clean[field] = pruneNested(value)
+  })
+
+  return clean
+}
+
+function readRaw(key) {
+  try {
+    const stored = Ls.get(key)
+
+    return stored ? JSON.parse(stored) : null
+  } catch {
+    return null
+  }
+}
+
+function writeRaw(key, value) {
+  try {
+    Ls.set(key, JSON.stringify(value))
+
+    return true
+  } catch {
+    // Private browsing and quota exhaustion must degrade to no persistence
+    // rather than throwing into a form the user is still typing in.
+    return false
+  }
+}
+
+function removeRaw(key) {
+  try {
+    Ls.remove(key)
+  } catch {
+    // Removal is best effort; a denied storage API leaves an inert key behind.
+  }
+}
+
+export function listDraftKeys(companyId) {
+  try {
+    const keys = []
+
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+
+      if (!key || !key.startsWith(`${DRAFT_PREFIX}:`)) {
+        continue
+      }
+
+      // The company id always sits at segment index 4. A substring match would
+      // also match a trailing scope segment, so clearing one company could
+      // delete another company's draft whose invoice id happened to match.
+      if (companyId && key.split(':')[4] !== String(companyId)) {
+        continue
+      }
+
+      keys.push(key)
+    }
+
+    return keys
+  } catch {
+    return []
+  }
+}
+
+export function clearAllDrafts(companyId = null) {
+  listDraftKeys(companyId).forEach(removeRaw)
+}
+
+/**
+ * Mirrors a transaction document form into browser storage so an interrupted
+ * session can be resumed, and owns restore, expiry, and clearing.
+ *
+ * Pinia stays the source of truth: this observes the store object and writes it
+ * out, and never becomes the place form state lives.
+ */
+export default function useDocumentDraft({
+  entity,
+  store,
+  formKey,
+  recordId = null,
+  scope = null,
+  isLoading = () => false,
+  onRestored = () => {},
+} = {}) {
+  const companyId = resolveCompanyId()
+  const mode = recordId ? String(recordId) : 'new'
+  const key = buildKey({ entity, mode, companyId, scope })
+  const hasDraft = ref(false)
+  const dirty = ref(false)
+
+  // Nothing is persisted until a real edit is observed, so an untouched form
+  // stores no draft and the clear control stays disabled.
+  // Programmatic writes must not count as user edits. Child editors replace
+  // parts of the form object during their own initialization — for example
+  // CreateCustomFields.vue assigns freshly fetched definitions into
+  // customFields — and resetCurrentInvoice() swaps in a brand new stub object.
+  // A deep watcher sees both as changes, which re-created the draft that
+  // clear() had just removed and stored a draft for a form nobody had typed
+  // into yet. Callers wrap those writes in suspend()/resume().
+  let baseline = null
+  const suspended = ref(false)
+
+  const suspend = () => {
+    suspended.value = true
+    dirty.value = false
+  }
+
+  const resume = () => {
+    suspended.value = false
+    captureBaseline()
+  }
+
+  const persist = () => {
+    const form = store?.[formKey]
+
+    if (!companyId || !form || !dirty.value || suspended.value) {
+      return
+    }
+
+    const payload = buildPayload(entity, form)
+    const serialized = JSON.stringify(payload)
+
+    // A write identical to the baseline is not a user edit. This catches the
+    // late child-component initializations that finish after loading settles,
+    // which otherwise store a draft for a form nobody has typed into.
+    if (serialized === baseline) {
+      return
+    }
+
+    writeRaw(key, { savedAt: Date.now(), data: payload })
+    hasDraft.value = true
+  }
+
+  const captureBaseline = () => {
+    const form = store?.[formKey]
+    baseline = form ? JSON.stringify(buildPayload(entity, form)) : null
+  }
+
+  const persistDebounced = useDebounceFn(persist, DRAFT_DEBOUNCE_MS)
+  let stopWatcher = null
+
+  const start = () => {
+    if (stopWatcher) {
+      return
+    }
+
+    captureBaseline()
+
+    stopWatcher = watch(
+      () => store?.[formKey],
+      () => {
+        // Data written while the form is still loading belongs to the server,
+        // not to the user, so it must not be captured as a draft. The same
+        // applies while a caller is deliberately rewriting the form.
+        if (isLoading() || suspended.value) {
+          return
+        }
+
+        dirty.value = true
+        persistDebounced()
+      },
+      { deep: true }
+    )
+
+    window.addEventListener('beforeunload', persist)
+    onBeforeUnmount(() => {
+      persist()
+      stopWatcher?.()
+      stopWatcher = null
+      window.removeEventListener('beforeunload', persist)
+    })
+  }
+
+  const restore = ({ serverUpdatedAt = null } = {}) => {
+    if (!companyId) {
+      return false
+    }
+
+    const stored = readRaw(key)
+
+    if (!stored?.data) {
+      return false
+    }
+
+    const age = Date.now() - Number(stored.savedAt || 0)
+
+    if (!Number.isFinite(age) || age > DRAFT_RETENTION_MS) {
+      removeRaw(key)
+
+      return false
+    }
+
+    // An edit draft that predates the record's own last change is stale: the
+    // server wins and the draft is dropped rather than merged.
+    if (recordId && serverUpdatedAt) {
+      const serverTime = new Date(serverUpdatedAt).getTime()
+
+      if (Number.isFinite(serverTime) && Number(stored.savedAt) < serverTime) {
+        removeRaw(key)
+
+        return false
+      }
+    }
+
+    const form = store?.[formKey]
+    const incoming = sanitizeIncoming(entity, stored.data)
+
+    if (!form || Object.keys(incoming).length === 0) {
+      removeRaw(key)
+
+      return false
+    }
+
+    // A tampered draft can pair a customer object with a different customer id.
+    // Neither can be trusted, so both are dropped and the user re-selects.
+    if (
+      incoming.customer &&
+      incoming.customer_id &&
+      incoming.customer.id !== incoming.customer_id
+    ) {
+      delete incoming.customer
+      delete incoming.customer_id
+    }
+
+    Object.assign(form, incoming)
+    hasDraft.value = true
+    dirty.value = true
+    captureBaseline()
+    onRestored(stored)
+
+    return true
+  }
+
+  const clear = () => {
+    removeRaw(key)
+    hasDraft.value = false
+    dirty.value = false
+  }
+
+  // Runs a programmatic form rewrite — clear, reset, re-seed — without letting
+  // the resulting mutations look like user edits, then re-baselines once the
+  // form has settled.
+  const withSuppressedWrite = (applyChanges) => {
+    suspend()
+    hasDraft.value = false
+
+    try {
+      applyChanges()
+    } finally {
+      setTimeout(resume, DRAFT_RESUME_DELAY_MS)
+    }
+  }
+
+  return {
+    start,
+    restore,
+    clear,
+    suspend,
+    resume,
+    withSuppressedWrite,
+    hasDraft,
+    key,
+  }
+}

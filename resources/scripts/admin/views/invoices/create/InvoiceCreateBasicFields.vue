@@ -39,12 +39,28 @@
         :label="$t('invoices.invoice_number')"
         :content-loading="isLoading"
         :error="v.invoice_number.$error && v.invoice_number.$errors[0].$message"
-        required
+        :required="isEdit || invoiceStore.newInvoice.use_custom_number"
+        :help-text="
+          isEdit
+            ? ''
+            : $t(
+                invoiceStore.newInvoice.use_custom_number
+                  ? 'invoices.custom_number_help'
+                  : 'invoices.automatic_number_help'
+              )
+        "
       >
         <BaseInput
           v-model="invoiceStore.newInvoice.invoice_number"
           :content-loading="isLoading"
+          :disabled="!isEdit && !invoiceStore.newInvoice.use_custom_number"
           @input="v.invoice_number.$touch()"
+        />
+        <BaseCheckbox
+          v-if="!isEdit"
+          v-model="invoiceStore.newInvoice.use_custom_number"
+          class="mt-2"
+          :label="$t('invoices.use_custom_number')"
         />
       </BaseInputGroup>
 

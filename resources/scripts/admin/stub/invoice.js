@@ -6,6 +6,7 @@ export default function () {
   return {
     id: null,
     invoice_number: '',
+    use_custom_number: false,
     customer: null,
     customer_id: null,
     template_name: null,

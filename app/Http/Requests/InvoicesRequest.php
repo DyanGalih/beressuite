@@ -21,6 +21,10 @@ class InvoicesRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
+            'use_custom_number' => [
+                'sometimes',
+                'boolean',
+            ],
             'invoice_date' => [
                 'required',
             ],
@@ -29,10 +33,6 @@ class InvoicesRequest extends FormRequest
             ],
             'customer_id' => [
                 'required',
-            ],
-            'invoice_number' => [
-                'required',
-                Rule::unique('invoices')->where('company_id', $this->header('company'))
             ],
             'exchange_rate' => [
                 'nullable'
@@ -89,9 +89,20 @@ class InvoicesRequest extends FormRequest
             };
         }
 
+        if ($this->isMethod('POST') && $this->boolean('use_custom_number')) {
+            $rules['invoice_number'] = [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('invoices')->where('company_id', $this->header('company')),
+            ];
+        }
+
         if ($this->isMethod('PUT')) {
             $rules['invoice_number'] = [
                 'required',
+                'string',
+                'max:255',
                 Rule::unique('invoices')
                     ->ignore($this->route('invoice')->id)
                     ->where('company_id', $this->header('company')),

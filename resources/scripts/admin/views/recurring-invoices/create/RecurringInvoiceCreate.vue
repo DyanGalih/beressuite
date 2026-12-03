@@ -48,6 +48,16 @@
           </router-link>
 
           <BaseButton
+            variant="primary-outline"
+            type="button"
+            class="mr-3"
+            :disabled="!hasDraft"
+            @click="discardDraft"
+          >
+            {{ $t('general.clear_draft') }}
+          </BaseButton>
+
+          <BaseButton
             :loading="isSaving"
             :disabled="isSaving"
             variant="primary"
@@ -166,6 +176,8 @@ import { useCustomerStore } from '@/scripts/admin/stores/customer'
 import SelectTemplateModal from '@/scripts/admin/components/modal-components/SelectTemplateModal.vue'
 import TaxTypeModal from '@/scripts/admin/components/modal-components/TaxTypeModal.vue'
 import ItemModal from '@/scripts/admin/components/modal-components/ItemModal.vue'
+import useDocumentDraft from '@/scripts/helpers/use-document-draft'
+import { useDialogStore } from '@/scripts/stores/dialog'
 
 const recurringInvoiceStore = useRecurringInvoiceStore()
 const companyStore = useCompanyStore()
@@ -173,6 +185,7 @@ const customFieldStore = useCustomFieldStore()
 const moduleStore = useModuleStore()
 const modalStore = useModalStore()
 const customerStore = useCustomerStore()
+const dialogStore = useDialogStore()
 const recurringInvoiceValidationScope = 'newRecurringInvoice'
 const notificationStore = useNotificationStore()
 const { t } = useI18n()
@@ -265,6 +278,66 @@ recurringInvoiceStore.fetchRecurringInvoiceInitialSettings(isEdit.value)
 customFieldStore.resetCustomFields()
 v$.value.$reset
 
+const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
+  entity: 'recurring_invoice',
+  store: recurringInvoiceStore,
+  formKey: 'newRecurringInvoice',
+  recordId: isEdit.value ? route.params.id : null,
+  isLoading: () => isLoadingContent.value,
+})
+
+// Restore must follow loading, or the fetched record overwrites the draft.
+watch(
+  isLoadingContent,
+  (loading) => {
+    if (loading) {
+      return
+    }
+
+    const draftSource = recurringInvoiceStore.newRecurringInvoice
+
+    if (restore({ serverUpdatedAt: draftSource.updated_at })) {
+      notificationStore.showNotification({
+        type: 'success',
+        message: t('general.draft_restored'),
+      })
+    }
+
+    start()
+  },
+  { immediate: true }
+)
+
+function discardDraft() {
+  dialogStore
+    .openDialog({
+      title: t('general.are_you_sure'),
+      message: t('general.draft_clear_confirm'),
+      yesLabel: t('general.ok'),
+      noLabel: t('general.cancel'),
+      variant: 'danger',
+      size: 'lg',
+      hideNoButton: false,
+    })
+    .then((confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
+      withSuppressedWrite(() => {
+        clear()
+        recurringInvoiceStore.resetCurrentRecurringInvoice()
+        recurringInvoiceStore.fetchRecurringInvoiceInitialSettings(
+          isEdit.value,
+          {
+            queryCustomer: route.query.customer ?? null,
+            recordId: route.params.id ?? null,
+          }
+        )
+      })
+    })
+}
+
 watch(
   () => recurringInvoiceStore.newRecurringInvoice.customer,
   (newVal) => {
@@ -308,6 +381,7 @@ async function submitForm() {
       .updateRecurringInvoice(data)
       .then((res) => {
         if (res.data.data) {
+          clear()
           router.push(`/admin/recurring-invoices/${res.data.data.id}/view`)
         }
         isSaving.value = false
@@ -335,6 +409,7 @@ function submitCreate(data) {
     .addRecurringInvoice(data)
     .then((res) => {
       if (res.data.data) {
+        clear()
         router.push(`/admin/recurring-invoices/${res.data.data.id}/view`)
       }
       isSaving.value = false

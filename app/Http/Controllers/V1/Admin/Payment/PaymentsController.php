@@ -64,14 +64,16 @@ class PaymentsController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(PaymentRequest $request): PaymentResource
+    public function store(PaymentRequest $request): PaymentResource|JsonResponse
     {
         $this->authorize('create', Payment::class);
 
         $data = PaymentData::fromRequest($request);
         $payment = (new CreatePayment())($data, $request->header('company'));
 
-        return new PaymentResource($payment);
+        return (new PaymentResource($payment))
+            ->response()
+            ->setStatusCode(201);
     }
 
     /**

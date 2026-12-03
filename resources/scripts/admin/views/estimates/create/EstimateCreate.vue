@@ -50,6 +50,16 @@
           </router-link>
 
           <BaseButton
+            variant="primary-outline"
+            type="button"
+            class="mr-3"
+            :disabled="!hasDraft"
+            @click="discardDraft"
+          >
+            {{ $t('general.clear_draft') }}
+          </BaseButton>
+
+          <BaseButton
             :loading="isSaving"
             :disabled="isSaving"
             :content-loading="isLoadingContent"
@@ -163,11 +173,16 @@ import SelectTemplateModal from '@/scripts/admin/components/modal-components/Sel
 import TaxTypeModal from '@/scripts/admin/components/modal-components/TaxTypeModal.vue'
 import ItemModal from '@/scripts/admin/components/modal-components/ItemModal.vue'
 import SalesTax from '@/scripts/admin/components/estimate-invoice-common/SalesTax.vue'
+import useDocumentDraft from '@/scripts/helpers/use-document-draft'
+import { useDialogStore } from '@/scripts/stores/dialog'
+import { useNotificationStore } from '@/scripts/stores/notification'
 
 const estimateStore = useEstimateStore()
 const moduleStore = useModuleStore()
 const companyStore = useCompanyStore()
 const customFieldStore = useCustomFieldStore()
+const dialogStore = useDialogStore()
+const notificationStore = useNotificationStore()
 const { t } = useI18n()
 
 const estimateValidationScope = 'newEstimate'
@@ -205,7 +220,10 @@ const rules = {
     required: helpers.withMessage(t('validation.required'), required),
   },
   estimate_number: {
-    required: helpers.withMessage(t('validation.required'), required),
+    required: helpers.withMessage(
+      t('validation.required'),
+      requiredIf(() => isEdit.value || estimateStore.newEstimate.use_custom_number)
+    ),
   },
   reference_number: {
     maxLength: helpers.withMessage(
@@ -248,6 +266,61 @@ customFieldStore.resetCustomFields()
 v$.value.$reset
 estimateStore.fetchEstimateInitialSettings(isEdit.value)
 
+const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
+  entity: 'estimate',
+  store: estimateStore,
+  formKey: 'newEstimate',
+  recordId: isEdit.value ? route.params.id : null,
+  isLoading: () => isLoadingContent.value,
+})
+
+// Restore must follow loading, or the fetched record overwrites the draft.
+watch(
+  isLoadingContent,
+  (loading) => {
+    if (loading) {
+      return
+    }
+
+    if (restore({ serverUpdatedAt: estimateStore.newEstimate.updated_at })) {
+      notificationStore.showNotification({
+        type: 'success',
+        message: t('general.draft_restored'),
+      })
+    }
+
+    start()
+  },
+  { immediate: true }
+)
+
+function discardDraft() {
+  dialogStore
+    .openDialog({
+      title: t('general.are_you_sure'),
+      message: t('general.draft_clear_confirm'),
+      yesLabel: t('general.ok'),
+      noLabel: t('general.cancel'),
+      variant: 'danger',
+      size: 'lg',
+      hideNoButton: false,
+    })
+    .then((confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
+      withSuppressedWrite(() => {
+        clear()
+        estimateStore.resetCurrentEstimate()
+        estimateStore.fetchEstimateInitialSettings(isEdit.value, {
+          queryCustomer: route.query.customer ?? null,
+          recordId: route.params.id ?? null,
+        })
+      })
+    })
+}
+
 async function submitForm() {
   v$.value.$touch()
 
@@ -272,6 +345,7 @@ async function submitForm() {
     let res = await action(data)
 
     if (res.data.data) {
+      clear()
       router.push(`/admin/estimates/${res.data.data.id}/view`)
     }
   } catch {
