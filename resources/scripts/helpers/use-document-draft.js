@@ -185,6 +185,7 @@ export const DRAFTABLE_FIELDS = {
     'tax_per_item',
     'discount_per_item',
     'exchange_rate',
+    'currency_id',
     'items',
     'taxes',
     'customFields',

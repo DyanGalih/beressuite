@@ -177,6 +177,7 @@ import SalesTax from '@/scripts/admin/components/estimate-invoice-common/SalesTa
 import useDocumentDraft from '@/scripts/helpers/use-document-draft'
 import { useDialogStore } from '@/scripts/stores/dialog'
 import { useNotificationStore } from '@/scripts/stores/notification'
+import { useDraftStore } from '@/scripts/stores/draft'
 
 const estimateStore = useEstimateStore()
 const moduleStore = useModuleStore()
@@ -184,6 +185,7 @@ const companyStore = useCompanyStore()
 const customFieldStore = useCustomFieldStore()
 const dialogStore = useDialogStore()
 const notificationStore = useNotificationStore()
+const draftStore = useDraftStore()
 const { t } = useI18n()
 
 const estimateValidationScope = 'newEstimate'
@@ -253,6 +255,12 @@ const v$ = useVuelidate(
 watch(
   () => estimateStore.newEstimate.customer,
   (newVal) => {
+    // A draft restores customer and selectedCurrency together, so deriving the
+    // currency from the customer here would discard a currency the user chose.
+    if (draftStore.isRestoring) {
+      return
+    }
+
     if (newVal && newVal.currency) {
       estimateStore.newEstimate.selectedCurrency = newVal.currency
     } else {

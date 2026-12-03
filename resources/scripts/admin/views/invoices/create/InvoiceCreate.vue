@@ -177,6 +177,7 @@ import SalesTax from '@/scripts/admin/components/estimate-invoice-common/SalesTa
 import useDocumentDraft from '@/scripts/helpers/use-document-draft'
 import { useDialogStore } from '@/scripts/stores/dialog'
 import { useNotificationStore } from '@/scripts/stores/notification'
+import { useDraftStore } from '@/scripts/stores/draft'
 
 const invoiceStore = useInvoiceStore()
 const companyStore = useCompanyStore()
@@ -184,6 +185,7 @@ const customFieldStore = useCustomFieldStore()
 const moduleStore = useModuleStore()
 const dialogStore = useDialogStore()
 const notificationStore = useNotificationStore()
+const draftStore = useDraftStore()
 const { t } = useI18n()
 let route = useRoute()
 let router = useRouter()
@@ -320,6 +322,12 @@ function discardDraft() {
 watch(
   () => invoiceStore.newInvoice.customer,
   (newVal) => {
+    // A draft restores customer and selectedCurrency together, so deriving the
+    // currency from the customer here would discard a currency the user chose.
+    if (draftStore.isRestoring) {
+      return
+    }
+
     if (newVal && newVal.currency) {
       invoiceStore.newInvoice.selectedCurrency = newVal.currency
     } else {

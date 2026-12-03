@@ -103,6 +103,12 @@ const isCurrencyDiffrent = computed(() => {
 watch(
   () => props.store[props.storeProp].customer,
   (v) => {
+    // A draft restores customer and currency_id together; deriving the currency
+    // from the customer here would discard a currency the user had chosen.
+    if (draftStore.isRestoring) {
+      return
+    }
+
     setCustomerCurrency(v)
   },
   { deep: true }

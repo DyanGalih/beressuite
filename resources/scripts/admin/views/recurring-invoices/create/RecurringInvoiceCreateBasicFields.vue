@@ -184,6 +184,7 @@
 import { useGlobalStore } from '@/scripts/admin/stores/global'
 import { useDebounceFn } from '@vueuse/core'
 import { useRecurringInvoiceStore } from '@/scripts/admin/stores/recurring-invoice'
+import { useDraftStore } from '@/scripts/stores/draft'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
@@ -206,6 +207,7 @@ const props = defineProps({
 
 const route = useRoute()
 const recurringInvoiceStore = useRecurringInvoiceStore()
+const draftStore = useDraftStore()
 const globalStore = useGlobalStore()
 
 const isLoadingNextDate = ref(false)
@@ -234,7 +236,13 @@ const getStatusOptions = computed(() => {
 watch(
   () => recurringInvoiceStore.newRecurringInvoice.selectedFrequency,
   (newValue) => {
-    if (!recurringInvoiceStore.isFetchingInitialSettings) {
+    // Draft restoration happens after initial settings finish loading, so that
+    // flag alone does not cover it: without this, restoring a CUSTOM schedule
+    // resets frequency to null and discards the restored cron expression.
+    if (
+      !recurringInvoiceStore.isFetchingInitialSettings &&
+      !draftStore.isRestoring
+    ) {
       if (newValue && newValue.value !== 'CUSTOM') {
         recurringInvoiceStore.newRecurringInvoice.frequency = newValue.value
       } else {
