@@ -10,6 +10,7 @@ use App\Http\Requests\ProfileRequest;
 use App\Http\Resources\CompanyResource;
 use App\Http\Resources\UserResource;
 use App\Models\Company;
+use App\Models\Invoice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -45,6 +46,8 @@ class CompanyController extends Controller
 
         $company->address()->updateOrCreate(['company_id' => $company->id], $request->address);
 
+        Invoice::flushCompanyDetailCachesAfterCommit($company->id);
+
         $company->load('address.country');
 
         return new CompanyResource($company);
@@ -71,6 +74,10 @@ class CompanyController extends Controller
                     ->usingFileName($data->name)
                     ->toMediaCollection('logo');
             }
+        }
+
+        if ($company) {
+            Invoice::flushCompanyDetailCachesAfterCommit($company->id);
         }
 
         return response()->json([

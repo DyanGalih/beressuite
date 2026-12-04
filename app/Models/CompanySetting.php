@@ -125,25 +125,7 @@ class CompanySetting extends Model implements AuditableContract
             'carbon_date_format',
             'moment_date_format',
         ]) !== []) {
-            $targets = [];
-
-            foreach (Invoice::whereCompany($company_id)->pluck('id') as $invoiceId) {
-                $targets[] = [
-                    'entity' => 'invoice',
-                    'company_id' => $company_id,
-                    'id' => $invoiceId,
-                ];
-            }
-
-            foreach (Payment::whereCompany($company_id)->pluck('id') as $paymentId) {
-                $targets[] = [
-                    'entity' => 'payment',
-                    'company_id' => $company_id,
-                    'id' => $paymentId,
-                ];
-            }
-
-            Invoice::flushDetailCacheTargetsAfterCommit($targets);
+            Invoice::flushCompanyDetailCachesAfterCommit($company_id);
         }
     }
 

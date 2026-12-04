@@ -101,4 +101,83 @@ class CustomField extends Model
     {
         $query->where('custom_fields.model_type', $type);
     }
+
+    /**
+     * @return array<int, array{entity: string, company_id: int|string, id: int|string}>
+     */
+    public function detailCacheTargets(): array
+    {
+        if ($this->company_id === null) {
+            return [];
+        }
+
+        $targets = [];
+        $grouped = $this->customFieldValues()
+            ->where('company_id', $this->company_id)
+            ->get(['custom_field_valuable_type', 'custom_field_valuable_id'])
+            ->groupBy('custom_field_valuable_type');
+
+        $invoiceIds = $grouped->get(Invoice::class, collect())->pluck('custom_field_valuable_id')->all();
+
+        $invoiceItemIds = $grouped->get(InvoiceItem::class, collect())->pluck('custom_field_valuable_id')->all();
+        if ($invoiceItemIds !== []) {
+            $invoiceIds = array_merge(
+                $invoiceIds,
+                InvoiceItem::where('company_id', $this->company_id)
+                    ->whereIn('id', $invoiceItemIds)
+                    ->pluck('invoice_id')
+                    ->all()
+            );
+        }
+
+        $itemIds = $grouped->get(Item::class, collect())->pluck('custom_field_valuable_id')->all();
+        if ($itemIds !== []) {
+            $invoiceIds = array_merge(
+                $invoiceIds,
+                InvoiceItem::where('company_id', $this->company_id)
+                    ->whereIn('item_id', $itemIds)
+                    ->pluck('invoice_id')
+                    ->all()
+            );
+        }
+
+        $customerIds = $grouped->get(Customer::class, collect())->pluck('custom_field_valuable_id')->all();
+        if ($customerIds !== []) {
+            $invoiceIds = array_merge(
+                $invoiceIds,
+                Invoice::whereCompany($this->company_id)
+                    ->whereIn('customer_id', $customerIds)
+                    ->pluck('id')
+                    ->all()
+            );
+
+            foreach (Payment::whereCompany($this->company_id)->whereIn('customer_id', $customerIds)->pluck('id') as $paymentId) {
+                $targets[] = [
+                    'entity' => 'payment',
+                    'company_id' => $this->company_id,
+                    'id' => $paymentId,
+                ];
+            }
+        }
+
+        $invoiceIds = array_values(array_unique(array_filter($invoiceIds)));
+        if ($invoiceIds !== []) {
+            $targets = array_merge(
+                $targets,
+                Invoice::detailCacheTargetsForInvoices(
+                    Invoice::whereCompany($this->company_id)->whereIn('id', $invoiceIds)->get(['id', 'company_id'])
+                )
+            );
+        }
+
+        foreach ($grouped->get(Payment::class, collect())->pluck('custom_field_valuable_id') as $paymentId) {
+            $targets[] = [
+                'entity' => 'payment',
+                'company_id' => $this->company_id,
+                'id' => $paymentId,
+            ];
+        }
+
+        return $targets;
+    }
 }

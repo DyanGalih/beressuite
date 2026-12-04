@@ -804,6 +804,42 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
         ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
 
+    // 6d. CompanyController::updateCompany flushes cached invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    putJson('api/v1/company', [
+        'name' => 'Updated Company Name',
+        'address' => ['country_id' => 1],
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6e. CustomFieldsController::update and destroy flush affected invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    putJson("api/v1/custom-fields/{$customField->id}", [
+        'name' => $customField->name,
+        'label' => 'Updated CF Label',
+        'type' => $customField->type,
+        'model_type' => $customField->model_type,
+        'order' => $customField->order ?? 1,
+        'is_required' => false,
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    $this->deleteJson("api/v1/custom-fields/{$customField->id}")->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
     // 7. DeleteInvoices flushes standalone invoice cache after removing linked payment.
     \App\Models\Payment::where('id', $linkedPayment->id)->delete();
     getJson("api/v1/invoices/{$invoice->id}")->assertOk();

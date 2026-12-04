@@ -85,6 +85,29 @@ class Invoice extends Model implements HasMedia, AuditableContract
         return $targets;
     }
 
+    public static function flushCompanyDetailCachesAfterCommit(int|string $companyId): void
+    {
+        $targets = [];
+
+        foreach (static::whereCompany($companyId)->pluck('id') as $invoiceId) {
+            $targets[] = [
+                'entity' => 'invoice',
+                'company_id' => $companyId,
+                'id' => $invoiceId,
+            ];
+        }
+
+        foreach (Payment::whereCompany($companyId)->pluck('id') as $paymentId) {
+            $targets[] = [
+                'entity' => 'payment',
+                'company_id' => $companyId,
+                'id' => $paymentId,
+            ];
+        }
+
+        static::flushDetailCacheTargetsAfterCommit($targets);
+    }
+
     public const STATUS_DRAFT = 'DRAFT';
     public const STATUS_SENT = 'SENT';
     public const STATUS_VIEWED = 'VIEWED';
