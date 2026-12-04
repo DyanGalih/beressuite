@@ -65,6 +65,10 @@ return [
     |
     */
     'exact_route_map' => [
+        // Login issues a company-pinned token, and pinned tokens are resolved
+        // through this map instead of taking the wildcard early return, so the
+        // credential-check route needs an explicit entry or it fails closed.
+        'auth/check' => ['read' => 'profile:read'],
         'date/formats' => ['read' => 'company:read'],
         'openapi.yaml' => ['read' => 'company:read'],
         'company/mail/config' => [],

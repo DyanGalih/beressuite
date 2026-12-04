@@ -166,3 +166,27 @@ test('mobile auth check endpoint reports authentication status', function () {
         ->getJson('/api/v1/auth/check');
     $response->assertOk();
 });
+
+test('login-issued bearer token can reach the auth check endpoint', function () {
+    $user = User::factory()->create([
+        'email' => 'bearer-check@example.com',
+        'password' => 'secret1234',
+    ]);
+    $company = Company::create(['name' => 'Bearer Co', 'slug' => 'bearer-co']);
+    $user->companies()->attach($company->id);
+
+    $login = postJson('/api/v1/auth/login', [
+        'username' => 'bearer-check@example.com',
+        'password' => 'secret1234',
+        'device_name' => 'TestDevice',
+        'company' => $company->id,
+    ])->assertOk();
+
+    // Sanctum::actingAs never builds a PersonalAccessToken, so the ability
+    // middleware returns early and cannot catch an unmapped route. A real login
+    // token is company-pinned and therefore resolves through the route map.
+    $this->withHeaders([
+        'Authorization' => 'Bearer '.$login->json('token'),
+        'company' => $company->id,
+    ])->getJson('/api/v1/auth/check')->assertOk();
+});
