@@ -25,7 +25,13 @@ class CreateInvoice implements Action
     ): Invoice {
         if ($data instanceof InvoiceData) {
             $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
-            $payload = Arr::except($data->rawPayload, ['use_custom_number']);
+            $payload = Arr::except($data->rawPayload, [
+                'customFields',
+                'invoiceSend',
+                'subject',
+                'use_custom_number',
+                'body',
+            ]);
             $payload['invoice_number'] = $data->invoice_number;
 
             return $this->persist(

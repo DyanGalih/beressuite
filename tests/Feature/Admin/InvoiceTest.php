@@ -59,6 +59,38 @@ test('create invoice', function () {
     ]);
 });
 
+test('create invoice persists custom fields without mass assigning transport data', function () {
+    $customField = CustomField::factory()->create([
+        'company_id' => User::find(1)->companies()->first()->id,
+        'model_type' => 'Invoice',
+        'type' => 'Input',
+    ]);
+    $invoice = Invoice::factory()->raw([
+        'taxes' => [[
+            ...Tax::factory()->raw(),
+            'DASHBOARD' => true,
+        ]],
+        'items' => [[
+            ...InvoiceItem::factory()->raw(),
+            'index' => 0,
+        ]],
+        'customFields' => [
+            [
+                'id' => $customField->id,
+                'value' => 'Invoice custom value',
+            ],
+        ],
+    ]);
+
+    $response = postJson('api/v1/invoices', $invoice)->assertCreated();
+    $createdInvoice = Invoice::findOrFail($response->json('data.id'));
+
+    expect($createdInvoice->fields()
+        ->where('custom_field_id', $customField->id)
+        ->where('string_answer', 'Invoice custom value')
+        ->exists())->toBeTrue();
+});
+
 test('create invoice keeps the JSON validation error shape', function () {
     postJson('api/v1/invoices', ['use_custom_number' => true])
         ->assertUnprocessable()
