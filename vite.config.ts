@@ -71,6 +71,8 @@ export default defineConfig({
     ],
     server: {
         watch: {
+            // shortcut: Linux polling uses more CPU than native watching; remove after raising the inotify limit.
+            usePolling: process.platform === 'linux',
             ignored: [
                 '**/.env/**',
                 '**/vendor/**',
