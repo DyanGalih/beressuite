@@ -453,6 +453,19 @@ assert.equal(
 )
 
 const invoiceStoreSource = await read('resources/scripts/admin/stores/invoice.js')
+const invoiceCreatePost = invoiceStoreSource.match(
+  /\.post\(\s*['"]\/api\/v1\/invoices['"][\s\S]*?\n\s*\.then/,
+)?.[0]
+assert.match(
+  invoiceCreatePost ?? '',
+  /JSON\.stringify\(data\)/,
+  'Invoice create must serialize the root payload as JSON before sending it',
+)
+assert.match(
+  invoiceCreatePost ?? '',
+  /['"]Content-Type['"]\s*:\s*['"]application\/json['"]/,
+  'Invoice create must declare its JSON media type at the request boundary',
+)
 assert.equal(
   invoiceStoreSource.includes('/api/v1/invoices/export'),
   true,
