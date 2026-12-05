@@ -840,6 +840,21 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
         ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
 
+    // 6f. PaymentMethodsController::update rename flushes cached payment detail payloads.
+    //     (PaymentFactory defaults payment_method_id to PaymentMethod::find(1), possibly
+    //     another company, so this fixture is created explicitly company-scoped.)
+    $flushMethod = \App\Models\PaymentMethod::factory()->create(['company_id' => $company->id, 'name' => 'Cache Flush Method']);
+    $methodPayment = \App\Models\Payment::factory()->create([
+        'company_id' => $company->id, 'customer_id' => $customer->id, 'payment_method_id' => $flushMethod->id,
+    ]);
+    $methodPayAdminKey = \App\Models\Payment::detailCacheKey('admin', $company->id, $methodPayment->id);
+    $methodPayCustKey = \App\Models\Payment::detailCacheKey('customer', $company->id, $methodPayment->id);
+    getJson("api/v1/payments/{$methodPayment->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($methodPayCustKey, ['id' => $methodPayment->id], 900);
+    putJson("api/v1/payment-methods/{$flushMethod->id}", ['name' => 'Renamed Cache Method'])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($methodPayCustKey))->toBeNull();
+
     // 7. DeleteInvoices flushes standalone invoice cache after removing linked payment.
     \App\Models\Payment::where('id', $linkedPayment->id)->delete();
     getJson("api/v1/invoices/{$invoice->id}")->assertOk();
