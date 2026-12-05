@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CustomFieldRequest;
 use App\Http\Resources\CustomFieldResource;
 use App\Models\CustomField;
+use App\Models\Invoice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -48,6 +49,8 @@ class CustomFieldsController extends Controller
 
         $customField->update($request->getUpdateCustomFieldPayload());
 
+        Invoice::flushDetailCacheTargetsAfterCommit($customField->detailCacheTargets());
+
         return new CustomFieldResource($customField);
     }
 
@@ -55,11 +58,15 @@ class CustomFieldsController extends Controller
     {
         $this->authorize('delete', $customField);
 
+        $targets = $customField->detailCacheTargets();
+
         if ($customField->customFieldValues()->exists()) {
             $customField->customFieldValues()->delete();
         }
 
         $customField->forceDelete();
+
+        Invoice::flushDetailCacheTargetsAfterCommit($targets);
 
         return response()->json([
             'success' => true,

@@ -19,10 +19,19 @@ services:
       DB_DATABASE: ${DB_DATABASE:-beressuite}
       DB_USERNAME: ${DB_USERNAME:-beressuite}
       DB_PASSWORD: ${DB_PASSWORD:-secret}
+      CACHE_DRIVER: ${CACHE_DRIVER:-redis}
+      CACHE_DETAIL_STORE: ${CACHE_DETAIL_STORE:-redis}
+      CACHE_DETAIL_TTL: ${CACHE_DETAIL_TTL:-900}
+      REDIS_HOST: beressuite-redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret}
     networks:
       - beressuite-network
     depends_on:
-      - beressuite-db
+      beressuite-db:
+        condition: service_started
+      beressuite-redis:
+        condition: service_healthy
 
   beressuite-web:
     image: nginx:1.27-alpine
@@ -58,12 +67,48 @@ services:
       dockerfile: ./docker-compose/cron.dockerfile
     container_name: beressuite-cron
     restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: mysql
+      DB_HOST: beressuite-db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-beressuite}
+      DB_USERNAME: ${DB_USERNAME:-beressuite}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      CACHE_DRIVER: ${CACHE_DRIVER:-redis}
+      CACHE_DETAIL_STORE: ${CACHE_DETAIL_STORE:-redis}
+      CACHE_DETAIL_TTL: ${CACHE_DETAIL_TTL:-900}
+      REDIS_HOST: beressuite-redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret}
     volumes:
       - beressuite-storage:/var/www/storage
     networks:
       - beressuite-network
     depends_on:
-      - beressuite-app
+      beressuite-app:
+        condition: service_started
+      beressuite-redis:
+        condition: service_healthy
+
+  beressuite-redis:
+    image: redis:7-alpine
+    container_name: beressuite-redis
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret}
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - beressuite-network
 
   # ----------------------------------------------------------------------------
   # Optional: Automated Container Deployment with Watchtower

@@ -25,7 +25,12 @@ class UpdateInvoice implements Action
             $invoiceItems = $data->items;
             $invoiceTaxes = $data->taxes ?? [];
             $customFields = $data->customFields;
-            $payload = $data->rawPayload;
+            $payload = Arr::except($data->rawPayload, [
+                'customFields',
+                'invoiceSend',
+                'subject',
+                'body',
+            ]);
             $customerId = $data->customer_id;
             $total = $data->total;
         } else {
@@ -95,6 +100,8 @@ class UpdateInvoice implements Action
             if ($customFields) {
                 $invoice->updateCustomFields($customFields);
             }
+
+            $invoice->flushDetailCacheAfterCommit();
 
             return Invoice::with([
                 'items',

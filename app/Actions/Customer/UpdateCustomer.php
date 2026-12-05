@@ -35,6 +35,8 @@ class UpdateCustomer implements Action
                 $customer->updateCustomFields($data->customFields);
             }
 
+            $customer->flushDetailCachesAfterCommit($companyId);
+
             return Customer::with(['billingAddress', 'shippingAddress', 'fields'])->find($customer->id);
         });
     }
