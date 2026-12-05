@@ -453,13 +453,39 @@ assert.equal(
 )
 
 const invoiceStoreSource = await read('resources/scripts/admin/stores/invoice.js')
+const invoiceCreateFields = invoiceStoreSource.match(
+  /const INVOICE_CREATE_FIELDS = \[([\s\S]*?)\n\]/,
+)?.[1]
+assert.ok(invoiceCreateFields, 'Invoice create field allowlist must be defined')
+for (const field of [
+  'invoice_date',
+  'customer_id',
+  'discount',
+  'discount_val',
+  'sub_total',
+  'total',
+  'tax',
+  'template_name',
+  'items',
+]) {
+  assert.match(
+    invoiceCreateFields,
+    new RegExp(`['"]${field}['"]`),
+    `Invoice create allowlist must preserve ${field}`,
+  )
+}
+assert.doesNotMatch(
+  invoiceCreateFields,
+  /['"](?:customer|company|selectedCurrency|selectedNote|fields)['"]/,
+  'Invoice create allowlist must exclude hydrated relation and UI state',
+)
 const invoiceCreatePost = invoiceStoreSource.match(
   /\.post\(\s*['"]\/api\/v1\/invoices['"][\s\S]*?\n\s*\.then/,
 )?.[0]
 assert.match(
   invoiceCreatePost ?? '',
-  /JSON\.stringify\(data\)/,
-  'Invoice create must serialize the root payload as JSON before sending it',
+  /JSON\.stringify\(\s*_\.\s*pick\(data,\s*INVOICE_CREATE_FIELDS\)\s*\)/,
+  'Invoice create must serialize the allowlisted root payload as JSON before sending it',
 )
 assert.match(
   invoiceCreatePost ?? '',
