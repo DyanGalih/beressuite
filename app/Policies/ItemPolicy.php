@@ -4,19 +4,21 @@ namespace App\Policies;
 
 use App\Models\Item;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class ItemPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
      *
      * @return mixed
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-item', Item::class)) {
             return true;
@@ -30,9 +32,9 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function view(User $user, Item $item)
+    public function view(User $user, Item $item): bool
     {
-        if (BouncerFacade::can('view-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('view-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -44,7 +46,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-item', Item::class)) {
             return true;
@@ -58,9 +60,9 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function update(User $user, Item $item)
+    public function update(User $user, Item $item): bool
     {
-        if (BouncerFacade::can('edit-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('edit-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -72,9 +74,9 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function delete(User $user, Item $item)
+    public function delete(User $user, Item $item): bool
     {
-        if (BouncerFacade::can('delete-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -86,9 +88,9 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function restore(User $user, Item $item)
+    public function restore(User $user, Item $item): bool
     {
-        if (BouncerFacade::can('delete-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -100,9 +102,9 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function forceDelete(User $user, Item $item)
+    public function forceDelete(User $user, Item $item): bool
     {
-        if (BouncerFacade::can('delete-item', $item) && $user->hasCompany($item->company_id)) {
+        if (BouncerFacade::can('delete-item', $item) && $this->withinActiveCompany($user, $item)) {
             return true;
         }
 
@@ -114,7 +116,7 @@ class ItemPolicy
      *
      * @return mixed
      */
-    public function deleteMultiple(User $user)
+    public function deleteMultiple(User $user): bool
     {
         if (BouncerFacade::can('delete-item', Item::class)) {
             return true;

@@ -32,7 +32,11 @@ class UserResource extends JsonResource
             'updated_at' => $this->updated_at,
             'avatar' => $this->avatar,
             'is_owner' => $this->isOwnerForCompany($request->header('company')),
-            'roles' => $this->roles,
+            'is_super_admin' => $this->isSuperAdmin(),
+            'roles' => $this->when(
+                ! $this->isTokenAuthenticated(),
+                fn () => $this->roles
+            ),
             'formatted_created_at' => $this->formatCreatedAt($request->header('company')),
             'currency' => $this->when($this->relationLoaded('currency') && $this->currency !== null, function () {
                 return new CurrencyResource($this->currency);

@@ -4,19 +4,21 @@ namespace App\Policies;
 
 use App\Models\TaxType;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class TaxTypePolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
      *
      * @return mixed
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-tax-type', TaxType::class)) {
             return true;
@@ -30,9 +32,9 @@ class TaxTypePolicy
      *
      * @return mixed
      */
-    public function view(User $user, TaxType $taxType)
+    public function view(User $user, TaxType $taxType): bool
     {
-        if (BouncerFacade::can('view-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('view-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -44,7 +46,7 @@ class TaxTypePolicy
      *
      * @return mixed
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-tax-type', TaxType::class)) {
             return true;
@@ -58,9 +60,9 @@ class TaxTypePolicy
      *
      * @return mixed
      */
-    public function update(User $user, TaxType $taxType)
+    public function update(User $user, TaxType $taxType): bool
     {
-        if (BouncerFacade::can('edit-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('edit-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -72,9 +74,9 @@ class TaxTypePolicy
      *
      * @return mixed
      */
-    public function delete(User $user, TaxType $taxType)
+    public function delete(User $user, TaxType $taxType): bool
     {
-        if (BouncerFacade::can('delete-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('delete-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -86,9 +88,9 @@ class TaxTypePolicy
      *
      * @return mixed
      */
-    public function restore(User $user, TaxType $taxType)
+    public function restore(User $user, TaxType $taxType): bool
     {
-        if (BouncerFacade::can('delete-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('delete-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 
@@ -100,9 +102,9 @@ class TaxTypePolicy
      *
      * @return mixed
      */
-    public function forceDelete(User $user, TaxType $taxType)
+    public function forceDelete(User $user, TaxType $taxType): bool
     {
-        if (BouncerFacade::can('delete-tax-type', $taxType) && $user->hasCompany($taxType->company_id)) {
+        if (BouncerFacade::can('delete-tax-type', $taxType) && $this->withinActiveCompany($user, $taxType)) {
             return true;
         }
 

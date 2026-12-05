@@ -5,12 +5,14 @@ namespace App\Policies;
 use App\Models\Invoice;
 use App\Models\InvoiceExport;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class InvoiceExportPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     public function create(User $user): bool
     {
@@ -19,7 +21,7 @@ class InvoiceExportPolicy
 
     public function view(User $user, InvoiceExport $export): bool
     {
-        return $user->hasCompany($export->company_id)
+        return $this->withinActiveCompany($user, $export)
             && BouncerFacade::can('view-invoice', Invoice::class);
     }
 

@@ -266,7 +266,7 @@ export default [
           {
             path: 'api-tokens',
             name: 'api.tokens',
-            meta: { isOwner: true },
+            meta: { isSuperAdmin: true },
             component: ApiTokensSetting,
           },
           {

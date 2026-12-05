@@ -32,12 +32,31 @@ class ProfileRequest extends FormRequest
             'password' => [
                 'nullable',
                 'min:8',
+                function ($attribute, $value, $fail) {
+                    if ($this->isPersonalAccessToken()) {
+                        $fail('Password changes are not allowed with an API token.');
+                    }
+                },
+            ],
+            'current_password' => [
+                'required_with:password',
+                'current_password:sanctum',
             ],
             'email' => [
                 'required',
                 'email',
                 Rule::unique('users')->ignore(Auth::id(), 'id'),
+                function ($attribute, $value, $fail) {
+                    if ($this->isPersonalAccessToken() && $value !== $this->user()->email) {
+                        $fail('Email changes are not allowed with an API token.');
+                    }
+                },
             ],
         ];
+    }
+
+    private function isPersonalAccessToken(): bool
+    {
+        return (bool) $this->user()?->isTokenAuthenticated();
     }
 }

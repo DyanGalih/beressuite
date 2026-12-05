@@ -5,12 +5,14 @@ namespace App\Policies;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class PaymentMethodPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -25,7 +27,7 @@ class PaymentMethodPolicy
      */
     public function view(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $user->hasCompany($paymentMethod->company_id);
+        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -41,7 +43,7 @@ class PaymentMethodPolicy
      */
     public function update(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $user->hasCompany($paymentMethod->company_id);
+        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -49,7 +51,7 @@ class PaymentMethodPolicy
      */
     public function delete(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $user->hasCompany($paymentMethod->company_id);
+        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -57,7 +59,7 @@ class PaymentMethodPolicy
      */
     public function restore(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $user->hasCompany($paymentMethod->company_id);
+        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -65,6 +67,6 @@ class PaymentMethodPolicy
      */
     public function forceDelete(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $user->hasCompany($paymentMethod->company_id);
+        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 }

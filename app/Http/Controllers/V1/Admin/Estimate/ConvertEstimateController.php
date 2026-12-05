@@ -11,9 +11,10 @@ use Illuminate\Http\Request;
 
 class ConvertEstimateController extends Controller
 {
-    public function __invoke(Request $request, Estimate $estimate, Invoice $invoice): InvoiceResource
+    public function __invoke(Request $request, Estimate $estimate): InvoiceResource
     {
         $this->authorize('create', Invoice::class);
+        $this->authorize('update', $estimate);
 
         $invoice = (new ConvertEstimateToInvoice())(
             $estimate,
