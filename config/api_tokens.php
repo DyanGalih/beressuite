@@ -105,7 +105,7 @@ return [
         'next-number' => ['read' => 'company:read'],
         'used-currencies' => ['read' => 'company:read'],
         'supported-currencies' => ['read' => 'company:read'],
-        'exchange-rate-providers' => ['read' => 'company:read'],
+        'exchange-rate-providers' => ['read' => 'company:read', 'write' => 'company:write'],
         'recurring-invoice-frequency' => ['read' => 'invoices:read'],
         'notes' => ['read' => 'company:read', 'write' => 'company:write'],
         'custom-fields' => ['read' => 'company:read', 'write' => 'company:write'],

@@ -417,6 +417,29 @@ test('token pinned to one company cannot read another company exchange provider'
         ->assertForbidden();
 });
 
+// Codex P2 (PRRT_kwDOVrPRtc6_e4zv): a pinned company:write token must reach the
+// exchange-rate-provider create endpoint; the controller + policy still authorize.
+test('token pinned to one company can create an exchange rate provider with company:write', function () {
+    [$owner, , $companyA] = createOwnerWithCompanies();
+
+    $issued = $owner->createToken('Provider Manage', ['company:write']);
+    $issued->accessToken->forceFill(['company_id' => $companyA->id])->save();
+
+    // store() probes the provider before persisting; stub the outbound call.
+    \Illuminate\Support\Facades\Http::fake([
+        '*' => \Illuminate\Support\Facades\Http::response(['success' => true, 'rates' => ['INR' => 83.0]], 200),
+    ]);
+
+    $this->withToken($issued->plainTextToken)
+        ->postJson('/api/v1/exchange-rate-providers', [
+            'driver' => 'currency_freak',
+            'key' => 'provider-test-key',
+            'active' => false,
+            'currencies' => [],
+        ])
+        ->assertCreated();
+});
+
 // 11.2: the static country list is public by design and maps to no token ability, so the
 // removal of its route_map entry changes nothing for existing callers.
 test('countries is public and resolves no token ability', function () {
