@@ -53,13 +53,6 @@ test.describe('invoice creation', () => {
     await expect(page.getByText(item.name, { exact: true }).last()).toBeVisible()
     await page.getByText(item.name, { exact: true }).last().click()
 
-    await page
-      .locator('label')
-      .filter({ hasText: /^Subject/ })
-      .locator('..')
-      .getByRole('textbox')
-      .fill('E2E invoice')
-
     const requestPromise = page.waitForRequest(
       (request) =>
         request.url().endsWith('/api/v1/invoices') &&
