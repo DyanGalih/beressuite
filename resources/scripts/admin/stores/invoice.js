@@ -243,7 +243,12 @@ export const useInvoiceStore = (useWindow = false) => {
       addInvoice(data) {
         return new Promise((resolve, reject) => {
           axios
-            .post('/api/v1/invoices', data)
+            .post('/api/v1/invoices', JSON.stringify(data), {
+              headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+              },
+            })
             .then((response) => {
               this.invoices = [...this.invoices, response.data.data]
 

@@ -59,6 +59,27 @@ test('create invoice', function () {
     ]);
 });
 
+test('create invoice keeps the JSON validation error shape', function () {
+    postJson('api/v1/invoices', ['use_custom_number' => true])
+        ->assertUnprocessable()
+        ->assertJsonStructure([
+            'message',
+            'errors',
+        ])
+        ->assertJsonValidationErrors([
+            'invoice_date',
+            'customer_id',
+            'invoice_number',
+            'discount',
+            'discount_val',
+            'sub_total',
+            'total',
+            'tax',
+            'template_name',
+            'items',
+        ]);
+});
+
 test('create invoice as sent', function () {
     $invoice = Invoice::factory()
         ->raw([
