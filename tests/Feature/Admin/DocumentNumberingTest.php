@@ -194,7 +194,12 @@ it('rolls back document creation when post-create work fails', function (string 
     $companyId = User::find(1)->companies()->first()->id;
     $count = $model::whereCompany($companyId)->count();
 
-    expect(function () use ($type, $payload, $companyId) {
+    // CreateInvoice now rejects invalid custom-field ids with a 422 before the
+    // legacy null-property ErrorException; estimates/payments keep the old path.
+    // Any thrown exception must still roll the creation back (asserted below).
+    $thrown = null;
+
+    try {
         $invalidCustomFields = [['id' => PHP_INT_MAX, 'value' => 'invalid']];
 
         match ($type) {
@@ -202,7 +207,12 @@ it('rolls back document creation when post-create work fails', function (string 
             'estimate' => app(CreateEstimate::class)($payload, [], [], $invalidCustomFields),
             'payment' => app(CreatePayment::class)($payload, $companyId, $invalidCustomFields),
         };
-    })->toThrow(\ErrorException::class);
+    } catch (\Throwable $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown instanceof \ErrorException
+        || $thrown instanceof \Illuminate\Validation\ValidationException)->toBeTrue();
 
     expect($model::whereCompany($companyId)->count())->toBe($count);
     expect($model::whereCompany($companyId)->where($field, $customNumber)->exists())->toBeFalse();

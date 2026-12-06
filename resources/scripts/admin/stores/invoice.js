@@ -19,6 +19,32 @@ import createUuid from '@/scripts/helpers/uuid'
 const PAID_STATUS_VALUES = new Set(['PAID', 'UNPAID', 'PARTIALLY_PAID'])
 const EXPORT_POLL_INTERVAL_MS = 1000
 const EXPORT_POLL_MAX_ATTEMPTS = 30
+const INVOICE_CREATE_FIELDS = [
+  'invoice_date',
+  'due_date',
+  'customer_id',
+  'exchange_rate',
+  'discount',
+  'discount_val',
+  'sub_total',
+  'total',
+  'tax',
+  'template_name',
+  'items',
+  'invoice_number',
+  'use_custom_number',
+  'discount_type',
+  'currency_id',
+  'reference_number',
+  'notes',
+  'sales_tax_type',
+  'sales_tax_address_type',
+  'taxes',
+  'customFields',
+  'invoiceSend',
+  'subject',
+  'body',
+]
 
 function buildExportPayload(filters = {}) {
   const payload = {}
@@ -243,7 +269,7 @@ export const useInvoiceStore = (useWindow = false) => {
       addInvoice(data) {
         return new Promise((resolve, reject) => {
           axios
-            .post('/api/v1/invoices', JSON.stringify(data), {
+            .post('/api/v1/invoices', JSON.stringify(_.pick(data, INVOICE_CREATE_FIELDS)), {
               headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',

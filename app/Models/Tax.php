@@ -28,14 +28,25 @@ class Tax extends Model
 
     public static function filterTaxPayload(array $payload): array
     {
-        $nonColumnKeys = [
-            'collective_tax',
-            'type',
-            'tax_type',
-            'currency',
+        $columnKeys = [
+            'tax_type_id',
+            'invoice_id',
+            'estimate_id',
+            'invoice_item_id',
+            'estimate_item_id',
+            'item_id',
+            'company_id',
+            'name',
+            'amount',
+            'percent',
+            'compound_tax',
+            'exchange_rate',
+            'base_amount',
+            'currency_id',
+            'recurring_invoice_id',
         ];
 
-        return array_diff_key($payload, array_flip($nonColumnKeys));
+        return array_intersect_key($payload, array_flip($columnKeys));
     }
 
     public function taxType(): BelongsTo

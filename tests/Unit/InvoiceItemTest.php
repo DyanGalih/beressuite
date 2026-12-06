@@ -25,6 +25,17 @@ test('invoice item belongs to item', function () {
     $this->assertTrue($invoiceItem->item()->exists());
 });
 
+test('invoice item payload removes presentation-only index', function () {
+    $payload = InvoiceItem::filterItemPayload([
+        'index' => 0,
+        'name' => 'Consulting',
+        'quantity' => 1,
+    ]);
+
+    expect($payload)->not->toHaveKey('index')
+        ->and($payload['name'])->toBe('Consulting');
+});
+
 
 test('invoice item has many taxes', function () {
     $invoiceItem = InvoiceItem::factory()->hasTaxes(5)->create([
