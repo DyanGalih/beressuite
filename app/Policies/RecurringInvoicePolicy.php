@@ -4,19 +4,21 @@ namespace App\Policies;
 
 use App\Models\RecurringInvoice;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class RecurringInvoicePolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-recurring-invoice', RecurringInvoice::class)) {
             return true;
@@ -30,9 +32,9 @@ class RecurringInvoicePolicy
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function view(User $user, RecurringInvoice $recurringInvoice)
+    public function view(User $user, RecurringInvoice $recurringInvoice): bool
     {
-        if (BouncerFacade::can('view-recurring-invoice', $recurringInvoice) && $user->hasCompany($recurringInvoice->company_id)) {
+        if (BouncerFacade::can('view-recurring-invoice', $recurringInvoice) && $this->withinActiveCompany($user, $recurringInvoice)) {
             return true;
         }
 
@@ -44,7 +46,7 @@ class RecurringInvoicePolicy
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-recurring-invoice', RecurringInvoice::class)) {
             return true;
@@ -58,9 +60,9 @@ class RecurringInvoicePolicy
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function update(User $user, RecurringInvoice $recurringInvoice)
+    public function update(User $user, RecurringInvoice $recurringInvoice): bool
     {
-        if (BouncerFacade::can('edit-recurring-invoice', $recurringInvoice) && $user->hasCompany($recurringInvoice->company_id)) {
+        if (BouncerFacade::can('edit-recurring-invoice', $recurringInvoice) && $this->withinActiveCompany($user, $recurringInvoice)) {
             return true;
         }
 
@@ -72,9 +74,9 @@ class RecurringInvoicePolicy
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function delete(User $user, RecurringInvoice $recurringInvoice)
+    public function delete(User $user, RecurringInvoice $recurringInvoice): bool
     {
-        if (BouncerFacade::can('delete-recurring-invoice', $recurringInvoice) && $user->hasCompany($recurringInvoice->company_id)) {
+        if (BouncerFacade::can('delete-recurring-invoice', $recurringInvoice) && $this->withinActiveCompany($user, $recurringInvoice)) {
             return true;
         }
 
@@ -86,9 +88,9 @@ class RecurringInvoicePolicy
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function restore(User $user, RecurringInvoice $recurringInvoice)
+    public function restore(User $user, RecurringInvoice $recurringInvoice): bool
     {
-        if (BouncerFacade::can('delete-recurring-invoice', $recurringInvoice) && $user->hasCompany($recurringInvoice->company_id)) {
+        if (BouncerFacade::can('delete-recurring-invoice', $recurringInvoice) && $this->withinActiveCompany($user, $recurringInvoice)) {
             return true;
         }
 
@@ -100,9 +102,9 @@ class RecurringInvoicePolicy
      *
      * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function forceDelete(User $user, RecurringInvoice $recurringInvoice)
+    public function forceDelete(User $user, RecurringInvoice $recurringInvoice): bool
     {
-        if (BouncerFacade::can('delete-recurring-invoice', $recurringInvoice) && $user->hasCompany($recurringInvoice->company_id)) {
+        if (BouncerFacade::can('delete-recurring-invoice', $recurringInvoice) && $this->withinActiveCompany($user, $recurringInvoice)) {
             return true;
         }
 
@@ -114,7 +116,7 @@ class RecurringInvoicePolicy
      *
      * @return mixed
      */
-    public function deleteMultiple(User $user)
+    public function deleteMultiple(User $user): bool
     {
         if (BouncerFacade::can('delete-recurring-invoice', RecurringInvoice::class)) {
             return true;

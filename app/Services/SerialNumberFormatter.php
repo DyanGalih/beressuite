@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\CompanySetting;
 use App\Models\Customer;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -104,6 +106,14 @@ class SerialNumberFormatter
 
     public function setNextNumbers()
     {
+        $companyQuery = Company::whereKey($this->company);
+
+        if (DB::transactionLevel() > 0) {
+            $companyQuery->lockForUpdate();
+        }
+
+        $companyQuery->firstOrFail();
+
         $this->nextSequenceNumber ?
             $this->nextSequenceNumber : $this->setNextSequenceNumber();
 

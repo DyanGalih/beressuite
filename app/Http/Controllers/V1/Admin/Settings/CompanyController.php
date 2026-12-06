@@ -21,7 +21,7 @@ class CompanyController extends Controller
     {
         $user = $request->user();
 
-        $user->load('companies.address.country');
+        $this->loadUserCompanies($request);
 
         return new UserResource($user);
     }
@@ -30,9 +30,9 @@ class CompanyController extends Controller
     {
         $user = $request->user();
 
-        $user->update($request->validated());
+        $user->update($request->safe()->except(['current_password']));
 
-        $user->load('companies.address.country');
+        $this->loadUserCompanies($request);
 
         return new UserResource($user);
     }
@@ -111,8 +111,20 @@ class CompanyController extends Controller
                 ->toMediaCollection('admin_avatar');
         }
 
-        $user->load('companies.address.country');
+        $this->loadUserCompanies($request);
 
         return new UserResource($user);
+    }
+
+    private function loadUserCompanies(Request $request): void
+    {
+        $user = $request->user();
+        $companies = $user->companies()->with('address.country');
+
+        if ($user->isTokenAuthenticated()) {
+            $companies->whereKey($request->header('company'));
+        }
+
+        $user->setRelation('companies', $companies->get());
     }
 }

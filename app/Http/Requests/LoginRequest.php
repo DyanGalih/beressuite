@@ -23,6 +23,10 @@ class LoginRequest extends FormRequest
             'device_name' => [
                 'required'
             ],
+            'company' => [
+                'nullable',
+                'integer',
+            ],
         ];
     }
 }

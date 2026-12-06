@@ -196,25 +196,27 @@ class RecurringInvoice extends Model
         iterable $taxes = [],
         iterable|object|null $customFields = null
     ): self {
-        $recurringInvoice = self::create($payload);
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields): self {
+            $recurringInvoice = self::create($payload);
 
-        $company_currency = CompanySetting::getSetting('currency', $recurringInvoice->company_id);
+            $company_currency = CompanySetting::getSetting('currency', $recurringInvoice->company_id);
 
-        if ((string)$recurringInvoice['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($recurringInvoice);
-        }
+            if ((string)$recurringInvoice['currency_id'] !== $company_currency) {
+                ExchangeRateLog::addExchangeRateLog($recurringInvoice);
+            }
 
-        self::createItems($recurringInvoice, $items);
+            self::createItems($recurringInvoice, $items);
 
-        if (! empty($taxes)) {
-            self::createTaxes($recurringInvoice, $taxes);
-        }
+            if (! empty($taxes)) {
+                self::createTaxes($recurringInvoice, $taxes);
+            }
 
-        if ($customFields) {
-            $recurringInvoice->addCustomFields($customFields);
-        }
+            if ($customFields) {
+                $recurringInvoice->addCustomFields($customFields);
+            }
 
-        return $recurringInvoice;
+            return $recurringInvoice;
+        });
     }
 
     public function updateFromPayload(
@@ -314,90 +316,92 @@ class RecurringInvoice extends Model
 
     public function createInvoice()
     {
-        //get invoice_number
-        $serial = (new SerialNumberFormatter())
-            ->setModel(new Invoice())
-            ->setCompany($this->company_id)
-            ->setCustomer($this->customer_id)
-            ->setNextNumbers();
+        return DB::transaction(function (): void {
+            //get invoice_number
+            $serial = (new SerialNumberFormatter())
+                ->setModel(new Invoice())
+                ->setCompany($this->company_id)
+                ->setCustomer($this->customer_id)
+                ->setNextNumbers();
 
-        $days = CompanySetting::getSetting('invoice_due_date_days', $this->company_id);
+            $days = CompanySetting::getSetting('invoice_due_date_days', $this->company_id);
 
-        if (! $days || $days == "null") {
-            $days = 7;
-        }
-
-        $newInvoice['creator_id'] = $this->creator_id;
-        $newInvoice['invoice_date'] = Carbon::today()->format('Y-m-d');
-        $newInvoice['due_date'] = Carbon::today()->addDays((int) $days)->format('Y-m-d');
-        $newInvoice['status'] = Invoice::STATUS_DRAFT;
-        $newInvoice['company_id'] = $this->company_id;
-        $newInvoice['paid_status'] = Invoice::STATUS_UNPAID;
-        $newInvoice['sub_total'] = $this->sub_total;
-        $newInvoice['tax_per_item'] = $this->tax_per_item;
-        $newInvoice['discount_per_item'] = $this->discount_per_item;
-        $newInvoice['tax'] = $this->tax;
-        $newInvoice['total'] = $this->total;
-        $newInvoice['customer_id'] = $this->customer_id;
-        $newInvoice['currency_id'] = Customer::find($this->customer_id)->currency_id;
-        $newInvoice['template_name'] = $this->template_name;
-        $newInvoice['due_amount'] = $this->total;
-        $newInvoice['recurring_invoice_id'] = $this->id;
-        $newInvoice['discount_val'] = $this->discount_val;
-        $newInvoice['discount'] = $this->discount;
-        $newInvoice['discount_type'] = $this->discount_type;
-        $newInvoice['notes'] = $this->notes;
-        $newInvoice['exchange_rate'] = $this->exchange_rate;
-        $newInvoice['sales_tax_type'] = $this->sales_tax_type;
-        $newInvoice['sales_tax_address_type'] = $this->sales_tax_address_type;
-        $newInvoice['invoice_number'] = $serial->getNextNumber();
-        $newInvoice['sequence_number'] = $serial->nextSequenceNumber;
-        $newInvoice['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
-        $newInvoice['base_due_amount'] = $this->exchange_rate * $this->due_amount;
-        $newInvoice['base_discount_val'] = $this->exchange_rate * $this->discount_val;
-        $newInvoice['base_sub_total'] = $this->exchange_rate * $this->sub_total;
-        $newInvoice['base_tax'] = $this->exchange_rate * $this->tax;
-        $newInvoice['base_total'] = $this->exchange_rate * $this->total;
-        $invoice = Invoice::create($newInvoice);
-        $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
-        $invoice->save();
-
-        $this->loadMissing(['items.taxes', 'taxes', 'fields', 'customer']);
-        CreateInvoice::createItems($invoice, $this->items->toArray());
-
-        if ($this->taxes->isNotEmpty()) {
-            CreateInvoice::createTaxes($invoice, $this->taxes->toArray());
-        }
-
-        if ($this->fields->isNotEmpty()) {
-            $customField = [];
-
-            foreach ($this->fields as $data) {
-                $customField[] = [
-                    'id' => $data->custom_field_id,
-                    'value' => $data->defaultAnswer
-                ];
+            if (! $days || $days == "null") {
+                $days = 7;
             }
 
-            $invoice->addCustomFields($customField);
-        }
+            $newInvoice['creator_id'] = $this->creator_id;
+            $newInvoice['invoice_date'] = Carbon::today()->format('Y-m-d');
+            $newInvoice['due_date'] = Carbon::today()->addDays((int) $days)->format('Y-m-d');
+            $newInvoice['status'] = Invoice::STATUS_DRAFT;
+            $newInvoice['company_id'] = $this->company_id;
+            $newInvoice['paid_status'] = Invoice::STATUS_UNPAID;
+            $newInvoice['sub_total'] = $this->sub_total;
+            $newInvoice['tax_per_item'] = $this->tax_per_item;
+            $newInvoice['discount_per_item'] = $this->discount_per_item;
+            $newInvoice['tax'] = $this->tax;
+            $newInvoice['total'] = $this->total;
+            $newInvoice['customer_id'] = $this->customer_id;
+            $newInvoice['currency_id'] = Customer::find($this->customer_id)->currency_id;
+            $newInvoice['template_name'] = $this->template_name;
+            $newInvoice['due_amount'] = $this->total;
+            $newInvoice['recurring_invoice_id'] = $this->id;
+            $newInvoice['discount_val'] = $this->discount_val;
+            $newInvoice['discount'] = $this->discount;
+            $newInvoice['discount_type'] = $this->discount_type;
+            $newInvoice['notes'] = $this->notes;
+            $newInvoice['exchange_rate'] = $this->exchange_rate;
+            $newInvoice['sales_tax_type'] = $this->sales_tax_type;
+            $newInvoice['sales_tax_address_type'] = $this->sales_tax_address_type;
+            $newInvoice['invoice_number'] = $serial->getNextNumber();
+            $newInvoice['sequence_number'] = $serial->nextSequenceNumber;
+            $newInvoice['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $newInvoice['base_due_amount'] = $this->exchange_rate * $this->due_amount;
+            $newInvoice['base_discount_val'] = $this->exchange_rate * $this->discount_val;
+            $newInvoice['base_sub_total'] = $this->exchange_rate * $this->sub_total;
+            $newInvoice['base_tax'] = $this->exchange_rate * $this->tax;
+            $newInvoice['base_total'] = $this->exchange_rate * $this->total;
+            $invoice = Invoice::create($newInvoice);
+            $invoice->unique_hash = Hashids::connection(Invoice::class)->encode($invoice->id);
+            $invoice->save();
 
-        //send automatically
-        if ($this->send_automatically == true) {
-            $invoice->loadMissing('customer');
+            $this->loadMissing(['items.taxes', 'taxes', 'fields', 'customer']);
+            CreateInvoice::createItems($invoice, $this->items->toArray());
 
-            $data = [
-                'body' => CompanySetting::getSetting('invoice_mail_body', $this->company_id),
-                'from' => config('mail.from.address'),
-                'to' => $this->customer?->email,
-                'subject' => 'New Invoice',
-                'invoice' => $invoice->toArray(),
-                'customer' => $invoice->customer?->toArray() ?? [],
-                'company' => Company::find($invoice->company_id)
-            ];
+            if ($this->taxes->isNotEmpty()) {
+                CreateInvoice::createTaxes($invoice, $this->taxes->toArray());
+            }
 
-            app(\App\Actions\Invoice\SendInvoice::class)($invoice, $data);
-        }
+            if ($this->fields->isNotEmpty()) {
+                $customField = [];
+
+                foreach ($this->fields as $data) {
+                    $customField[] = [
+                        'id' => $data->custom_field_id,
+                        'value' => $data->defaultAnswer
+                    ];
+                }
+
+                $invoice->addCustomFields($customField);
+            }
+
+            //send automatically
+            if ($this->send_automatically == true) {
+                $invoice->loadMissing('customer');
+
+                $data = [
+                    'body' => CompanySetting::getSetting('invoice_mail_body', $this->company_id),
+                    'from' => config('mail.from.address'),
+                    'to' => $this->customer?->email,
+                    'subject' => 'New Invoice',
+                    'invoice' => $invoice->toArray(),
+                    'customer' => $invoice->customer?->toArray() ?? [],
+                    'company' => Company::find($invoice->company_id)
+                ];
+
+                app(\App\Actions\Invoice\SendInvoice::class)($invoice, $data);
+            }
+        });
     }
 
     public function markStatusAsCompleted()

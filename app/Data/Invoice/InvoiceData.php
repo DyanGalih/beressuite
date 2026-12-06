@@ -4,13 +4,13 @@ namespace App\Data\Invoice;
 
 use App\Data\Data;
 use App\Http\Requests\InvoicesRequest;
+use Illuminate\Support\Arr;
 
 class InvoiceData extends Data
 {
     public function __construct(
         public int $customer_id,
         public string $invoice_date,
-        public string $invoice_number,
         public string $template_name,
         public float $sub_total,
         public float $total,
@@ -18,6 +18,7 @@ class InvoiceData extends Data
         public float $discount,
         public float $discount_val,
         public array $items,
+        public ?string $invoice_number = null,
         public ?string $due_date = null,
         public ?string $discount_type = null,
         public float|int|null $exchange_rate = null,
@@ -31,6 +32,7 @@ class InvoiceData extends Data
         public ?array $taxes = [],
         public ?array $customFields = [],
         public ?bool $invoiceSend = false,
+        public bool $useCustomNumber = false,
         public ?string $subject = null,
         public ?string $body = null,
         public array $rawPayload = [],
@@ -48,7 +50,6 @@ class InvoiceData extends Data
         return new self(
             customer_id: (int) $request->input('customer_id'),
             invoice_date: (string) $request->input('invoice_date'),
-            invoice_number: (string) $request->input('invoice_number'),
             template_name: (string) $request->input('template_name'),
             sub_total: (float) ($payload['sub_total'] ?? $request->input('sub_total')),
             total: (float) ($payload['total'] ?? $request->input('total')),
@@ -56,6 +57,7 @@ class InvoiceData extends Data
             discount: (float) ($request->input('discount') ?? 0),
             discount_val: (float) ($payload['discount_val'] ?? $request->input('discount_val') ?? 0),
             items: (array) ($request->input('items') ?? []),
+            invoice_number: $request->input('invoice_number'),
             due_date: $request->input('due_date'),
             discount_type: $request->input('discount_type'),
             exchange_rate: $payload['exchange_rate'] ?? $request->input('exchange_rate'),
@@ -69,9 +71,10 @@ class InvoiceData extends Data
             taxes: (array) ($request->input('taxes') ?? []),
             customFields: (array) ($request->input('customFields') ?? []),
             invoiceSend: $request->has('invoiceSend'),
+            useCustomNumber: $request->boolean('use_custom_number'),
             subject: $request->input('subject'),
             body: $request->input('body'),
-            rawPayload: $payload,
+            rawPayload: Arr::except($payload, ['use_custom_number']),
         );
     }
 }

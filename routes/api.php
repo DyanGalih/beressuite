@@ -145,6 +145,10 @@ Route::prefix('/v1')->group(function () {
     // Countries
     //----------------------------------
 
+    // Public by design: a static country list carrying no tenant data, read by the
+    // installation wizard (Step7CompanyInfo) before any user authenticates. It is
+    // deliberately outside the token-ability group, so no api_tokens route_map entry
+    // applies to it. See openspec/architecture.md P0 #2 for the documented-reason rule.
     Route::get('/countries', CountriesController::class);
 
 
@@ -377,6 +381,7 @@ Route::prefix('/v1')->group(function () {
 
             Route::post('/company/upload-logo', [CompanyController::class, 'uploadCompanyLogo']);
 
+            // Tenant-scoped read; any company member may read, so no owner policy gate.
             Route::get('/company/settings', GetCompanySettingsController::class);
 
             Route::post('/company/settings', UpdateCompanySettingsController::class);

@@ -46,6 +46,7 @@ class InvoiceItem extends Model
             'custom_fields',
             'collective_tax',
             'estimate_id',
+            'index',
         ];
 
         return array_diff_key($payload, array_flip($nonColumnKeys));

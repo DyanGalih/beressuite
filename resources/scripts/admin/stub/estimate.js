@@ -5,6 +5,7 @@ import createUuid from '@/scripts/helpers/uuid'
 export default function () {
   return {
     id: null,
+    use_custom_number: false,
     customer: null,
     template_name: '',
     tax_per_item: null,

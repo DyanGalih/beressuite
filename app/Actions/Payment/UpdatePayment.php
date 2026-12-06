@@ -43,7 +43,7 @@ class UpdatePayment implements Action
             }
         } else {
             $customFields ??= $data['customFields'] ?? null;
-            $payload = Arr::except($data, ['customFields']);
+            $payload = Arr::except($data, ['customFields', 'use_custom_number']);
             $amount = $payload['amount'];
             $customerId = $payload['customer_id'] ?? $payment->customer_id;
             $invoiceId = array_key_exists('invoice_id', $payload) ? $payload['invoice_id'] : $payment->invoice_id;

@@ -38,13 +38,14 @@ test('testGetInvoices', function () {
 test('create invoice', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'taxes' => [Tax::factory()->raw()],
             'items' => [InvoiceItem::factory()->raw()],
         ]);
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'template_name' => $invoice['template_name'],
@@ -58,16 +59,115 @@ test('create invoice', function () {
     ]);
 });
 
+test('create invoice persists custom fields without mass assigning transport data', function () {
+    $customField = CustomField::factory()->create([
+        'company_id' => User::find(1)->companies()->first()->id,
+        'model_type' => 'Invoice',
+        'type' => 'Input',
+    ]);
+    $invoice = Invoice::factory()->raw([
+        'taxes' => [[
+            ...Tax::factory()->raw(),
+            'DASHBOARD' => true,
+        ]],
+        'items' => [[
+            ...InvoiceItem::factory()->raw(),
+            'index' => 0,
+        ]],
+        'customFields' => [
+            [
+                'id' => $customField->id,
+                'value' => 'Invoice custom value',
+            ],
+        ],
+    ]);
+
+    $response = postJson('api/v1/invoices', $invoice)->assertCreated();
+    $createdInvoice = Invoice::findOrFail($response->json('data.id'));
+
+    expect($createdInvoice->fields()
+        ->where('custom_field_id', $customField->id)
+        ->where('string_answer', 'Invoice custom value')
+        ->exists())->toBeTrue();
+});
+
+test('create invoice rejects custom field ids owned by another company', function () {
+    $ownCompany = User::find(1)->companies()->first();
+    $foreignCompany = \App\Models\Company::create([
+        'name' => 'Foreign Custom Field Co',
+        'owner_id' => User::find(1)->id,
+        'slug' => 'foreign-cf-co',
+        'unique_hash' => 'foreign-cf-co-hash',
+    ]);
+    $foreignField = CustomField::factory()->create([
+        'company_id' => $foreignCompany->id,
+        'model_type' => 'Invoice',
+        'type' => 'Input',
+    ]);
+    $ownField = CustomField::factory()->create([
+        'company_id' => $ownCompany->id,
+        'model_type' => 'Invoice',
+        'type' => 'Input',
+    ]);
+
+    // One foreign id in the list must reject the whole request (422 shape).
+    $invoice = Invoice::factory()->raw([
+        'taxes' => [[
+            ...Tax::factory()->raw(),
+            'DASHBOARD' => true,
+        ]],
+        'items' => [[
+            ...InvoiceItem::factory()->raw(),
+            'index' => 0,
+        ]],
+        'customFields' => [
+            ['id' => $ownField->id, 'value' => 'Valid own value'],
+            ['id' => $foreignField->id, 'value' => 'Foreign value'],
+        ],
+    ]);
+
+    postJson('api/v1/invoices', $invoice)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customFields');
+
+    expect(\App\Models\CustomFieldValue::where('custom_field_id', $foreignField->id)->exists())
+        ->toBeFalse();
+    // The transaction rolled back: the invoice row itself was never committed.
+    expect(Invoice::where('invoice_number', $invoice['invoice_number'])->exists())->toBeFalse();
+});
+
+test('create invoice keeps the JSON validation error shape', function () {
+    postJson('api/v1/invoices', ['use_custom_number' => true])
+        ->assertUnprocessable()
+        ->assertJsonStructure([
+            'message',
+            'errors',
+        ])
+        ->assertJsonValidationErrors([
+            'invoice_date',
+            'customer_id',
+            'invoice_number',
+            'discount',
+            'discount_val',
+            'sub_total',
+            'total',
+            'tax',
+            'template_name',
+            'items',
+        ]);
+});
+
 test('create invoice as sent', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'taxes' => [Tax::factory()->raw()],
             'items' => [InvoiceItem::factory()->raw()],
         ]);
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'invoice_number' => $invoice['invoice_number'],
@@ -248,6 +348,7 @@ test('clone invoice', function () {
 test('create invoice with negative tax', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'taxes' => [Tax::factory()->raw([
                 'percent' => -9.99
             ])],
@@ -256,7 +357,7 @@ test('create invoice with negative tax', function () {
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'invoice_number' => $invoice['invoice_number'],
@@ -275,6 +376,7 @@ test('create invoice with negative tax', function () {
 test('create invoice with tax per item', function () {
     $invoice = Invoice::factory()
         ->raw([
+                'use_custom_number' => true,
                 'tax_per_item' => 'YES',
                 'items' => [
                     InvoiceItem::factory()->raw([
@@ -288,7 +390,7 @@ test('create invoice with tax per item', function () {
 
     $response = postJson('api/v1/invoices', $invoice);
 
-    $response->assertOk();
+    $response->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'invoice_number' => $invoice['invoice_number'],
@@ -307,6 +409,7 @@ test('create invoice with tax per item', function () {
 test('create invoice with EUR currency', function () {
     $invoice = Invoice::factory()
         ->raw([
+            'use_custom_number' => true,
             'discount_type' => 'fixed',
             'discount_val' => 20,
             'sub_total' => 100,
@@ -340,7 +443,7 @@ test('create invoice with EUR currency', function () {
             ])],
         ]);
 
-    $response = postJson('api/v1/invoices', $invoice)->assertOk();
+    $response = postJson('api/v1/invoices', $invoice)->assertCreated();
 
     $this->assertDatabaseHas('invoices', [
         'template_name' => $invoice['template_name'],
@@ -446,6 +549,7 @@ test('create invoice omitting currency_id and exchange_rate uses company currenc
     ]);
 
     $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
         'customer_id' => $customer->id,
         'discount_type' => 'fixed',
         'discount_val' => 0,
@@ -462,7 +566,7 @@ test('create invoice omitting currency_id and exchange_rate uses company currenc
     ]);
     unset($invoice['currency_id'], $invoice['exchange_rate']);
 
-    postJson('api/v1/invoices', $invoice)->assertOk();
+    postJson('api/v1/invoices', $invoice)->assertCreated();
 
     $createdInvoice = Invoice::where('customer_id', $customer->id)->latest('id')->first();
     expect($createdInvoice)->not->toBeNull()
@@ -950,4 +1054,82 @@ test('an in-flight detail read cannot repopulate a flushed payload', function ()
     // Control: without an interleaved flush, remember still populates the cache.
     Invoice::rememberDetailPayload('admin', $company->id, $invoice->id, fn (): array => ['id' => $invoice->id]);
     expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeArray();
+});
+
+// [cftg-2][1.6] Red before fix: missing/unknown ids 500 (also on invoice create despite
+// #115's assert, which skips id-less entries at CreateInvoice.php:218); after the fix all
+// three malformed shapes share ONE indistinguishable 422 message (no existence oracle).
+test('invoice create malformed custom-field ids share one 422 message', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign InvMsg Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-invmsg', 'unique_hash' => 'cftg-foreign-invmsg-hash',
+    ]);
+    $foreignField = CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+
+    $base = Invoice::factory()->raw([
+        'taxes' => [[...Tax::factory()->raw(), 'DASHBOARD' => true]],
+        'items' => [[...InvoiceItem::factory()->raw(), 'index' => 0]],
+    ]);
+
+    $messages = [];
+    foreach ([
+        'no-id' => [['value' => 'x']],
+        'unknown' => [['id' => 999999999, 'value' => 'x']],
+        'foreign' => [['id' => $foreignField->id, 'value' => 'x']],
+    ] as $label => $customFields) {
+        $response = $this->postJson('api/v1/invoices', $base + ['customFields' => $customFields]);
+        $response->assertUnprocessable();
+        $messages[$label] = $response->json('errors.customFields.0');
+        expect($messages[$label])->toBeString();
+    }
+
+    expect($messages['no-id'])->toBe($messages['unknown'])
+        ->and($messages['unknown'])->toBe($messages['foreign'])
+        ->and($messages['foreign'])->not->toContain('999999999');
+});
+
+// [cftg-5][1.2] Clone of an invoice with own-company fields must keep working after the
+// guard lands (internal same-company replay).
+test('invoice clone still copies own-company custom fields', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $ownField = CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+    $invoice->addCustomFields([['id' => $ownField->id, 'value' => 'clone source']]);
+
+    $response = $this->postJson("api/v1/invoices/{$invoice->id}/clone");
+    $response->assertSuccessful();
+
+    $clonedId = $response->json('data.id');
+    expect($clonedId)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_valuable_type', $invoice->getMorphClass())
+            ->where('custom_field_valuable_id', $clonedId)
+            ->where('custom_field_id', $ownField->id)
+            ->exists())->toBeTrue();
+});
+
+// [cftg-3][1.2] Invoice update path rejects a foreign id (UpdateInvoice.php:96).
+test('invoice updateCustomFields rejects foreign id and still saves own id', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign InvUpd Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-invupd', 'unique_hash' => 'cftg-foreign-invupd-hash',
+    ]);
+    $foreignField = CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+    $ownField = CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+
+    $thrown = null;
+
+    try {
+        $invoice->updateCustomFields([['id' => $foreignField->id, 'value' => 'z']]);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_id', $foreignField->id)->exists())->toBeFalse();
+
+    $invoice->updateCustomFields([['id' => $ownField->id, 'value' => 'valid own']]);
+    expect(\App\Models\CustomFieldValue::where('custom_field_id', $ownField->id)->exists())->toBeTrue();
 });

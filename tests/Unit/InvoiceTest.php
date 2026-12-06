@@ -52,7 +52,10 @@ test('get previous status', function () {
 
 
 test('create invoice', function () {
-    $invoice = Invoice::factory()->raw();
+    $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
+        'invoice_number' => 'UNIT-INV-000001',
+    ]);
 
     $item = InvoiceItem::factory()->raw();
 

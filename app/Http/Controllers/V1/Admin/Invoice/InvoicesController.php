@@ -61,7 +61,7 @@ class InvoicesController extends Controller
             ]]);
     }
 
-    public function store(InvoicesRequest $request, CreateInvoice $createInvoice, SendInvoice $sendInvoice): InvoiceResource
+    public function store(InvoicesRequest $request, CreateInvoice $createInvoice, SendInvoice $sendInvoice): InvoiceResource|JsonResponse
     {
         $this->authorize('create', Invoice::class);
 
@@ -79,7 +79,9 @@ class InvoicesController extends Controller
 
         GenerateInvoicePdfJob::dispatch($invoice)->afterCommit();
 
-        return new InvoiceResource($invoice);
+        return (new InvoiceResource($invoice))
+            ->response()
+            ->setStatusCode(201);
     }
 
     public function show(Request $request, Invoice $invoice): InvoiceResource|JsonResponse

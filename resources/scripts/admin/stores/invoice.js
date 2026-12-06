@@ -19,6 +19,32 @@ import createUuid from '@/scripts/helpers/uuid'
 const PAID_STATUS_VALUES = new Set(['PAID', 'UNPAID', 'PARTIALLY_PAID'])
 const EXPORT_POLL_INTERVAL_MS = 1000
 const EXPORT_POLL_MAX_ATTEMPTS = 30
+const INVOICE_CREATE_FIELDS = [
+  'invoice_date',
+  'due_date',
+  'customer_id',
+  'exchange_rate',
+  'discount',
+  'discount_val',
+  'sub_total',
+  'total',
+  'tax',
+  'template_name',
+  'items',
+  'invoice_number',
+  'use_custom_number',
+  'discount_type',
+  'currency_id',
+  'reference_number',
+  'notes',
+  'sales_tax_type',
+  'sales_tax_address_type',
+  'taxes',
+  'customFields',
+  'invoiceSend',
+  'subject',
+  'body',
+]
 
 function buildExportPayload(filters = {}) {
   const payload = {}
@@ -243,7 +269,12 @@ export const useInvoiceStore = (useWindow = false) => {
       addInvoice(data) {
         return new Promise((resolve, reject) => {
           axios
-            .post('/api/v1/invoices', data)
+            .post('/api/v1/invoices', JSON.stringify(_.pick(data, INVOICE_CREATE_FIELDS)), {
+              headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+              },
+            })
             .then((response) => {
               this.invoices = [...this.invoices, response.data.data]
 
@@ -378,14 +409,11 @@ export const useInvoiceStore = (useWindow = false) => {
         })
       },
 
-      getNextNumber(params, setState = false) {
+      getNextNumber(params) {
         return new Promise((resolve, reject) => {
           axios
             .get(`/api/v1/next-number?key=invoice`, { params })
             .then((response) => {
-              if (setState) {
-                this.newInvoice.invoice_number = response.data.nextNumber
-              }
               resolve(response)
             })
             .catch((err) => {
@@ -503,20 +531,27 @@ export const useInvoiceStore = (useWindow = false) => {
       },
 
       // On Load actions
-      async fetchInvoiceInitialSettings(isEdit) {
+      async fetchInvoiceInitialSettings(isEdit, context = null) {
         const companyStore = useCompanyStore()
         const customerStore = useCustomerStore()
         const itemStore = useItemStore()
         const taxTypeStore = useTaxTypeStore()
-        const route = useRoute()
         const userStore = useUserStore()
+
+        // useRoute() resolves only while setup() is active. A caller that runs
+        // later — such as a dialog confirmation — must pass these values in, or
+        // route is undefined and reading route.query throws.
+        const route = context ? null : useRoute()
+        const queryCustomer =
+          context?.queryCustomer ?? route?.query?.customer ?? null
+        const recordId = context?.recordId ?? route?.params?.id ?? null
 
         this.isFetchingInitialSettings = true
 
         this.newInvoice.selectedCurrency = companyStore.selectedCompanyCurrency
 
-        if (route.query.customer) {
-          let response = await customerStore.fetchCustomer(route.query.customer)
+        if (queryCustomer) {
+          let response = await customerStore.fetchCustomer(queryCustomer)
           this.newInvoice.customer = response.data.data
           this.newInvoice.customer_id = response.data.data.id
         }
@@ -545,7 +580,7 @@ export const useInvoiceStore = (useWindow = false) => {
               .format('YYYY-MM-DD')
           }
         } else {
-          editActions = [this.fetchInvoice(route.params.id)]
+          editActions = [this.fetchInvoice(recordId)]
         }
 
         Promise.all([
@@ -556,16 +591,11 @@ export const useInvoiceStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchInvoiceTemplates(),
-          this.getNextNumber(),
           taxTypeStore.fetchTaxTypes({ limit: 'all' }),
           ...editActions,
         ])
-          .then(async ([res1, res2, res3, res4, res5, res6]) => {
+          .then(async ([res1, res2, res3, res4, res5]) => {
             if (!isEdit) {
-              if (res4.data) {
-                this.newInvoice.invoice_number = res4.data.nextNumber
-              }
-
               if (res3.data) {
                 this.setTemplate(this.templates[0].name)
                 this.newInvoice.template_name = userStore.currentUserSettings

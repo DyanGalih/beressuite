@@ -4,19 +4,21 @@ namespace App\Policies;
 
 use App\Models\Customer;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class CustomerPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
      *
      * @return mixed
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-customer', Customer::class)) {
             return true;
@@ -30,10 +32,12 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function view(User $user, Customer $customer)
+    public function view(User $user, Customer $customer): bool
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('view-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('view-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -45,7 +49,7 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-customer', Customer::class)) {
             return true;
@@ -59,10 +63,12 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function update(User $user, Customer $customer)
+    public function update(User $user, Customer $customer): bool
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('edit-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('edit-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -74,10 +80,12 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function delete(User $user, Customer $customer)
+    public function delete(User $user, Customer $customer): bool
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('delete-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('delete-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -89,10 +97,12 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function restore(User $user, Customer $customer)
+    public function restore(User $user, Customer $customer): bool
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('delete-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('delete-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -104,10 +114,12 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function forceDelete(User $user, Customer $customer)
+    public function forceDelete(User $user, Customer $customer): bool
     {
-        $activeCompany = request()->header('company');
-        if (BouncerFacade::can('delete-customer', $customer) && $user->hasCompany($customer->company_id) && (! $activeCompany || (int) $customer->company_id === (int) $activeCompany)) {
+        if (
+            BouncerFacade::can('delete-customer', $customer)
+            && $this->withinActiveCompany($user, $customer)
+        ) {
             return true;
         }
 
@@ -119,7 +131,7 @@ class CustomerPolicy
      *
      * @return mixed
      */
-    public function deleteMultiple(User $user)
+    public function deleteMultiple(User $user): bool
     {
         if (BouncerFacade::can('delete-customer', Customer::class)) {
             return true;

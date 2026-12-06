@@ -25,7 +25,12 @@ class UpdateEstimate implements Action
             $estimateItems = $data->items;
             $estimateTaxes = $data->taxes ?? [];
             $customFields = $data->customFields;
-            $payload = $data->rawPayload;
+            $payload = Arr::except($data->rawPayload, [
+                'customFields',
+                'estimateSend',
+                'subject',
+                'body',
+            ]);
         } else {
             $companyId = $estimate->company_id;
             $estimateItems = is_array($items) ? $items : ($data['items'] ?? []);
@@ -36,6 +41,7 @@ class UpdateEstimate implements Action
                 'taxes',
                 'customFields',
                 'estimateSend',
+                'use_custom_number',
                 'subject',
                 'body',
             ]);

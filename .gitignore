@@ -27,4 +27,7 @@ _ide_helper.php
 _ide_helper_models.php
 .phpstorm.meta.php
 *.code-workspace
-
+/playwright/.auth/
+/test-results/
+/playwright-report/
+/blob-report/

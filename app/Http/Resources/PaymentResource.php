@@ -31,6 +31,7 @@ class PaymentResource extends JsonResource
             'currency_id' => $this->currency_id,
             'transaction_id' => $this->transaction_id,
             'sequence_number' => $this->sequence_number,
+            'updated_at' => $this->updated_at,
             'formatted_created_at' => $this->formattedCreatedAt,
             'formatted_payment_date' => $this->formattedPaymentDate,
             'payment_pdf_url' => $this->paymentPdfUrl,

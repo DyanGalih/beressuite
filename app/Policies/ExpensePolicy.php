@@ -4,12 +4,14 @@ namespace App\Policies;
 
 use App\Models\Expense;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class ExpensePolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -24,7 +26,7 @@ class ExpensePolicy
      */
     public function view(User $user, Expense $expense): bool
     {
-        return BouncerFacade::can('view-expense', $expense) && $user->hasCompany($expense->company_id);
+        return BouncerFacade::can('view-expense', $expense) && $this->withinActiveCompany($user, $expense);
     }
 
     /**
@@ -40,7 +42,7 @@ class ExpensePolicy
      */
     public function update(User $user, Expense $expense): bool
     {
-        return BouncerFacade::can('edit-expense', $expense) && $user->hasCompany($expense->company_id);
+        return BouncerFacade::can('edit-expense', $expense) && $this->withinActiveCompany($user, $expense);
     }
 
     /**
@@ -48,7 +50,7 @@ class ExpensePolicy
      */
     public function delete(User $user, Expense $expense): bool
     {
-        return BouncerFacade::can('delete-expense', $expense) && $user->hasCompany($expense->company_id);
+        return BouncerFacade::can('delete-expense', $expense) && $this->withinActiveCompany($user, $expense);
     }
 
     /**
@@ -56,7 +58,7 @@ class ExpensePolicy
      */
     public function restore(User $user, Expense $expense): bool
     {
-        return BouncerFacade::can('delete-expense', $expense) && $user->hasCompany($expense->company_id);
+        return BouncerFacade::can('delete-expense', $expense) && $this->withinActiveCompany($user, $expense);
     }
 
     /**
@@ -64,7 +66,7 @@ class ExpensePolicy
      */
     public function forceDelete(User $user, Expense $expense): bool
     {
-        return BouncerFacade::can('delete-expense', $expense) && $user->hasCompany($expense->company_id);
+        return BouncerFacade::can('delete-expense', $expense) && $this->withinActiveCompany($user, $expense);
     }
 
     /**

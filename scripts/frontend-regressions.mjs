@@ -211,7 +211,7 @@ const expectedStoreIds = {
     'customers',
     'dashboard',
   ],
-  'resources/scripts/stores': ['dialog', 'modal', 'notification'],
+  'resources/scripts/stores': ['dialog', 'draft', 'modal', 'notification'],
 }
 for (const [directory, expectedIds] of Object.entries(expectedStoreIds)) {
   const actualIds = []
@@ -453,6 +453,45 @@ assert.equal(
 )
 
 const invoiceStoreSource = await read('resources/scripts/admin/stores/invoice.js')
+const invoiceCreateFields = invoiceStoreSource.match(
+  /const INVOICE_CREATE_FIELDS = \[([\s\S]*?)\n\]/,
+)?.[1]
+assert.ok(invoiceCreateFields, 'Invoice create field allowlist must be defined')
+for (const field of [
+  'invoice_date',
+  'customer_id',
+  'discount',
+  'discount_val',
+  'sub_total',
+  'total',
+  'tax',
+  'template_name',
+  'items',
+]) {
+  assert.match(
+    invoiceCreateFields,
+    new RegExp(`['"]${field}['"]`),
+    `Invoice create allowlist must preserve ${field}`,
+  )
+}
+assert.doesNotMatch(
+  invoiceCreateFields,
+  /['"](?:customer|company|selectedCurrency|selectedNote|fields)['"]/,
+  'Invoice create allowlist must exclude hydrated relation and UI state',
+)
+const invoiceCreatePost = invoiceStoreSource.match(
+  /\.post\(\s*['"]\/api\/v1\/invoices['"][\s\S]*?\n\s*\.then/,
+)?.[0]
+assert.match(
+  invoiceCreatePost ?? '',
+  /JSON\.stringify\(\s*_\.\s*pick\(data,\s*INVOICE_CREATE_FIELDS\)\s*\)/,
+  'Invoice create must serialize the allowlisted root payload as JSON before sending it',
+)
+assert.match(
+  invoiceCreatePost ?? '',
+  /['"]Content-Type['"]\s*:\s*['"]application\/json['"]/,
+  'Invoice create must declare its JSON media type at the request boundary',
+)
 assert.equal(
   invoiceStoreSource.includes('/api/v1/invoices/export'),
   true,
@@ -744,6 +783,94 @@ assert.equal(
   ciWorkflowSource.includes('public/sw.js') && ciWorkflowSource.includes('public/workbox-*.js'),
   true,
   'CI workflow must upload service worker and workbox scripts in frontend-build artifact'
+)
+
+const draftHelperFile = 'resources/scripts/helpers/use-document-draft.js'
+const draftHelperSource = await read(draftHelperFile)
+const draftFormFiles = [
+  'resources/scripts/admin/views/invoices/create/InvoiceCreate.vue',
+  'resources/scripts/admin/views/estimates/create/EstimateCreate.vue',
+  'resources/scripts/admin/views/recurring-invoices/create/RecurringInvoiceCreate.vue',
+  'resources/scripts/admin/views/payments/Create.vue',
+  'resources/scripts/admin/views/expenses/Create.vue',
+]
+
+// ponytail: this harness scans source text, so these assertions prove wiring and
+// the single-owner rule only. Whether a restored draft actually repopulates a
+// form, and whether tampered storage is filtered, still needs a browser pass.
+for (const file of draftFormFiles) {
+  const content = await read(file)
+  assert.equal(
+    content.includes('useDocumentDraft'),
+    true,
+    `${file} must persist drafts through the shared helper`,
+  )
+  assert.equal(
+    content.includes('discardDraft'),
+    true,
+    `${file} must expose a draft clear control`,
+  )
+  assert.equal(
+    content.includes("Ls.set('crater:draft") || content.includes('draft:key'),
+    false,
+    `${file} must not build or write draft keys itself`,
+  )
+}
+
+for (const file of scripts) {
+  if (file === draftHelperFile) {
+    continue
+  }
+  const content = await read(file)
+  assert.equal(
+    content.includes('crater:draft'),
+    false,
+    `${file} must not duplicate the draft key namespace owned by ${draftHelperFile}`,
+  )
+}
+
+assert.equal(
+  draftHelperSource.includes('${DRAFT_PREFIX}:${entity}:${mode}:${companyId}'),
+  true,
+  'draft keys must carry entity, mode, and company scope',
+)
+assert.equal(
+  draftHelperSource.includes('Object.assign(form, incoming)'),
+  true,
+  'draft restore must apply the sanitized payload',
+)
+assert.equal(
+  draftHelperSource.includes('Object.assign(form, stored.data)'),
+  false,
+  'draft restore must filter stored data before applying it',
+)
+assert.equal(
+  draftHelperSource.includes("'id',") &&
+    draftHelperSource.includes("'company_id',") &&
+    draftHelperSource.includes("'paid_status',"),
+  true,
+  'draft exclusions must keep server-owned identifiers out of stored payloads',
+)
+
+assert.equal(
+  draftHelperSource.includes('function pruneNested('),
+  true,
+  'draft filtering must recurse into nested objects and arrays',
+)
+assert.equal(
+  draftHelperSource.includes('payload[field] = pruneNested(value)'),
+  true,
+  'draft write path must prune nested server-owned values',
+)
+assert.equal(
+  draftHelperSource.includes('clean[field] = pruneNested(value)'),
+  true,
+  'draft read path must prune nested server-owned values',
+)
+assert.equal(
+  draftHelperSource.includes("key.split(':')[4] !== String(companyId)"),
+  true,
+  'draft keys must match the company segment positionally rather than by substring',
 )
 
 console.log('Frontend regression checks passed')

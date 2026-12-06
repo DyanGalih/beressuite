@@ -4,19 +4,19 @@ namespace App\Policies;
 
 use App\Models\ExchangeRateProvider;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class ExchangeRateProviderPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-exchange-rate-provider', ExchangeRateProvider::class)) {
             return true;
@@ -27,12 +27,13 @@ class ExchangeRateProviderPolicy
 
     /**
      * Determine whether the user can view the model.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function view(User $user, ExchangeRateProvider $exchangeRateProvider)
+    public function view(User $user, ExchangeRateProvider $exchangeRateProvider): bool
     {
-        if (BouncerFacade::can('view-exchange-rate-provider', $exchangeRateProvider) && $user->hasCompany($exchangeRateProvider->company_id)) {
+        if (
+            BouncerFacade::can('view-exchange-rate-provider', $exchangeRateProvider)
+            && $this->withinActiveCompany($user, $exchangeRateProvider)
+        ) {
             return true;
         }
 
@@ -41,10 +42,8 @@ class ExchangeRateProviderPolicy
 
     /**
      * Determine whether the user can create models.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-exchange-rate-provider', ExchangeRateProvider::class)) {
             return true;
@@ -55,12 +54,13 @@ class ExchangeRateProviderPolicy
 
     /**
      * Determine whether the user can update the model.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function update(User $user, ExchangeRateProvider $exchangeRateProvider)
+    public function update(User $user, ExchangeRateProvider $exchangeRateProvider): bool
     {
-        if (BouncerFacade::can('edit-exchange-rate-provider', $exchangeRateProvider) && $user->hasCompany($exchangeRateProvider->company_id)) {
+        if (
+            BouncerFacade::can('edit-exchange-rate-provider', $exchangeRateProvider)
+            && $this->withinActiveCompany($user, $exchangeRateProvider)
+        ) {
             return true;
         }
 
@@ -69,33 +69,27 @@ class ExchangeRateProviderPolicy
 
     /**
      * Determine whether the user can delete the model.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
      */
-    public function delete(User $user, ExchangeRateProvider $exchangeRateProvider)
+    public function delete(User $user, ExchangeRateProvider $exchangeRateProvider): bool
     {
-        if (BouncerFacade::can('delete-exchange-rate-provider', $exchangeRateProvider) && $user->hasCompany($exchangeRateProvider->company_id)) {
+        if (
+            BouncerFacade::can('delete-exchange-rate-provider', $exchangeRateProvider)
+            && $this->withinActiveCompany($user, $exchangeRateProvider)
+        ) {
             return true;
         }
 
         return false;
     }
 
-    /**
-     * Determine whether the user can restore the model.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
-     */
+    // restore() and forceDelete() are intentionally left as they were: they return no
+    // verdict, so the Gate defers to the ability check. Declaring bool here would turn
+    // "no opinion" into a hard deny, which is a behavior change outside this task.
     public function restore(User $user, ExchangeRateProvider $exchangeRateProvider)
     {
         //
     }
 
-    /**
-     * Determine whether the user can permanently delete the model.
-     *
-     * @return \Illuminate\Auth\Access\Response|bool
-     */
     public function forceDelete(User $user, ExchangeRateProvider $exchangeRateProvider)
     {
         //

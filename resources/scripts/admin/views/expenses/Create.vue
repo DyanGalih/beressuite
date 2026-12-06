@@ -36,6 +36,16 @@
 
           <div class="hidden md:block">
             <BaseButton
+              variant="primary-outline"
+              type="button"
+              class="mr-3"
+              :disabled="!hasDraft"
+              @click="discardDraft"
+            >
+              {{ $t('general.clear_draft') }}
+            </BaseButton>
+
+            <BaseButton
               :loading="isSaving"
               :content-loading="isFetchingInitialData"
               :disabled="isSaving"
@@ -244,6 +254,7 @@
 
           <!-- Expense Custom Fields -->
           <ExpenseCustomFields
+            :key="fieldsReloadKey"
             :is-edit="isEdit"
             class="col-span-2"
             :is-loading="isFetchingInitialData"
@@ -254,6 +265,16 @@
           />
 
           <div class="block md:hidden">
+            <BaseButton
+              variant="primary-outline"
+              type="button"
+              class="mb-3 flex justify-center w-full"
+              :disabled="!hasDraft"
+              @click="discardDraft"
+            >
+              {{ $t('general.clear_draft') }}
+            </BaseButton>
+
             <BaseButton
               :loading="isSaving"
               :tabindex="6"
@@ -282,7 +303,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -304,6 +325,9 @@ import ExpenseCustomFields from '@/scripts/admin/components/custom-fields/Create
 import CategoryModal from '@/scripts/admin/components/modal-components/CategoryModal.vue'
 import ExchangeRateConverter from '@/scripts/admin/components/estimate-invoice-common/ExchangeRateConverter.vue'
 import { useGlobalStore } from '@/scripts/admin/stores/global'
+import { useDialogStore } from '@/scripts/stores/dialog'
+import { useNotificationStore } from '@/scripts/stores/notification'
+import useDocumentDraft from '@/scripts/helpers/use-document-draft'
 
 const customerStore = useCustomerStore()
 const companyStore = useCompanyStore()
@@ -315,6 +339,8 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const globalStore = useGlobalStore()
+const dialogStore = useDialogStore()
+const notificationStore = useNotificationStore()
 
 let isSaving = ref(false)
 let isFetchingInitialData = ref(false)
@@ -391,6 +417,64 @@ expenseStore.resetCurrentExpenseData()
 customFieldStore.resetCustomFields()
 
 loadData()
+
+// Bumped on Clear so the custom-fields component re-runs its setup and refetches
+// definitions: resetting the store empties customFields and nothing else repopulates it.
+const fieldsReloadKey = ref(0)
+
+const { restore, start, clear, withSuppressedWrite, hasDraft } = useDocumentDraft({
+  entity: 'expense',
+  store: expenseStore,
+  formKey: 'currentExpense',
+  recordId: isEdit.value ? route.params.id : null,
+  isLoading: () => isFetchingInitialData.value,
+})
+
+// Restore waits for loading so a fetched record cannot overwrite the draft.
+watch(
+  isFetchingInitialData,
+  (loading) => {
+    if (loading) {
+      return
+    }
+
+    if (restore({ serverUpdatedAt: expenseStore.currentExpense.updated_at })) {
+      notificationStore.showNotification({
+        type: 'success',
+        message: t('general.draft_restored'),
+      })
+    }
+
+    start()
+  },
+  { immediate: true }
+)
+
+function discardDraft() {
+  dialogStore
+    .openDialog({
+      title: t('general.are_you_sure'),
+      message: t('general.draft_clear_confirm'),
+      yesLabel: t('general.ok'),
+      noLabel: t('general.cancel'),
+      variant: 'danger',
+      size: 'lg',
+      hideNoButton: false,
+    })
+    .then((confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
+      withSuppressedWrite(() => {
+        clear()
+        fieldsReloadKey.value += 1
+        isAttachmentReceiptRemoved.value = false
+        expenseStore.resetCurrentExpenseData()
+        loadData()
+      })
+    })
+}
 
 function onFileInputChange(fileName, file) {
   expenseStore.currentExpense.attachment_receipt = file
@@ -495,8 +579,16 @@ async function submitForm() {
       await expenseStore.addExpense(formData)
     }
     isSaving.value = false
-    expenseStore.currentExpense.attachment_receipt = null
-    isAttachmentReceiptRemoved.value = false
+
+    // Suppressed so these post-save mutations cannot queue a watcher callback
+    // that the unmount hook then persists over the key clear() just removed,
+    // which would make a saved expense reappear as unsaved work.
+    withSuppressedWrite(() => {
+      expenseStore.currentExpense.attachment_receipt = null
+      isAttachmentReceiptRemoved.value = false
+      clear()
+    })
+
     router.push('/admin/expenses')
   } catch {
     isSaving.value = false

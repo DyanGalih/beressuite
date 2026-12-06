@@ -49,7 +49,10 @@ return [
         'expenses:read' => 'Read expenses, receipts, and expense categories',
         'expenses:write' => 'Create, update, upload receipts, and delete expenses',
         'reports:read' => 'Read dashboard metrics and reports',
+        'profile:read' => 'Read the authenticated user profile and settings',
+        'profile:write' => 'Update the authenticated user profile, settings, and avatar',
         'company:read' => 'Read current company profile, currencies, and reference data',
+        'company:write' => 'Update company profile, settings, notes, custom fields, currencies, and exchange rates',
     ],
 
     /*
@@ -62,8 +65,13 @@ return [
     |
     */
     'exact_route_map' => [
+        // Login issues a company-pinned token, and pinned tokens are resolved
+        // through this map instead of taking the wildcard early return, so the
+        // credential-check route needs an explicit entry or it fails closed.
+        'auth/check' => ['read' => 'profile:read'],
         'date/formats' => ['read' => 'company:read'],
         'openapi.yaml' => ['read' => 'company:read'],
+        'company/mail/config' => [],
     ],
 
     /*
@@ -73,7 +81,7 @@ return [
     |
     | Scoped integration tokens are fail-closed: any /api/v1/* route segment
     | not listed here (such as api-tokens, users, roles, abilities, backups,
-    | mail, disks, settings, company/settings, companies, search) is denied 403.
+    | mail, disks, settings, companies, search, bootstrap) is denied 403.
     |
     */
     'route_map' => [
@@ -90,11 +98,16 @@ return [
         'categories' => ['read' => 'expenses:read', 'write' => 'expenses:write'],
         'dashboard' => ['read' => 'reports:read'],
         'current-company' => ['read' => 'company:read'],
-        'currencies' => ['read' => 'company:read'],
-        'countries' => ['read' => 'company:read'],
+        'me' => ['read' => 'profile:read', 'write' => 'profile:write'],
+        'company' => ['read' => 'company:read', 'write' => 'company:write'],
+        'currencies' => ['read' => 'company:read', 'write' => 'company:write'],
         'timezones' => ['read' => 'company:read'],
         'next-number' => ['read' => 'company:read'],
-        'notes' => ['read' => 'company:read'],
-        'custom-fields' => ['read' => 'company:read'],
+        'used-currencies' => ['read' => 'company:read'],
+        'supported-currencies' => ['read' => 'company:read'],
+        'exchange-rate-providers' => ['read' => 'company:read', 'write' => 'company:write'],
+        'recurring-invoice-frequency' => ['read' => 'invoices:read'],
+        'notes' => ['read' => 'company:read', 'write' => 'company:write'],
+        'custom-fields' => ['read' => 'company:read', 'write' => 'company:write'],
     ],
 ];

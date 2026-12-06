@@ -12,6 +12,7 @@ use App\Models\Tax;
 use App\Services\SerialNumberFormatter;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Vinkla\Hashids\Facades\Hashids;
 
 class CreateEstimate implements Action
@@ -24,20 +25,30 @@ class CreateEstimate implements Action
     ): Estimate {
         if ($data instanceof EstimateData) {
             $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
+            $payload = Arr::except($data->rawPayload, [
+                'customFields',
+                'estimateSend',
+                'subject',
+                'use_custom_number',
+                'body',
+            ]);
+            $payload['estimate_number'] = $data->estimate_number;
 
             return $this->persist(
-                $data->rawPayload,
+                $payload,
                 $data->items,
                 $data->taxes ?? [],
                 $data->customFields,
                 $companyId,
-                (bool) $data->estimateSend
+                (bool) $data->estimateSend,
+                $data->useCustomNumber
             );
         }
 
         $estimateItems = $data['items'] ?? (is_array($items) ? $items : []);
         $estimateTaxes = $data['taxes'] ?? $taxes;
         $customFields ??= $data['customFields'] ?? null;
+        $useCustomNumber = (bool) ($data['use_custom_number'] ?? false);
 
         return $this->persist(
             Arr::except($data, [
@@ -45,6 +56,7 @@ class CreateEstimate implements Action
                 'taxes',
                 'customFields',
                 'estimateSend',
+                'use_custom_number',
                 'subject',
                 'body',
             ]),
@@ -52,7 +64,8 @@ class CreateEstimate implements Action
             $estimateTaxes,
             $customFields,
             $data['company_id'] ?? null,
-            (bool) ($data['estimateSend'] ?? false)
+            (bool) ($data['estimateSend'] ?? false),
+            $useCustomNumber
         );
     }
 
@@ -62,10 +75,17 @@ class CreateEstimate implements Action
         iterable $taxes,
         iterable|object|null $customFields,
         int|string|null $companyId,
-        bool $send
+        bool $send,
+        bool $useCustomNumber
     ): Estimate {
-        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send): Estimate {
-            if ($companyId !== null && empty($payload['company_id'])) {
+        if ($customFields) {
+            $estimateModel = new Estimate();
+            $estimateModel->company_id = $companyId ?? $payload['company_id'] ?? null;
+            $estimateModel->validateCustomFields($customFields);
+        }
+
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send, $useCustomNumber): Estimate {
+            if ($companyId !== null) {
                 $payload['company_id'] = $companyId;
             }
 
@@ -73,17 +93,37 @@ class CreateEstimate implements Action
                 $payload['status'] = Estimate::STATUS_SENT;
             }
 
-            $estimate = Estimate::create($payload);
-            $estimate->unique_hash = Hashids::connection(Estimate::class)->encode($estimate->id);
-
+            $estimateModel = new Estimate();
             $serial = (new SerialNumberFormatter())
-                ->setModel($estimate)
-                ->setCompany($estimate->company_id)
-                ->setCustomer($estimate->customer_id)
+                ->setModel($estimateModel)
+                ->setCompany($payload['company_id'] ?? null)
+                ->setCustomer($payload['customer_id'] ?? null)
                 ->setNextNumbers();
 
-            $estimate->sequence_number = $serial->nextSequenceNumber;
-            $estimate->customer_sequence_number = $serial->nextCustomerSequenceNumber;
+            if ($useCustomNumber) {
+                $estimateNumber = $payload['estimate_number'] ?? null;
+
+                if ($estimateNumber === null || $estimateNumber === '') {
+                    throw ValidationException::withMessages([
+                        'estimate_number' => ['The estimate number field is required.'],
+                    ]);
+                }
+
+                if (Estimate::whereCompany($payload['company_id'])
+                    ->where('estimate_number', $estimateNumber)
+                    ->exists()) {
+                    throw ValidationException::withMessages([
+                        'estimate_number' => ['The estimate number has already been taken.'],
+                    ]);
+                }
+            } else {
+                $payload['estimate_number'] = $serial->getNextNumber();
+            }
+
+            $payload['sequence_number'] = $serial->nextSequenceNumber;
+            $payload['customer_sequence_number'] = $serial->nextCustomerSequenceNumber;
+            $estimate = Estimate::create($payload);
+            $estimate->unique_hash = Hashids::connection(Estimate::class)->encode($estimate->id);
             $estimate->save();
 
             $companyId ??= $estimate->company_id;

@@ -166,7 +166,8 @@ return [
             'name' => 'API Tokens',
             'link' => '/admin/settings/api-tokens',
             'icon' => 'KeyIcon',
-            'owner_only' => true,
+            'owner_only' => false,
+            'super_admin_only' => true,
             'ability' => '',
             'model' => ''
         ],
