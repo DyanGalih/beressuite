@@ -78,6 +78,12 @@ class CreateEstimate implements Action
         bool $send,
         bool $useCustomNumber
     ): Estimate {
+        if ($customFields) {
+            $estimateModel = new Estimate();
+            $estimateModel->company_id = $companyId ?? $payload['company_id'] ?? null;
+            $estimateModel->validateCustomFields($customFields);
+        }
+
         return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send, $useCustomNumber): Estimate {
             if ($companyId !== null) {
                 $payload['company_id'] = $companyId;

@@ -69,6 +69,21 @@ trait HasCustomFieldsTrait
         }
     }
 
+    public function validateCustomFields(iterable|object $customFields): void
+    {
+        if (is_object($customFields)) {
+            $customFields = (array) $customFields;
+        }
+
+        foreach ($customFields as $field) {
+            if (! is_array($field)) {
+                $field = (array) $field;
+            }
+
+            $this->resolveOwnedCustomField($field);
+        }
+    }
+
     /**
      * Single owner of the custom-field tenancy rule: an entry is accepted only when its
      * id resolves to a CustomField of this model's own company. Missing id, nonexistent

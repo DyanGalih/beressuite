@@ -591,6 +591,36 @@ test('estimate create rejects foreign custom-field ids with zero surviving rows'
         ->and(\App\Models\Estimate::where('estimate_number', $estimate['estimate_number'])->exists())->toBeFalse();
 });
 
+test('estimate create rejects foreign document custom-field ids separately from item fields', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign EstDocument Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-estdocument', 'unique_hash' => 'cftg-foreign-estdocument-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Estimate', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Estimate', 'type' => 'Input']);
+    $estimate = \App\Models\Estimate::factory()->raw([
+        'company_id' => $company->id,
+        'items' => [[...\App\Models\EstimateItem::factory()->raw(), 'index' => 0]],
+        'taxes' => [[...\App\Models\Tax::factory()->raw(), 'DASHBOARD' => true]],
+        'customFields' => [['id' => $ownField->id, 'value' => 'own'], ['id' => $foreignField->id, 'value' => 'foreign']],
+    ]);
+    $before = [
+        'estimates' => \App\Models\Estimate::where('company_id', $company->id)->count(),
+        'items' => \App\Models\EstimateItem::where('company_id', $company->id)->count(),
+        'values' => \App\Models\CustomFieldValue::count(),
+    ];
+
+    $this->postJson('api/v1/estimates', $estimate)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customFields');
+
+    expect(\App\Models\Estimate::where('company_id', $company->id)->count())->toBe($before['estimates'])
+        ->and(\App\Models\EstimateItem::where('company_id', $company->id)->count())->toBe($before['items'])
+        ->and(\App\Models\CustomFieldValue::count())->toBe($before['values'])
+        ->and(\App\Models\CustomFieldValue::whereIn('custom_field_id', [$ownField->id, $foreignField->id])->exists())->toBeFalse();
+});
+
 test('estimate updateCustomFields rejects foreign id and still saves own id', function () {
     $company = \App\Models\User::find(1)->companies()->first();
     $foreign = \App\Models\Company::create([
