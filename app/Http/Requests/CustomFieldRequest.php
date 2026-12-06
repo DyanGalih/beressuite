@@ -38,7 +38,7 @@ class CustomFieldRequest extends FormRequest
         $data = $this->validated();
         $data[getCustomFieldValueKey($this->type)] = $this->input('default_answer');
         $data['company_id'] = $companyId;
-        $data['slug'] = clean_slug($this->model_type, $this->name);
+        $data['slug'] = clean_slug($this->model_type, $this->name, 0, $companyId);
 
         return $data;
     }

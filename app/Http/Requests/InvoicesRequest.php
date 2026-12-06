@@ -33,6 +33,8 @@ class InvoicesRequest extends FormRequest
             ],
             'customer_id' => [
                 'required',
+                Rule::exists('customers', 'id')
+                    ->where('company_id', $this->header('company')),
             ],
             'exchange_rate' => [
                 'nullable'
@@ -75,11 +77,31 @@ class InvoicesRequest extends FormRequest
             'items.*.price' => [
                 'required',
             ],
+            'items.*.item_id' => [
+                'nullable',
+                Rule::exists('items', 'id')
+                    ->where('company_id', $this->header('company')),
+            ],
+            'items.*.unit_id' => [
+                'nullable',
+                Rule::exists('units', 'id')
+                    ->where('company_id', $this->header('company')),
+            ],
+            'items.*.taxes.*.tax_type_id' => [
+                'nullable',
+                Rule::exists('tax_types', 'id')
+                    ->where('company_id', $this->header('company')),
+            ],
+            'taxes.*.tax_type_id' => [
+                'nullable',
+                Rule::exists('tax_types', 'id')
+                    ->where('company_id', $this->header('company')),
+            ],
         ];
 
         $companyCurrency = CompanySetting::getSetting('currency', $this->header('company'));
 
-        $customer = Customer::find($this->customer_id);
+        $customer = Customer::whereCompany($this->header('company'))->find($this->customer_id);
 
         if ($customer && $companyCurrency) {
             if ((string)$customer->currency_id !== $companyCurrency) {
@@ -116,7 +138,9 @@ class InvoicesRequest extends FormRequest
     {
         $company_currency = CompanySetting::getSetting('currency', $this->header('company'));
         $current_currency = $this->currency_id;
-        $currency = Customer::find($this->customer_id)->currency_id ?? $current_currency;
+        $currency = Customer::whereCompany($this->header('company'))
+            ->find($this->customer_id)
+            ->currency_id ?? $current_currency;
         $exchange_rate = $company_currency != $currency ? ($this->exchange_rate ?? 1) : 1;
 
         $subTotal = $this->sub_total;

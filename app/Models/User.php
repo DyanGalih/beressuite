@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Notifications\MailResetPasswordNotification;
 use App\Traits\HasCustomFieldsTrait;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -149,6 +150,13 @@ class User extends Authenticatable implements HasMedia
     public function companies(): BelongsToMany
     {
         return $this->belongsToMany(Company::class, 'user_company', 'user_id', 'company_id');
+    }
+
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
+    {
+        return $query->whereHas('companies', function (Builder $query) use ($company) {
+            $query->whereKey($company);
+        });
     }
 
     public function expenses(): HasMany

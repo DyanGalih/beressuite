@@ -29,7 +29,7 @@ class CustomFieldFactory extends Factory
             'is_required' => $this->faker->randomElement([true, false]),
             'model_type' => $this->faker->randomElement(['Customer', 'Invoice', 'Estimate', 'Expense', 'Payment']),
             'slug' => function (array $item) {
-                return clean_slug($item['model_type'], $item['label']);
+                return clean_slug($item['model_type'], $item['label'], 0, $item['company_id']);
             },
             'type' => $this->faker->randomElement(['Text', 'Textarea', 'Phone', 'URL', 'Number','Dropdown' , 'Switch', 'Date', 'DateTime', 'Time']),
             'company_id' => User::find(1)->companies()->first()->id,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -40,13 +41,28 @@ class UserRequest extends FormRequest
             ],
             'companies' => [
                 'required',
+                'array',
             ],
-            'companies.*.id' => [
-                'required',
-            ],
-            'companies.*.role' => [
-                'required',
-            ],
+            'companies.*.id' => Rule::forEach(function ($value) {
+                return [
+                    'required',
+                    'integer',
+                    Rule::exists('companies', 'id')
+                        ->where('owner_id', $this->user()->id),
+                ];
+            }),
+            'companies.*.role' => Rule::forEach(function ($value, $attribute) {
+                $companyId = $this->input(str_replace('.role', '.id', $attribute));
+
+                return [
+                    'required',
+                    'string',
+                    Rule::exists('roles', 'name')
+                        ->where(function (Builder $query) use ($companyId) {
+                            $query->where('scope', $companyId);
+                        }),
+                ];
+            }),
         ];
 
         if ($this->getMethod() == 'PUT') {

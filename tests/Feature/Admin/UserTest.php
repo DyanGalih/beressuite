@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\V1\Admin\Users\UsersController;
 use App\Http\Requests\UserRequest;
+use App\Models\Company;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 
@@ -169,4 +170,72 @@ test('users index lists multiple users with companies without lazy loading viola
     // Company address relation is eager loaded
     $firstCompany = $response->json('data.0.companies.0');
     expect($firstCompany)->toBeArray();
+});
+
+test('user discovery endpoints exclude users outside the active company', function () {
+    $foreignOwner = User::factory()->create(['role' => 'admin']);
+    $foreignCompany = Company::factory()->create(['owner_id' => $foreignOwner->id]);
+    $foreignUser = User::factory()->create([
+        'name' => 'Foreign Search User',
+        'email' => 'foreign-search-user@example.com',
+    ]);
+    $foreignUser->companies()->attach($foreignCompany->id);
+
+    getJson('/api/v1/users')
+        ->assertOk()
+        ->assertJsonMissing(['id' => $foreignUser->id]);
+
+    getJson('/api/v1/search?search=foreign-search-user@example.com')
+        ->assertOk()
+        ->assertJsonCount(0, 'users.data');
+
+    getJson('/api/v1/search/user?email=foreign-search-user@example.com')
+        ->assertOk()
+        ->assertJsonCount(0, 'users.data');
+});
+
+test('user instance authorization rejects a foreign-company target', function () {
+    $foreignOwner = User::factory()->create(['role' => 'admin']);
+    $foreignCompany = Company::factory()->create(['owner_id' => $foreignOwner->id]);
+    $targetUser = User::factory()->create();
+    $targetUser->companies()->attach($foreignCompany->id);
+
+    getJson("/api/v1/users/{$targetUser->id}")->assertForbidden();
+
+    putJson("/api/v1/users/{$targetUser->id}", [
+        'name' => 'Should Not Update',
+        'email' => $targetUser->email,
+        'companies' => [
+            ['id' => 1, 'role' => 'admin'],
+        ],
+    ])->assertForbidden();
+
+    expect(app(\App\Policies\UserPolicy::class)->delete(User::find(1), $targetUser))
+        ->toBeFalse();
+});
+
+test('user creation rejects foreign company assignments and unsupported roles', function () {
+    $foreignOwner = User::factory()->create(['role' => 'admin']);
+    $foreignCompany = Company::factory()->create(['owner_id' => $foreignOwner->id]);
+
+    postJson('/api/v1/users', [
+        'name' => 'Foreign Assignment',
+        'email' => 'foreign-assignment@example.com',
+        'password' => 'password123',
+        'companies' => [
+            ['id' => $foreignCompany->id, 'role' => 'admin'],
+        ],
+    ])->assertUnprocessable();
+
+    postJson('/api/v1/users', [
+        'name' => 'Unsupported Role',
+        'email' => 'unsupported-role@example.com',
+        'password' => 'password123',
+        'companies' => [
+            ['id' => 1, 'role' => 'not-a-role'],
+        ],
+    ])->assertUnprocessable();
+
+    $this->assertDatabaseMissing('users', ['email' => 'foreign-assignment@example.com']);
+    $this->assertDatabaseMissing('users', ['email' => 'unsupported-role@example.com']);
 });
