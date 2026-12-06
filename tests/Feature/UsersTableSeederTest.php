@@ -12,7 +12,7 @@ beforeEach(function () {
 test('users table seeder leaves existing user password unchanged', function () {
     $customPassword = 'CustomSecurePassword!456';
 
-    $user = User::where('email', 'dyan.galih@gmail.com')->first();
+    $user = User::where('email', 'test@example.test')->first();
     expect($user)->not->toBeNull();
 
     $user->update([
@@ -25,8 +25,16 @@ test('users table seeder leaves existing user password unchanged', function () {
     $seeder = new UsersTableSeeder();
     $seeder->run();
 
-    // Verify password was NOT overwritten with default beressuite@123
     $user->refresh();
     expect(Hash::check($customPassword, $user->password))->toBeTrue();
-    expect(Hash::check('beressuite@123', $user->password))->toBeFalse();
+});
+
+
+test('users table seeder skips non-local environments', function () {
+    $count = User::count();
+    config(['app.env' => 'production']);
+
+    (new UsersTableSeeder())->run();
+
+    expect(User::count())->toBe($count);
 });

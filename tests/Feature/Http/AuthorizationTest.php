@@ -3,6 +3,7 @@
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
@@ -63,4 +64,46 @@ test('cron requests without the configured token remain unauthorized', function 
     config(['services.cron_job.auth_token' => 'test-cron-token']);
 
     getJson('api/cron')->assertUnauthorized();
+});
+
+test('an unset cron token cannot authorize a request', function () {
+    config(['services.cron_job.auth_token' => null]);
+
+    getJson('api/cron', ['x-authorization-token' => '00'])->assertUnauthorized();
+});
+
+test('a company-pinned bearer token cannot access another company PDF', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $otherCompany = Company::factory()->create();
+    $invoice = Invoice::factory()->create(['company_id' => $otherCompany->id]);
+    $token = $user->createToken('pdf', ['invoices:read']);
+    $token->accessToken->forceFill(['company_id' => $company->id])->save();
+
+    $this->withToken($token->plainTextToken)
+        ->get("/invoices/pdf/{$invoice->unique_hash}")
+        ->assertForbidden();
+});
+
+test('a bearer token without the PDF ability is forbidden', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+    $token = $user->createToken('pdf', ['profile:read']);
+    $token->accessToken->forceFill(['company_id' => $company->id])->save();
+
+    $this->withToken($token->plainTextToken)
+        ->get("/invoices/pdf/{$invoice->unique_hash}")
+        ->assertForbidden();
+});
+
+test('bootstrap omits the legacy API token', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    Setting::setSetting('api_token', 'secret-value');
+    $this->actingAs($user, 'web')->withHeaders(['company' => $company->id]);
+
+    getJson('api/v1/bootstrap')
+        ->assertOk()
+        ->assertJsonMissingPath('global_settings.api_token');
 });

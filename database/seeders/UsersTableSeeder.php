@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 use Silber\Bouncer\BouncerFacade;
 use Vinkla\Hashids\Facades\Hashids;
 
@@ -18,17 +19,32 @@ class UsersTableSeeder extends Seeder
      */
     public function run()
     {
-        $user = User::where('email', 'dyan.galih@gmail.com')->first();
+        if (! app()->environment(['local', 'testing'])) {
+            return;
+        }
+
+        $email = app()->environment('testing')
+            ? 'test@example.test'
+            : config('services.seed_admin.email');
+        $password = app()->environment('testing')
+            ? Str::random(40)
+            : config('services.seed_admin.password');
+
+        if (! filled($email) || ! filled($password)) {
+            return;
+        }
+
+        $user = User::where('email', $email)->first();
 
         if ($user) {
             return;
         }
 
         $user = User::create([
-            'email' => 'dyan.galih@gmail.com',
+            'email' => $email,
             'name' => 'Jane Doe',
             'role' => 'super admin',
-            'password' => 'beressuite@123',
+            'password' => $password,
         ]);
 
         $company = Company::create([
