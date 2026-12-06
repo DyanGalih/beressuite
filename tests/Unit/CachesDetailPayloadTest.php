@@ -112,6 +112,10 @@ test('uses configured detail_store and ttl when storing payload', function () {
         ->once()
         ->with('detail:admin:payment:3:7')
         ->andReturn(null);
+    $mockStore->shouldReceive('get')
+        ->twice()
+        ->with('detailgen:payment:3:7')
+        ->andReturn(null);
     $mockStore->shouldReceive('put')
         ->once()
         ->with('detail:admin:payment:3:7', ['id' => 7, 'amount' => 1200], 900)

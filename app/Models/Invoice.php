@@ -108,6 +108,37 @@ class Invoice extends Model implements HasMedia, AuditableContract
         static::flushDetailCacheTargetsAfterCommit($targets);
     }
 
+    /**
+     * Flush cached invoice detail payloads whose taxes reference a changed tax type.
+     */
+    public static function flushTaxTypeDetailCachesAfterCommit(TaxType $taxType): void
+    {
+        $taxes = Tax::whereCompany($taxType->company_id)
+            ->where('tax_type_id', $taxType->getKey())
+            ->get(['invoice_id', 'invoice_item_id']);
+
+        $invoiceIds = $taxes->pluck('invoice_id')->filter()->all();
+
+        if (($itemIds = $taxes->pluck('invoice_item_id')->filter()->unique()->all()) !== []) {
+            $invoiceIds = array_merge(
+                $invoiceIds,
+                InvoiceItem::whereIn('id', $itemIds)->pluck('invoice_id')->filter()->all()
+            );
+        }
+
+        $invoiceIds = array_values(array_unique($invoiceIds));
+
+        if ($invoiceIds === []) {
+            return;
+        }
+
+        static::flushDetailCacheTargetsAfterCommit(
+            static::detailCacheTargetsForInvoices(
+                static::whereCompany($taxType->company_id)->whereIn('id', $invoiceIds)->get(['id', 'company_id'])
+            )
+        );
+    }
+
     public const STATUS_DRAFT = 'DRAFT';
     public const STATUS_SENT = 'SENT';
     public const STATUS_VIEWED = 'VIEWED';

@@ -50,6 +50,16 @@ trait CachesDetailPayload
         );
     }
 
+    public static function detailGenerationKey(int|string $companyId, int|string $id, ?string $entity = null): string
+    {
+        return sprintf(
+            'detailgen:%s:%s:%s',
+            $entity ?? static::detailCacheEntity(),
+            $companyId,
+            $id
+        );
+    }
+
     /**
      * @param callable(): array<string, mixed> $resolver
      * @return array<string, mixed>
@@ -61,6 +71,7 @@ trait CachesDetailPayload
         callable $resolver
     ): array {
         $key = static::detailCacheKey($audience, $companyId, $id);
+        $genKey = static::detailGenerationKey($companyId, $id);
         $storeName = static::detailCacheStoreName();
         $ttl = static::detailCacheTtl();
 
@@ -77,9 +88,23 @@ trait CachesDetailPayload
             return $resolver();
         }
 
+        try {
+            $generation = $store->get($genKey);
+        } catch (Throwable $e) {
+            $generation = null;
+        }
+
         $payload = $resolver();
 
         try {
+            // ponytail: the generation check closes the dominant stale-repopulation
+            // window (an in-flight serialization finishing after a flush). A residual
+            // interleaving remains between the caller's model load and this read;
+            // transactionally version-stamped payloads would close it fully.
+            if ($store->get($genKey) !== $generation) {
+                return $payload;
+            }
+
             $store->put($key, $payload, $ttl);
         } catch (Throwable $e) {
             static::logDetailCacheWarning('write', $audience, $companyId, $id, $e);
@@ -92,6 +117,17 @@ trait CachesDetailPayload
     {
         $targetEntity = $entity ?? static::detailCacheEntity();
         $storeName = static::detailCacheStoreName();
+
+        // Bump before forgetting so in-flight rememberDetailPayload() writers
+        // observe a changed generation and skip republishing a stale payload.
+        try {
+            $store = Cache::store($storeName);
+            $genKey = static::detailGenerationKey($companyId, $id, $targetEntity);
+            $store->add($genKey, 0, static::detailCacheTtl() * 4);
+            $store->increment($genKey);
+        } catch (Throwable $e) {
+            static::logDetailCacheWarning('flush_generation', 'both', $companyId, $id, $e, $targetEntity);
+        }
 
         foreach (['admin', 'customer'] as $audience) {
             $key = static::detailCacheKey($audience, $companyId, $id, $targetEntity);

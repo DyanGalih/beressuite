@@ -855,6 +855,20 @@ test('admin invoice detail cache flushes post-commit across update, child edit, 
     expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($methodPayCustKey))->toBeNull();
 
+    // 6g. TaxTypesController::update edit flushes cached invoice detail payloads.
+    $flushTaxType = \App\Models\TaxType::factory()->create([
+        'company_id' => $company->id, 'name' => 'Cache Flush Tax', 'percent' => 11, 'compound_tax' => 0,
+    ]);
+    \App\Models\Tax::factory()->create([
+        'company_id' => $company->id, 'tax_type_id' => $flushTaxType->id, 'invoice_id' => $invoice->id,
+    ]);
+    $warmAll();
+    putJson("api/v1/tax-types/{$flushTaxType->id}", [
+        'name' => 'Renamed Cache Tax', 'percent' => 11, 'compound_tax' => 0, 'description' => 'flush check',
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
     // 7. DeleteInvoices flushes standalone invoice cache after removing linked payment.
     \App\Models\Payment::where('id', $linkedPayment->id)->delete();
     getJson("api/v1/invoices/{$invoice->id}")->assertOk();
@@ -915,4 +929,25 @@ test('customer portal profile update flushes cached invoice and payment detail p
         ->and(\Illuminate\Support\Facades\Cache::get($custInvKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($adminPayKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($custPayKey))->toBeNull();
+});
+
+test('an in-flight detail read cannot repopulate a flushed payload', function () {
+    $company = User::find(1)->companies()->first();
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+    $adminKey = Invoice::detailCacheKey('admin', $company->id, $invoice->id);
+
+    // A flush landing mid-serialization emulates the update committing while the
+    // detail read is in flight; the generation check must drop the stale write.
+    $payload = Invoice::rememberDetailPayload('admin', $company->id, $invoice->id, function () use ($company, $invoice): array {
+        Invoice::flushDetailCacheFor($company->id, $invoice->id);
+
+        return ['id' => $invoice->id, 'stale' => true];
+    });
+
+    expect($payload['stale'])->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull();
+
+    // Control: without an interleaved flush, remember still populates the cache.
+    Invoice::rememberDetailPayload('admin', $company->id, $invoice->id, fn (): array => ['id' => $invoice->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeArray();
 });
