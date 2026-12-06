@@ -32,7 +32,11 @@ test('users table seeder leaves existing user password unchanged', function () {
 
 test('users table seeder skips non-local environments', function () {
     $count = User::count();
-    config(['app.env' => 'production']);
+    app()->instance('env', 'production');
+    config([
+        'services.seed_admin.email' => 'admin@example.test',
+        'services.seed_admin.password' => 'SeedAdminPassword!789',
+    ]);
 
     (new UsersTableSeeder())->run();
 
