@@ -25,7 +25,13 @@ class CreateEstimate implements Action
     ): Estimate {
         if ($data instanceof EstimateData) {
             $companyId = is_scalar($items) ? $items : ($data->rawPayload['company_id'] ?? null);
-            $payload = Arr::except($data->rawPayload, ['use_custom_number']);
+            $payload = Arr::except($data->rawPayload, [
+                'customFields',
+                'estimateSend',
+                'subject',
+                'use_custom_number',
+                'body',
+            ]);
             $payload['estimate_number'] = $data->estimate_number;
 
             return $this->persist(
@@ -72,6 +78,12 @@ class CreateEstimate implements Action
         bool $send,
         bool $useCustomNumber
     ): Estimate {
+        if ($customFields) {
+            $estimateModel = new Estimate();
+            $estimateModel->company_id = $companyId ?? $payload['company_id'] ?? null;
+            $estimateModel->validateCustomFields($customFields);
+        }
+
         return DB::transaction(function () use ($payload, $items, $taxes, $customFields, $companyId, $send, $useCustomNumber): Estimate {
             if ($companyId !== null) {
                 $payload['company_id'] = $companyId;

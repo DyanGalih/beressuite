@@ -196,25 +196,27 @@ class RecurringInvoice extends Model
         iterable $taxes = [],
         iterable|object|null $customFields = null
     ): self {
-        $recurringInvoice = self::create($payload);
+        return DB::transaction(function () use ($payload, $items, $taxes, $customFields): self {
+            $recurringInvoice = self::create($payload);
 
-        $company_currency = CompanySetting::getSetting('currency', $recurringInvoice->company_id);
+            $company_currency = CompanySetting::getSetting('currency', $recurringInvoice->company_id);
 
-        if ((string)$recurringInvoice['currency_id'] !== $company_currency) {
-            ExchangeRateLog::addExchangeRateLog($recurringInvoice);
-        }
+            if ((string)$recurringInvoice['currency_id'] !== $company_currency) {
+                ExchangeRateLog::addExchangeRateLog($recurringInvoice);
+            }
 
-        self::createItems($recurringInvoice, $items);
+            self::createItems($recurringInvoice, $items);
 
-        if (! empty($taxes)) {
-            self::createTaxes($recurringInvoice, $taxes);
-        }
+            if (! empty($taxes)) {
+                self::createTaxes($recurringInvoice, $taxes);
+            }
 
-        if ($customFields) {
-            $recurringInvoice->addCustomFields($customFields);
-        }
+            if ($customFields) {
+                $recurringInvoice->addCustomFields($customFields);
+            }
 
-        return $recurringInvoice;
+            return $recurringInvoice;
+        });
     }
 
     public function updateFromPayload(

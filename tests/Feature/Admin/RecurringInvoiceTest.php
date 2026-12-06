@@ -288,3 +288,54 @@ test('show recurring invoice with multiple generated invoices loads without lazy
         expect($response->json('data.creator.id'))->toBe($recurringInvoice->creator_id);
     }
 });
+
+// [cftg-3][1.5] Red before fix (base bff507c7): recurring create stores fields before the
+// addCustomFields throw, and createFromPayload is unwrapped — partial rows survive today.
+test('recurring invoice create rejects foreign custom-field ids with no partial document', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign Rec Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-rec', 'unique_hash' => 'cftg-foreign-rec-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'RecurringInvoice', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'RecurringInvoice', 'type' => 'Input']);
+
+    $recurring = \App\Models\RecurringInvoice::factory()->raw([
+        'items' => [\App\Models\InvoiceItem::factory()->raw()],
+        'customFields' => [['id' => $ownField->id, 'value' => 'own'], ['id' => $foreignField->id, 'value' => 'foreign']],
+    ]);
+
+    $before = \App\Models\RecurringInvoice::whereCompany($company->id)->count();
+
+    $this->postJson('api/v1/recurring-invoices', $recurring)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customFields');
+
+    expect(\App\Models\CustomFieldValue::whereIn('custom_field_id', [$ownField->id, $foreignField->id])->exists())->toBeFalse()
+        ->and(\App\Models\RecurringInvoice::whereCompany($company->id)->count())->toBe($before);
+});
+
+test('recurring updateCustomFields rejects foreign id and still saves own id', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign RecUpd Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-recupd', 'unique_hash' => 'cftg-foreign-recupd-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'RecurringInvoice', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'RecurringInvoice', 'type' => 'Input']);
+    $recurring = \App\Models\RecurringInvoice::factory()->create(['company_id' => $company->id]);
+
+    $thrown = null;
+
+    try {
+        $recurring->updateCustomFields([['id' => $foreignField->id, 'value' => 'z']]);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_id', $foreignField->id)->exists())->toBeFalse();
+
+    $recurring->updateCustomFields([['id' => $ownField->id, 'value' => 'valid own']]);
+    expect(\App\Models\CustomFieldValue::where('custom_field_id', $ownField->id)->exists())->toBeTrue();
+});

@@ -56,16 +56,16 @@ class UpdateExpense implements Action
                 ExchangeRateLog::addExchangeRateLog($expense);
             }
 
+            if ($customFields) {
+                $customFields = is_string($customFields) ? json_decode($customFields) : $customFields;
+                $expense->updateCustomFields($customFields);
+            }
+
             if ($removeReceipt || $receipt) {
                 $expense->clearMediaCollection('receipts');
             }
             if ($receipt) {
                 $expense->addMedia($receipt)->toMediaCollection('receipts');
-            }
-
-            if ($customFields) {
-                $customFields = is_string($customFields) ? json_decode($customFields) : $customFields;
-                $expense->updateCustomFields($customFields);
             }
 
             return $expense;

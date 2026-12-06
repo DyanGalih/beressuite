@@ -56,13 +56,13 @@ class CreateExpense implements Action
                 ExchangeRateLog::addExchangeRateLog($expense);
             }
 
-            if ($receipt) {
-                $expense->addMedia($receipt)->toMediaCollection('receipts');
-            }
-
             if ($customFields) {
                 $customFields = is_string($customFields) ? json_decode($customFields) : $customFields;
                 $expense->addCustomFields($customFields);
+            }
+
+            if ($receipt) {
+                $expense->addMedia($receipt)->toMediaCollection('receipts');
             }
 
             return $expense;
