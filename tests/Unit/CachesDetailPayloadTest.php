@@ -75,7 +75,10 @@ test('stores plain array payload with default 900s ttl and falls back on non-arr
     expect($calls)->toBe(1)
         ->and($first)->toBe(['id' => 10, 'total' => 500])
         ->and($second)->toBe(['id' => 10, 'total' => 500])
-        ->and(Cache::get($key))->toBe(['id' => 10, 'total' => 500]);
+        ->and(Cache::get($key))->toBe([
+            'generation' => null,
+            'payload' => ['id' => 10, 'total' => 500],
+        ]);
 
     // Corrupted non-array cached payload triggers fresh resolver recomputation.
     Cache::put($key, 'O:8:"stdClass":0:{}', 900);
@@ -88,7 +91,10 @@ test('stores plain array payload with default 900s ttl and falls back on non-arr
 
     expect($calls)->toBe(2)
         ->and($recomputed)->toBe(['id' => 10, 'total' => 750])
-        ->and(Cache::get($key))->toBe(['id' => 10, 'total' => 750]);
+        ->and(Cache::get($key))->toBe([
+            'generation' => null,
+            'payload' => ['id' => 10, 'total' => 750],
+        ]);
 
     $modelClass::flushDetailCacheFor(1, 10);
     expect(Cache::get($key))->toBeNull();
@@ -118,7 +124,10 @@ test('uses configured detail_store and ttl when storing payload', function () {
         ->andReturn(null);
     $mockStore->shouldReceive('put')
         ->once()
-        ->with('detail:admin:payment:3:7', ['id' => 7, 'amount' => 1200], 900)
+        ->with('detail:admin:payment:3:7', [
+            'generation' => null,
+            'payload' => ['id' => 7, 'amount' => 1200],
+        ], 900)
         ->andReturnTrue();
 
     Cache::shouldReceive('store')
@@ -128,6 +137,78 @@ test('uses configured detail_store and ttl when storing payload', function () {
     $payload = $modelClass::rememberDetailPayload('admin', 3, 7, fn (): array => ['id' => 7, 'amount' => 1200]);
 
     expect($payload)->toBe(['id' => 7, 'amount' => 1200]);
+});
+
+test('rejects a payload stamped with an older generation', function () {
+    Config::set('cache.detail_store', null);
+
+    $modelClass = new class () extends Model {
+        use CachesDetailPayload;
+
+        protected static function detailCacheEntity(): string
+        {
+            return 'invoice';
+        }
+    };
+
+    Cache::put($modelClass::detailGenerationKey(1, 10), 'current-generation', 3600);
+    Cache::put($modelClass::detailCacheKey('admin', 1, 10), [
+        'generation' => 'old-generation',
+        'payload' => ['id' => 10, 'total' => 100],
+    ], 900);
+
+    $result = $modelClass::rememberDetailPayload(
+        'admin',
+        1,
+        10,
+        fn (): array => ['id' => 10, 'total' => 200]
+    );
+
+    expect($result)->toBe(['id' => 10, 'total' => 200])
+        ->and(Cache::get($modelClass::detailCacheKey('admin', 1, 10)))->toBe([
+            'generation' => 'current-generation',
+            'payload' => ['id' => 10, 'total' => 200],
+        ]);
+});
+
+test('uses a fresh generation token for every flush', function () {
+    Config::set('cache.detail_store', 'redis');
+    Config::set('cache.detail_ttl', 900);
+
+    $modelClass = new class () extends Model {
+        use CachesDetailPayload;
+
+        protected static function detailCacheEntity(): string
+        {
+            return 'payment';
+        }
+    };
+
+    $store = Mockery::mock(CacheRepository::class);
+    $tokens = [];
+    $store->shouldReceive('put')
+        ->twice()
+        ->withArgs(function (string $key, mixed $value, int $ttl) use (&$tokens): bool {
+            if (! str_starts_with($key, 'detailgen:payment:1:10')) {
+                return false;
+            }
+
+            $tokens[] = $value;
+
+            return is_string($value) && preg_match('/\A[0-9a-f]{32}\z/', $value) === 1 && $ttl === 3600;
+        })
+        ->andReturnTrue();
+    $store->shouldReceive('forget')->times(4)->andReturnTrue();
+
+    Cache::shouldReceive('store')
+        ->with('redis')
+        ->andReturn($store);
+
+    $modelClass::flushDetailCacheFor(1, 10);
+    $modelClass::flushDetailCacheFor(1, 10);
+
+    expect($tokens)->toHaveCount(2)
+        ->and($tokens[0])->not->toBe($tokens[1]);
 });
 
 test('fails open on cache exceptions and logs only safe structural metadata', function () {

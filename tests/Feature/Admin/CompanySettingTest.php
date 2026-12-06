@@ -103,6 +103,20 @@ test('update company', function () {
     ]);
 });
 
+test('rolls back the company update when the address write fails', function () {
+    $company = User::find(1)->companies()->first();
+    $originalName = $company->name;
+
+    putJson('api/v1/company', [
+        'name' => 'Should Roll Back',
+        'address' => [
+            'country_id' => 999999,
+        ],
+    ])->assertServerError();
+
+    expect($company->fresh()->name)->toBe($originalName);
+});
+
 test('update settings', function () {
     $settings = [
         'currency' => 1,

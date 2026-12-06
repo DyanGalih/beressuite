@@ -54,7 +54,7 @@ class InvoicesController extends Controller
             $company->id,
             $invoice->id,
             function () use ($invoice, $request): array {
-                $invoice->load([
+                $invoice->refresh()->load([
                     'company',
                     'currency',
                     'taxes.taxType',

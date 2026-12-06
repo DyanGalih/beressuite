@@ -16,6 +16,7 @@ use function Pest\Laravel\putJson;
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
     Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
+    config()->set('cache.detail_store', 'array');
 
     $user = User::find(1);
     $this->withHeaders([

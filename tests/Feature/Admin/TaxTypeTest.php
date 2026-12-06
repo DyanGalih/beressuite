@@ -66,6 +66,29 @@ test('update tax type', function () {
     $response->assertOk();
 });
 
+test('rejects updating a tax type from another company', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+    $companyB = \App\Models\Company::create([
+        'name' => 'Tax Type Company B',
+        'owner_id' => $user->id,
+        'slug' => 'tax-type-company-b',
+        'unique_hash' => 'tax-type-company-b-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+    $taxType = TaxType::factory()->create(['company_id' => $companyA->id]);
+
+    $this->withHeaders(['company' => $companyB->id])
+        ->putJson("api/v1/tax-types/{$taxType->id}", [
+            'name' => 'Cross-company tax type',
+            'percent' => 5,
+        ])
+        ->assertForbidden();
+
+    expect($taxType->fresh()->company_id)->toBe($companyA->id)
+        ->and($taxType->fresh()->name)->not->toBe('Cross-company tax type');
+});
+
 test('update validates using a form request', function () {
     $this->assertActionUsesFormRequest(
         TaxTypesController::class,

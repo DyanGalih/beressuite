@@ -15,6 +15,7 @@ use function Pest\Laravel\getJson;
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
     Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
+    config()->set('cache.detail_store', 'array');
 
     $customer = Customer::factory()->create();
 

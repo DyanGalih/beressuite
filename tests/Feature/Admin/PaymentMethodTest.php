@@ -87,6 +87,26 @@ test('update payment method', function () {
     ]);
 });
 
+test('rejects updating a payment method from another company', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+    $companyB = \App\Models\Company::create([
+        'name' => 'Payment Method Company B',
+        'owner_id' => $user->id,
+        'slug' => 'payment-method-company-b',
+        'unique_hash' => 'payment-method-company-b-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+    $method = PaymentMethod::factory()->create(['company_id' => $companyA->id]);
+
+    $this->withHeaders(['company' => $companyB->id])
+        ->putJson("api/v1/payment-methods/{$method->id}", ['name' => 'Cross-company rename'])
+        ->assertForbidden();
+
+    expect($method->fresh()->company_id)->toBe($companyA->id)
+        ->and($method->fresh()->name)->not->toBe('Cross-company rename');
+});
+
 test('update validates using a form request', function () {
     $this->assertActionUsesFormRequest(
         PaymentMethodsController::class,

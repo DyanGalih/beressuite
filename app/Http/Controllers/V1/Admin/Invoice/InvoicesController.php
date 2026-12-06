@@ -92,7 +92,7 @@ class InvoicesController extends Controller
             $invoice->company_id,
             $invoice->id,
             function () use ($invoice, $request): array {
-                $invoice->load([
+                $invoice->refresh()->load([
                     'taxes.taxType',
                     'items.taxes.taxType',
                     'items.fields.customField',

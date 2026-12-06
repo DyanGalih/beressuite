@@ -87,7 +87,7 @@ class PaymentsController extends Controller
             $payment->company_id,
             $payment->id,
             function () use ($payment, $request): array {
-                $payment->load([
+                $payment->refresh()->load([
                     'customer.currency',
                     'invoice',
                     'paymentMethod',

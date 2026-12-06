@@ -60,6 +60,11 @@ class PaymentMethodsController extends Controller
     public function update(PaymentMethodRequest $request, PaymentMethod $paymentMethod): PaymentMethodResource
     {
         $this->authorize('update', $paymentMethod);
+        abort_unless(
+            (string) $paymentMethod->company_id === (string) $request->header('company'),
+            403,
+            'Resource does not belong to the active company.'
+        );
 
         $paymentMethod->update($request->getPaymentMethodPayload());
 

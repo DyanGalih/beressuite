@@ -13,6 +13,7 @@ use App\Models\Company;
 use App\Models\Invoice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CompanyController extends Controller
 {
@@ -42,11 +43,13 @@ class CompanyController extends Controller
 
         $this->authorize('manage company', $company);
 
-        $company->update($request->getCompanyPayload());
+        DB::transaction(function () use ($company, $request): void {
+            $company->update($request->getCompanyPayload());
 
-        $company->address()->updateOrCreate(['company_id' => $company->id], $request->address);
+            $company->address()->updateOrCreate(['company_id' => $company->id], $request->address);
 
-        Invoice::flushCompanyDetailCachesAfterCommit($company->id);
+            Invoice::flushCompanyDetailCachesAfterCommit($company->id);
+        });
 
         $company->load('address.country');
 

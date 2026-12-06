@@ -47,6 +47,11 @@ class TaxTypesController extends Controller
     public function update(TaxTypeRequest $request, TaxType $taxType): TaxTypeResource
     {
         $this->authorize('update', $taxType);
+        abort_unless(
+            (string) $taxType->company_id === (string) $request->header('company'),
+            403,
+            'Resource does not belong to the active company.'
+        );
 
         $taxType->update($request->getTaxTypePayload());
 

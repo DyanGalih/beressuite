@@ -77,10 +77,17 @@ trait CachesDetailPayload
 
         try {
             $store = Cache::store($storeName);
+            $generation = $store->get($genKey);
             $cached = $store->get($key);
 
-            if (is_array($cached)) {
-                return $cached;
+            if (
+                is_array($cached)
+                && array_key_exists('generation', $cached)
+                && array_key_exists('payload', $cached)
+                && $cached['generation'] === $generation
+                && is_array($cached['payload'])
+            ) {
+                return $cached['payload'];
             }
         } catch (Throwable $e) {
             static::logDetailCacheWarning('read', $audience, $companyId, $id, $e);
@@ -88,24 +95,15 @@ trait CachesDetailPayload
             return $resolver();
         }
 
-        try {
-            $generation = $store->get($genKey);
-        } catch (Throwable $e) {
-            $generation = null;
-        }
-
         $payload = $resolver();
 
         try {
-            // ponytail: the generation check closes the dominant stale-repopulation
-            // window (an in-flight serialization finishing after a flush). A residual
-            // interleaving remains between the caller's model load and this read;
-            // transactionally version-stamped payloads would close it fully.
+            // Stamp payloads so a late writer remains unreadable after a generation bump.
             if ($store->get($genKey) !== $generation) {
                 return $payload;
             }
 
-            $store->put($key, $payload, $ttl);
+            $store->put($key, ['generation' => $generation, 'payload' => $payload], $ttl);
         } catch (Throwable $e) {
             static::logDetailCacheWarning('write', $audience, $companyId, $id, $e);
         }
@@ -123,8 +121,7 @@ trait CachesDetailPayload
         try {
             $store = Cache::store($storeName);
             $genKey = static::detailGenerationKey($companyId, $id, $targetEntity);
-            $store->add($genKey, 0, static::detailCacheTtl() * 4);
-            $store->increment($genKey);
+            $store->put($genKey, bin2hex(random_bytes(16)), static::detailCacheTtl() * 4);
         } catch (Throwable $e) {
             static::logDetailCacheWarning('flush_generation', 'both', $companyId, $id, $e, $targetEntity);
         }
