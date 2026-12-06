@@ -39,6 +39,12 @@ test.describe('invoice creation', () => {
     expect(customer).toBeTruthy()
     expect(item).toBeTruthy()
 
+    // The SPA resolves the active company from localStorage (Ls.get in axios);
+    // the API-login storage state never seeds it, so without this the UI would
+    // fall back to the admin's first company instead of E2E_COMPANY_ID.
+    await page.addInitScript((id) => {
+      window.localStorage.setItem('selectedCompany', id)
+    }, companyId)
     await page.goto('/admin/invoices/create')
     await page.getByRole('button', { name: /new customer/i }).click()
     await page
@@ -66,12 +72,14 @@ test.describe('invoice creation', () => {
 
     await page.getByRole('button', { name: /save invoice/i }).click()
 
-    const [request, response] = await Promise.all([requestPromise, responsePromise])
-    const payload = request.postDataJSON()
-    const createdInvoice = await response.json()
-    const createdInvoiceId = createdInvoice.data.id
+    let createdInvoiceId = null
 
     try {
+      const [request, response] = await Promise.all([requestPromise, responsePromise])
+      const payload = request.postDataJSON()
+      const createdInvoice = await response.json()
+      createdInvoiceId = createdInvoice.data.id
+
       expect(request.headers()['content-type']).toContain('application/json')
       expect(payload).toMatchObject({
         customer_id: customer.id,
@@ -82,10 +90,13 @@ test.describe('invoice creation', () => {
       expect(response.status()).toBe(201)
       await expect(page).toHaveURL(/\/admin\/invoices\/\d+\/view/)
     } finally {
-      await page.request.post('/api/v1/invoices/delete', {
-        data: { ids: [createdInvoiceId] },
-        headers,
-      })
+      if (createdInvoiceId !== null) {
+        const cleanup = await page.request.post('/api/v1/invoices/delete', {
+          data: { ids: [createdInvoiceId] },
+          headers,
+        })
+        expect(cleanup.ok()).toBeTruthy()
+      }
     }
   })
 

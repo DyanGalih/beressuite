@@ -1,6 +1,7 @@
 const { defineConfig, devices } = require('@playwright/test')
 
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8000'
+const serverUrl = new URL(baseURL)
 const authFile = 'playwright/.auth/admin.json'
 
 module.exports = defineConfig({
@@ -15,7 +16,7 @@ module.exports = defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'php artisan serve --host=127.0.0.1 --port=8000',
+    command: `php artisan serve --host=${serverUrl.hostname} --port=${serverUrl.port || '8000'}`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -5,6 +5,7 @@ namespace App\Actions\Invoice;
 use App\Actions\Action;
 use App\Data\Invoice\InvoiceData;
 use App\Models\CompanySetting;
+use App\Models\CustomField;
 use App\Models\ExchangeRateLog;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -131,6 +132,7 @@ class CreateInvoice implements Action
             self::createTaxes($invoice, $taxes);
 
             if ($customFields) {
+                self::assertCustomFieldsBelongToCompany($customFields, $invoice->company_id);
                 $invoice->addCustomFields($customFields);
             }
 
@@ -196,8 +198,38 @@ class CreateInvoice implements Action
             }
 
             if ($customFields) {
+                self::assertCustomFieldsBelongToCompany($customFields, $invoice->company_id);
                 $item->addCustomFields($customFields);
             }
+        }
+    }
+
+    /**
+     * Reject custom-field references that do not belong to the invoice's company,
+     * so cross-tenant field ids are never persisted or eager-loaded back.
+     */
+    private static function assertCustomFieldsBelongToCompany(iterable|object|null $customFields, int|string $companyId): void
+    {
+        $ids = [];
+
+        foreach ($customFields ?? [] as $field) {
+            $field = (array) $field;
+
+            if (($field['id'] ?? null) !== null) {
+                $ids[] = $field['id'];
+            }
+        }
+
+        $ids = array_values(array_unique($ids));
+
+        if ($ids === []) {
+            return;
+        }
+
+        if (CustomField::whereCompany($companyId)->whereIn('id', $ids)->count() !== count($ids)) {
+            throw ValidationException::withMessages([
+                'customFields' => 'The custom field does not belong to this company.',
+            ]);
         }
     }
 
