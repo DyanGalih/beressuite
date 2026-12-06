@@ -15,6 +15,7 @@ use function Pest\Laravel\getJson;
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
     Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
+    config()->set('cache.detail_store', 'array');
 
     $customer = Customer::factory()->create();
 
@@ -127,4 +128,55 @@ test('rejects an invoice token on the payment endpoint', function () {
     ]);
 
     getJson("/customer/payments/{$emailLog->token}")->assertForbidden();
+});
+
+test('customer payment detail uses isolated audience key, hits cache, and blocks horizontal and cross-company idor before cache lookup', function () {
+    $customer = Auth::guard('customer')->user();
+    $payment = Payment::factory()->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+        'notes' => 'Customer payment note',
+    ]);
+
+    $adminKey = Payment::detailCacheKey('admin', $customer->company_id, $payment->id);
+    $customerKey = Payment::detailCacheKey('customer', $customer->company_id, $payment->id);
+    \Illuminate\Support\Facades\Cache::forget($adminKey);
+    \Illuminate\Support\Facades\Cache::forget($customerKey);
+
+    // Pre-warm admin cache entry with admin-only field to ensure audience isolation.
+    \Illuminate\Support\Facades\Cache::put($adminKey, ['id' => $payment->id, 'sequence_number' => 'ADMIN-ONLY', 'notes' => 'Admin cached note'], 900);
+
+    $first = getJson("/api/v1/{$customer->company->slug}/customer/payments/{$payment->id}")->assertOk();
+    expect($first->json('data.notes'))->toBe('Customer payment note')
+        ->and($first->json('data'))->not->toHaveKey('sequence_number')
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeArray();
+
+    \Illuminate\Support\Facades\DB::table('payments')
+        ->where('id', $payment->id)
+        ->update(['notes' => 'Direct DB payment note']);
+
+    $cached = getJson("/api/v1/{$customer->company->slug}/customer/payments/{$payment->id}")->assertOk();
+    expect($cached->json('data.notes'))->toBe('Customer payment note');
+
+    // Horizontal IDOR: another customer in the SAME company gets 404 without reading warm cache.
+    $otherCustomerInSameCompany = Customer::factory()->create([
+        'company_id' => $customer->company_id,
+        'enable_portal' => true,
+    ]);
+    Sanctum::actingAs($otherCustomerInSameCompany, ['*'], 'customer');
+
+    getJson("/api/v1/{$customer->company->slug}/customer/payments/{$payment->id}")
+        ->assertNotFound();
+
+    // Cross-company access: customer in Company A requesting Company B slug gets 403.
+    $companyB = \App\Models\Company::create([
+        'name' => 'Company B Pay Cust',
+        'owner_id' => 1,
+        'slug' => 'company-b-cust-pay',
+        'unique_hash' => 'company-b-cust-pay-hash',
+    ]);
+    Sanctum::actingAs($customer, ['*'], 'customer');
+
+    getJson("/api/v1/{$companyB->slug}/customer/payments/{$payment->id}")
+        ->assertForbidden();
 });

@@ -84,26 +84,36 @@ class InvoicesController extends Controller
             ->setStatusCode(201);
     }
 
-    public function show(Request $request, Invoice $invoice): InvoiceResource
+    public function show(Request $request, Invoice $invoice): InvoiceResource|JsonResponse
     {
         $this->authorize('view', $invoice);
+        abort_unless((string) $invoice->company_id === (string) $request->header('company'), 403, 'Resource does not belong to the active company.');
 
-        $invoice->load([
-            'taxes.taxType',
-            'items.taxes.taxType',
-            'items.fields.customField',
-            'items.fields.company',
-            'fields.customField',
-            'fields.company',
-            'customer.billingAddress.country',
-            'customer.shippingAddress.country',
-            'customer.currency',
-            'customer.fields.customField',
-            'customer.fields.company',
-            'customer.company',
-        ]);
+        $payload = Invoice::rememberDetailPayload(
+            'admin',
+            $invoice->company_id,
+            $invoice->id,
+            function () use ($invoice, $request): array {
+                $invoice->refresh()->load([
+                    'taxes.taxType',
+                    'items.taxes.taxType',
+                    'items.fields.customField',
+                    'items.fields.company',
+                    'fields.customField',
+                    'fields.company',
+                    'customer.billingAddress.country',
+                    'customer.shippingAddress.country',
+                    'customer.currency',
+                    'customer.fields.customField',
+                    'customer.fields.company',
+                    'customer.company',
+                ]);
 
-        return new InvoiceResource($invoice);
+                return (new InvoiceResource($invoice))->toResponse($request)->getData(true)['data'];
+            }
+        );
+
+        return response()->json(['data' => $payload]);
     }
 
     public function update(InvoicesRequest $request, Invoice $invoice, UpdateInvoice $updateInvoice): InvoiceResource|JsonResponse

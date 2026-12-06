@@ -15,6 +15,7 @@ use function Pest\Laravel\getJson;
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
     Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
+    config()->set('cache.detail_store', 'array');
 
     $customer = Customer::factory()->create();
 
@@ -131,4 +132,56 @@ test('get customer invoices with multiple distinct tax types loads without lazy 
 
     $response = getJson("api/v1/{$customer->company->slug}/customer/invoices?page=1");
     $response->assertOk();
+});
+
+test('customer invoice detail uses isolated audience key, hits cache, and blocks horizontal and cross-company idor before cache lookup', function () {
+    $customer = Auth::guard('customer')->user();
+    $invoice = Invoice::factory()->create([
+        'customer_id' => $customer->id,
+        'company_id' => $customer->company_id,
+        'notes' => 'Customer visible note',
+    ]);
+
+    $adminKey = Invoice::detailCacheKey('admin', $customer->company_id, $invoice->id);
+    $customerKey = Invoice::detailCacheKey('customer', $customer->company_id, $invoice->id);
+    \Illuminate\Support\Facades\Cache::forget($adminKey);
+    \Illuminate\Support\Facades\Cache::forget($customerKey);
+
+    // Pre-warm admin key with admin-only field to verify customer endpoint never reads admin entry.
+    \Illuminate\Support\Facades\Cache::put($adminKey, ['id' => $invoice->id, 'allow_edit' => true, 'notes' => 'Admin cached note'], 900);
+
+    $first = getJson("/api/v1/{$customer->company->slug}/customer/invoices/{$invoice->id}")->assertOk();
+    expect($first->json('data.notes'))->toBe('Customer visible note')
+        ->and($first->json('data'))->not->toHaveKey('allow_edit')
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeArray();
+
+    // Direct DB mutation proves second customer read uses customer cache.
+    \Illuminate\Support\Facades\DB::table('invoices')
+        ->where('id', $invoice->id)
+        ->update(['notes' => 'Direct DB change']);
+
+    $cached = getJson("/api/v1/{$customer->company->slug}/customer/invoices/{$invoice->id}")->assertOk();
+    expect($cached->json('data.notes'))->toBe('Customer visible note');
+
+    // Horizontal IDOR: another customer in the SAME company gets 404 without reading warm cache.
+    $otherCustomerInSameCompany = Customer::factory()->create([
+        'company_id' => $customer->company_id,
+        'enable_portal' => true,
+    ]);
+    Sanctum::actingAs($otherCustomerInSameCompany, ['*'], 'customer');
+
+    getJson("/api/v1/{$customer->company->slug}/customer/invoices/{$invoice->id}")
+        ->assertNotFound();
+
+    // Cross-company access: customer in Company A requesting Company B slug gets 403.
+    $companyB = \App\Models\Company::create([
+        'name' => 'Company B',
+        'owner_id' => 1,
+        'slug' => 'company-b-cust-inv',
+        'unique_hash' => 'company-b-cust-inv-hash',
+    ]);
+    Sanctum::actingAs($customer, ['*'], 'customer');
+
+    getJson("/api/v1/{$companyB->slug}/customer/invoices/{$invoice->id}")
+        ->assertForbidden();
 });

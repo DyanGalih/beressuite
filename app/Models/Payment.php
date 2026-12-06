@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\GeneratePaymentPdfJob;
 use App\Services\SerialNumberFormatter;
+use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -33,6 +34,63 @@ class Payment extends Model implements HasMedia, AuditableContract
     use Auditable;
     use FinancialAuditable;
     use HasCustomFieldsTrait;
+    use CachesDetailPayload;
+
+    protected static function detailCacheEntity(): string
+    {
+        return 'payment';
+    }
+
+    /**
+     * @return array<int, array{entity: string, company_id: int|string, id: int|string}>
+     */
+    protected function detailCacheTargets(): array
+    {
+        if ($this->company_id === null || $this->getKey() === null) {
+            return [];
+        }
+
+        $targets = [
+            [
+                'entity' => 'payment',
+                'company_id' => $this->company_id,
+                'id' => $this->getKey(),
+            ],
+        ];
+
+        $invoiceIds = array_unique(array_filter([
+            $this->invoice_id,
+            $this->getOriginal('invoice_id'),
+        ], static fn (mixed $id): bool => $id !== null && $id !== ''));
+
+        foreach ($invoiceIds as $invoiceId) {
+            $targets[] = [
+                'entity' => 'invoice',
+                'company_id' => $this->company_id,
+                'id' => $invoiceId,
+            ];
+        }
+
+        return $targets;
+    }
+
+    /**
+     * Flush cached payment detail payloads whose embedded payment method was renamed.
+     */
+    public static function flushPaymentMethodDetailCachesAfterCommit(PaymentMethod $paymentMethod): void
+    {
+        $targets = static::whereCompany($paymentMethod->company_id)
+            ->where('payment_method_id', $paymentMethod->getKey())
+            ->get(['id', 'company_id'])
+            ->map(fn (Payment $payment): array => [
+                'entity' => 'payment',
+                'company_id' => $payment->company_id,
+                'id' => $payment->id,
+            ])
+            ->all();
+
+        static::flushDetailCacheTargetsAfterCommit($targets);
+    }
 
     public const PAYMENT_MODE_CHECK = 'CHECK';
     public const PAYMENT_MODE_OTHER = 'OTHER';

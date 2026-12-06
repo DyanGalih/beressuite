@@ -5,6 +5,7 @@ namespace App\Http\Controllers\V1\Admin\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\TaxTypeRequest;
 use App\Http\Resources\TaxTypeResource;
+use App\Models\Invoice;
 use App\Models\TaxType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,8 +47,18 @@ class TaxTypesController extends Controller
     public function update(TaxTypeRequest $request, TaxType $taxType): TaxTypeResource
     {
         $this->authorize('update', $taxType);
+        abort_unless(
+            (string) $taxType->company_id === (string) $request->header('company'),
+            403,
+            'Resource does not belong to the active company.'
+        );
 
         $taxType->update($request->getTaxTypePayload());
+
+        // Cached invoice payloads embed the full nested tax_type (TaxTypeResource).
+        if ($taxType->wasChanged(['name', 'percent', 'compound_tax', 'description', 'collective_tax'])) {
+            Invoice::flushTaxTypeDetailCachesAfterCommit($taxType);
+        }
 
         return new TaxTypeResource($taxType);
     }

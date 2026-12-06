@@ -24,6 +24,17 @@ class PaymentPdfController extends Controller
         $payment = $emailLog->validMailable(Payment::class);
         abort_unless($payment, 403, 'Invalid or expired document link.');
 
+        $payment->load([
+            'customer.currency',
+            'invoice',
+            'paymentMethod',
+            'company',
+            'currency',
+            'transaction',
+            'fields.customField.company',
+            'fields.company',
+        ]);
+
         return new PaymentResource($payment);
     }
 }

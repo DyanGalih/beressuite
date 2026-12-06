@@ -6,6 +6,7 @@ use App\Actions\PaymentMethod\CreatePaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentMethodRequest;
 use App\Http\Resources\PaymentMethodResource;
+use App\Models\Payment;
 use App\Models\PaymentMethod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,8 +60,17 @@ class PaymentMethodsController extends Controller
     public function update(PaymentMethodRequest $request, PaymentMethod $paymentMethod): PaymentMethodResource
     {
         $this->authorize('update', $paymentMethod);
+        abort_unless(
+            (string) $paymentMethod->company_id === (string) $request->header('company'),
+            403,
+            'Resource does not belong to the active company.'
+        );
 
         $paymentMethod->update($request->getPaymentMethodPayload());
+
+        if ($paymentMethod->wasChanged('name')) {
+            Payment::flushPaymentMethodDetailCachesAfterCommit($paymentMethod);
+        }
 
         return new PaymentMethodResource($paymentMethod);
     }

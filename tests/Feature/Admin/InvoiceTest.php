@@ -684,6 +684,378 @@ test('preview invoice pdf loads line item taxes under strict mode when tax_per_i
     $response->assertOk();
 });
 
+test('admin invoice detail caches payload without colliding with payment id and rejects active-company mismatch before cache lookup', function () {
+    $user = User::find(1);
+    $companyA = $user->companies()->first();
+    $companyB = \App\Models\Company::create([
+        'name' => 'Second Company',
+        'owner_id' => $user->id,
+        'slug' => 'second-company-inv-cache',
+        'unique_hash' => 'second-company-inv-cache-hash',
+    ]);
+    $user->companies()->attach($companyB->id);
+
+    $invoice = Invoice::factory()->create([
+        'company_id' => $companyA->id,
+        'notes' => 'Initial invoice note',
+    ]);
+
+    // Ensure a Payment with the exact same ID in the same company does not collide.
+    $payment = \App\Models\Payment::factory()->create([
+        'id' => $invoice->id,
+        'company_id' => $companyA->id,
+        'invoice_id' => null,
+        'notes' => 'Same-id payment note',
+    ]);
+
+    $adminInvoiceKey = Invoice::detailCacheKey('admin', $companyA->id, $invoice->id);
+    $adminPaymentKey = \App\Models\Payment::detailCacheKey('admin', $companyA->id, $payment->id);
+    \Illuminate\Support\Facades\Cache::forget($adminInvoiceKey);
+    \Illuminate\Support\Facades\Cache::forget($adminPaymentKey);
+
+    $first = getJson("api/v1/invoices/{$invoice->id}")->assertOk();
+    expect($first->json('data.notes'))->toBe('Initial invoice note')
+        ->and(\Illuminate\Support\Facades\Cache::get($adminInvoiceKey))->toBeArray()
+        ->and(\Illuminate\Support\Facades\Cache::get($adminPaymentKey))->toBeNull();
+
+    // Direct query-builder write outside Eloquent proves second read serves cached payload.
+    \Illuminate\Support\Facades\DB::table('invoices')
+        ->where('id', $invoice->id)
+        ->update(['notes' => 'Direct DB change']);
+
+    $cachedHit = getJson("api/v1/invoices/{$invoice->id}")->assertOk();
+    expect($cachedHit->json('data.notes'))->toBe('Initial invoice note');
+
+    // Multi-company user sending active header company: B cannot read Company A's cached invoice.
+    $this->withHeaders(['company' => $companyB->id])
+        ->getJson("api/v1/invoices/{$invoice->id}")
+        ->assertForbidden();
+
+    // Unauthorized user from another company cannot read Company A's cached invoice.
+    $outsider = User::factory()->create();
+    $outsider->companies()->attach($companyB->id);
+    Sanctum::actingAs($outsider, ['*']);
+
+    $this->withHeaders(['company' => $companyB->id])
+        ->getJson("api/v1/invoices/{$invoice->id}")
+        ->assertForbidden();
+});
+
+test('admin invoice detail cache flushes post-commit across update, child edit, status, mail job, cron, pdf view, bulk mutators, and delete', function () {
+    \Illuminate\Support\Facades\Mail::fake();
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $customer = \App\Models\Customer::factory()->create(['company_id' => $company->id]);
+    $item = \App\Models\Item::factory()->create(['company_id' => $company->id]);
+    $customField = CustomField::factory()->create([
+        'company_id' => $company->id,
+        'model_type' => 'Invoice',
+        'type' => 'Input',
+    ]);
+
+    $invoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'status' => Invoice::STATUS_DRAFT,
+        'due_date' => now()->subDays(2)->format('Y-m-d'),
+        'overdue' => false,
+    ]);
+    $itemRow = InvoiceItem::factory()->create([
+        'company_id' => $company->id,
+        'invoice_id' => $invoice->id,
+        'item_id' => $item->id,
+        'name' => 'Original Item',
+    ]);
+    $linkedPayment = \App\Models\Payment::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'invoice_id' => $invoice->id,
+    ]);
+
+    $adminKey = Invoice::detailCacheKey('admin', $company->id, $invoice->id);
+    $customerKey = Invoice::detailCacheKey('customer', $company->id, $invoice->id);
+    $paymentAdminKey = \App\Models\Payment::detailCacheKey('admin', $company->id, $linkedPayment->id);
+
+    $warmAll = function () use ($invoice, $linkedPayment, $adminKey, $customerKey, $paymentAdminKey): void {
+        getJson("api/v1/invoices/{$invoice->id}")->assertOk();
+        getJson("api/v1/payments/{$linkedPayment->id}")->assertOk();
+        \Illuminate\Support\Facades\Cache::put($customerKey, ['id' => $invoice->id], 900);
+        expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeArray()
+            ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeArray()
+            ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeArray();
+    };
+
+    // 1. UpdateInvoice with child-only line item & custom field edit (header attributes identical).
+    $warmAll();
+    $updatePayload = [
+        'invoice_date' => $invoice->invoice_date->format('Y-m-d'),
+        'due_date' => $invoice->due_date->format('Y-m-d'),
+        'invoice_number' => $invoice->invoice_number,
+        'customer_id' => $invoice->customer_id,
+        'sub_total' => $invoice->sub_total,
+        'total' => $invoice->total,
+        'tax' => $invoice->tax,
+        'discount' => $invoice->discount,
+        'discount_type' => $invoice->discount_type,
+        'discount_val' => $invoice->discount_val,
+        'exchange_rate' => $invoice->exchange_rate,
+        'tax_per_item' => $invoice->tax_per_item,
+        'discount_per_item' => $invoice->discount_per_item,
+        'template_name' => $invoice->template_name,
+        'items' => [[
+            'item_id' => $item->id,
+            'name' => 'Updated Child Item',
+            'quantity' => $itemRow->quantity,
+            'price' => $itemRow->price,
+            'total' => $itemRow->total,
+            'discount' => 0,
+            'discount_val' => 0,
+            'discount_type' => 'fixed',
+            'tax' => 0,
+        ]],
+        'customFields' => [[
+            'id' => $customField->id,
+            'value' => 'Updated CF',
+        ]],
+    ];
+    putJson("api/v1/invoices/{$invoice->id}", $updatePayload)->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull();
+    expect(getJson("api/v1/invoices/{$invoice->id}")->json('data.items.0.name'))->toBe('Updated Child Item');
+
+    // 2. SendInvoiceMailJob transitions DRAFT -> SENT and flushes cache.
+    $warmAll();
+    $emailLog = \App\Models\EmailLog::factory()->create([
+        'mailable_type' => Invoice::class,
+        'mailable_id' => $invoice->id,
+        'status' => 'pending',
+    ]);
+    (new \App\Jobs\SendInvoiceMailJob($invoice->id, [
+        'company_id' => $company->id,
+        'from' => 'billing@example.com',
+        'to' => 'customer@example.com',
+        'subject' => 'Invoice',
+        'body' => 'Body',
+    ], $emailLog->id))->handle();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
+    // 3. InvoicePdfController@getPdf marks SENT -> VIEWED and flushes cache.
+    $warmAll();
+    $viewTokenLog = \App\Models\EmailLog::factory()->create([
+        'mailable_type' => Invoice::class,
+        'mailable_id' => $invoice->id,
+        'token' => 'view-flush-token',
+    ]);
+    $this->withoutVite()->get("/customer/invoices/view/{$viewTokenLog->token}")->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
+    // 4. CheckInvoiceStatus command marks overdue and flushes cache.
+    $warmAll();
+    Artisan::call('check:invoices:status');
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
+    // 5. ChangeInvoiceStatus flushes cache.
+    $warmAll();
+    postJson("api/v1/invoices/{$invoice->id}/status", ['status' => Invoice::STATUS_COMPLETED])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
+    // 6. Bulk mutators (RecurringInvoice::deleteRecurringInvoice, User::deleteUsers, Company::deleteCompany).
+    $creator = User::factory()->create();
+    $recurring = \App\Models\RecurringInvoice::factory()->create(['company_id' => $company->id]);
+    $invoice->update(['creator_id' => $creator->id, 'recurring_invoice_id' => $recurring->id]);
+
+    $paymentCustomerKey = \App\Models\Payment::detailCacheKey('customer', $company->id, $linkedPayment->id);
+
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    \App\Models\RecurringInvoice::deleteRecurringInvoice([$recurring->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    User::deleteUsers([$creator->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6b. UpdateCustomer flushes cached invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    putJson("api/v1/customers/{$customer->id}", [
+        'name' => 'Updated Customer Name',
+        'currency_id' => $customer->currency_id,
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6c. CompanySetting::setSettings flushes cached invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    \App\Models\CompanySetting::setSettings(['retrospective_edits' => 'allow'], $company->id);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6d. CompanyController::updateCompany flushes cached invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    putJson('api/v1/company', [
+        'name' => 'Updated Company Name',
+        'address' => ['country_id' => 1],
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6e. CustomFieldsController::update and destroy flush affected invoice and linked payment detail payloads.
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    putJson("api/v1/custom-fields/{$customField->id}", [
+        'name' => $customField->name,
+        'label' => 'Updated CF Label',
+        'type' => $customField->type,
+        'model_type' => $customField->model_type,
+        'order' => $customField->order ?? 1,
+        'is_required' => false,
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    $warmAll();
+    \Illuminate\Support\Facades\Cache::put($paymentCustomerKey, ['id' => $linkedPayment->id], 900);
+    $this->deleteJson("api/v1/custom-fields/{$customField->id}")->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($paymentCustomerKey))->toBeNull();
+
+    // 6f. PaymentMethodsController::update rename flushes cached payment detail payloads.
+    //     (PaymentFactory defaults payment_method_id to PaymentMethod::find(1), possibly
+    //     another company, so this fixture is created explicitly company-scoped.)
+    $flushMethod = \App\Models\PaymentMethod::factory()->create(['company_id' => $company->id, 'name' => 'Cache Flush Method']);
+    $methodPayment = \App\Models\Payment::factory()->create([
+        'company_id' => $company->id, 'customer_id' => $customer->id, 'payment_method_id' => $flushMethod->id,
+    ]);
+    $methodPayAdminKey = \App\Models\Payment::detailCacheKey('admin', $company->id, $methodPayment->id);
+    $methodPayCustKey = \App\Models\Payment::detailCacheKey('customer', $company->id, $methodPayment->id);
+    getJson("api/v1/payments/{$methodPayment->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($methodPayCustKey, ['id' => $methodPayment->id], 900);
+    putJson("api/v1/payment-methods/{$flushMethod->id}", ['name' => 'Renamed Cache Method'])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($methodPayCustKey))->toBeNull();
+
+    // 6g. TaxTypesController::update edit flushes cached invoice detail payloads.
+    $flushTaxType = \App\Models\TaxType::factory()->create([
+        'company_id' => $company->id, 'name' => 'Cache Flush Tax', 'percent' => 11, 'compound_tax' => 0,
+    ]);
+    \App\Models\Tax::factory()->create([
+        'company_id' => $company->id, 'tax_type_id' => $flushTaxType->id, 'invoice_id' => $invoice->id,
+    ]);
+    $warmAll();
+    putJson("api/v1/tax-types/{$flushTaxType->id}", [
+        'name' => 'Renamed Cache Tax', 'percent' => 11, 'compound_tax' => 0, 'description' => 'flush check',
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
+    // 7. DeleteInvoices flushes standalone invoice cache after removing linked payment.
+    \App\Models\Payment::where('id', $linkedPayment->id)->delete();
+    getJson("api/v1/invoices/{$invoice->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($customerKey, ['id' => $invoice->id], 900);
+    postJson('api/v1/invoices/delete', ['ids' => [$invoice->id]])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($customerKey))->toBeNull();
+
+    // 8. Company::deleteCompany flushes remaining invoices.
+    $ephemeralCompany = \App\Models\Company::create([
+        'name' => 'Ephemeral Co',
+        'owner_id' => $user->id,
+        'slug' => 'ephemeral-co-flush',
+        'unique_hash' => 'ephemeral-co-flush-hash',
+    ]);
+    $ephemeralCompanyInvoice = Invoice::factory()->create(['company_id' => $ephemeralCompany->id]);
+    $ephemeralKey = Invoice::detailCacheKey('admin', $ephemeralCompany->id, $ephemeralCompanyInvoice->id);
+    \Illuminate\Support\Facades\Cache::put($ephemeralKey, ['id' => $ephemeralCompanyInvoice->id], 900);
+    $ephemeralCompany->deleteCompany($user);
+    expect(\Illuminate\Support\Facades\Cache::get($ephemeralKey))->toBeNull();
+});
+
+test('customer portal profile update flushes cached invoice and payment detail payloads', function () {
+    $company = \App\Models\Company::first();
+    $customer = \App\Models\Customer::factory()->create([
+        'company_id' => $company->id,
+        'enable_portal' => true,
+    ]);
+    $invoice = Invoice::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+    ]);
+    $payment = \App\Models\Payment::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'invoice_id' => $invoice->id,
+    ]);
+
+    \App\Models\CompanySetting::setSettings(['enable_portal' => 'YES'], $company->id);
+
+    $adminInvKey = Invoice::detailCacheKey('admin', $company->id, $invoice->id);
+    $custInvKey = Invoice::detailCacheKey('customer', $company->id, $invoice->id);
+    $adminPayKey = \App\Models\Payment::detailCacheKey('admin', $company->id, $payment->id);
+    $custPayKey = \App\Models\Payment::detailCacheKey('customer', $company->id, $payment->id);
+
+    \Illuminate\Support\Facades\Cache::put($adminInvKey, ['id' => $invoice->id], 900);
+    \Illuminate\Support\Facades\Cache::put($custInvKey, ['id' => $invoice->id], 900);
+    \Illuminate\Support\Facades\Cache::put($adminPayKey, ['id' => $payment->id], 900);
+    \Illuminate\Support\Facades\Cache::put($custPayKey, ['id' => $payment->id], 900);
+
+    \Laravel\Sanctum\Sanctum::actingAs($customer, ['*'], 'customer');
+    postJson("api/v1/{$company->slug}/customer/profile", [
+        'name' => 'Portal Updated Customer',
+        'email' => $customer->email ?? 'portal-customer@example.com',
+    ])->assertOk();
+
+    expect(\Illuminate\Support\Facades\Cache::get($adminInvKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($custInvKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($adminPayKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($custPayKey))->toBeNull();
+});
+
+test('an in-flight detail read cannot repopulate a flushed payload', function () {
+    $company = User::find(1)->companies()->first();
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+    $adminKey = Invoice::detailCacheKey('admin', $company->id, $invoice->id);
+
+    // A flush landing mid-serialization emulates the update committing while the
+    // detail read is in flight; the generation check must drop the stale write.
+    $payload = Invoice::rememberDetailPayload('admin', $company->id, $invoice->id, function () use ($company, $invoice): array {
+        Invoice::flushDetailCacheFor($company->id, $invoice->id);
+
+        return ['id' => $invoice->id, 'stale' => true];
+    });
+
+    expect($payload['stale'])->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeNull();
+
+    // Control: without an interleaved flush, remember still populates the cache.
+    Invoice::rememberDetailPayload('admin', $company->id, $invoice->id, fn (): array => ['id' => $invoice->id]);
+    expect(\Illuminate\Support\Facades\Cache::get($adminKey))->toBeArray();
+});
+
 // [cftg-2][1.6] Red before fix: missing/unknown ids 500 (also on invoice create despite
 // #115's assert, which skips id-less entries at CreateInvoice.php:218); after the fix all
 // three malformed shapes share ONE indistinguishable 422 message (no existence oracle).

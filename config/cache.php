@@ -19,6 +19,10 @@ return [
 
     'default' => env('CACHE_DRIVER', 'file'),
 
+    'detail_store' => env('CACHE_DETAIL_STORE'),
+
+    'detail_ttl' => (int) env('CACHE_DETAIL_TTL', 900),
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

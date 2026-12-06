@@ -47,7 +47,7 @@ class PaymentsController extends Controller
             ]]);
     }
 
-    public function show(Company $company, int|string $id): PaymentResource|JsonResponse
+    public function show(Request $request, Company $company, int|string $id): PaymentResource|JsonResponse
     {
         $payment = $company->payments()
             ->whereCustomer(Auth::guard('customer')->id())
@@ -58,17 +58,26 @@ class PaymentsController extends Controller
             return response()->json(['error' => 'payment_not_found'], 404);
         }
 
-        $payment->load([
-            'customer.currency',
-            'invoice',
-            'paymentMethod',
-            'company',
-            'currency',
-            'transaction',
-            'fields.customField.company',
-            'fields.company',
-        ]);
+        $payload = Payment::rememberDetailPayload(
+            'customer',
+            $company->id,
+            $payment->id,
+            function () use ($payment, $request): array {
+                $payment->refresh()->load([
+                    'customer.currency',
+                    'invoice',
+                    'paymentMethod',
+                    'company',
+                    'currency',
+                    'transaction',
+                    'fields.customField.company',
+                    'fields.company',
+                ]);
 
-        return new PaymentResource($payment);
+                return (new PaymentResource($payment))->toResponse($request)->getData(true)['data'];
+            }
+        );
+
+        return response()->json(['data' => $payload]);
     }
 }

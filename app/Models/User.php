@@ -473,7 +473,12 @@ class User extends Authenticatable implements HasMedia
             $user = self::find($id);
 
             if ($user->invoices()->exists()) {
+                $invoiceTargets = Invoice::detailCacheTargetsForInvoices(
+                    $user->invoices()->get(['id', 'company_id'])
+                );
+
                 $user->invoices()->update(['creator_id' => null]);
+                Invoice::flushDetailCacheTargetsAfterCommit($invoiceTargets);
             }
 
             if ($user->estimates()->exists()) {
@@ -493,7 +498,17 @@ class User extends Authenticatable implements HasMedia
             }
 
             if ($user->payments()->exists()) {
+                $paymentTargets = $user->payments()
+                    ->get(['id', 'company_id'])
+                    ->map(static fn (Payment $payment): array => [
+                        'entity' => 'payment',
+                        'company_id' => $payment->company_id,
+                        'id' => $payment->id,
+                    ])
+                    ->all();
+
                 $user->payments()->update(['creator_id' => null]);
+                Payment::flushDetailCacheTargetsAfterCommit($paymentTargets);
             }
 
             if ($user->items()->exists()) {

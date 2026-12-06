@@ -38,7 +38,7 @@ class InvoicesController extends Controller
             ]]);
     }
 
-    public function show(Company $company, int|string $id): InvoiceResource|JsonResponse
+    public function show(Request $request, Company $company, int|string $id): InvoiceResource|JsonResponse
     {
         $invoice = $company->invoices()
             ->whereCustomer(Auth::guard('customer')->id())
@@ -49,23 +49,32 @@ class InvoicesController extends Controller
             return response()->json(['error' => 'invoice_not_found'], 404);
         }
 
-        $invoice->load([
-            'company',
-            'currency',
-            'taxes.taxType',
-            'items.taxes.taxType',
-            'items.fields.customField',
-            'items.fields.company',
-            'fields.customField',
-            'fields.company',
-            'customer.billingAddress.country',
-            'customer.shippingAddress.country',
-            'customer.currency',
-            'customer.fields.customField',
-            'customer.fields.company',
-            'customer.company',
-        ]);
+        $payload = Invoice::rememberDetailPayload(
+            'customer',
+            $company->id,
+            $invoice->id,
+            function () use ($invoice, $request): array {
+                $invoice->refresh()->load([
+                    'company',
+                    'currency',
+                    'taxes.taxType',
+                    'items.taxes.taxType',
+                    'items.fields.customField',
+                    'items.fields.company',
+                    'fields.customField',
+                    'fields.company',
+                    'customer.billingAddress.country',
+                    'customer.shippingAddress.country',
+                    'customer.currency',
+                    'customer.fields.customField',
+                    'customer.fields.company',
+                    'customer.company',
+                ]);
 
-        return new InvoiceResource($invoice);
+                return (new InvoiceResource($invoice))->toResponse($request)->getData(true)['data'];
+            }
+        );
+
+        return response()->json(['data' => $payload]);
     }
 }

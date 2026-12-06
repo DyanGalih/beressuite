@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App;
+use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -30,6 +31,113 @@ class Invoice extends Model implements HasMedia, AuditableContract
     use Auditable;
     use FinancialAuditable;
     use HasCustomFieldsTrait;
+    use CachesDetailPayload;
+
+    protected static function detailCacheEntity(): string
+    {
+        return 'invoice';
+    }
+
+    /**
+     * @return array<int, array{entity: string, company_id: int|string, id: int|string}>
+     */
+    protected function detailCacheTargets(): array
+    {
+        return static::detailCacheTargetsForInvoices([$this]);
+    }
+
+    /**
+     * @param iterable<int, Invoice> $invoices
+     * @return array<int, array{entity: string, company_id: int|string, id: int|string}>
+     */
+    public static function detailCacheTargetsForInvoices(iterable $invoices): array
+    {
+        $targets = [];
+        $invoiceIdsByCompany = [];
+
+        foreach ($invoices as $invoice) {
+            if ($invoice->company_id === null || $invoice->getKey() === null) {
+                continue;
+            }
+
+            $targets[] = [
+                'entity' => 'invoice',
+                'company_id' => $invoice->company_id,
+                'id' => $invoice->getKey(),
+            ];
+            $invoiceIdsByCompany[$invoice->company_id][] = $invoice->getKey();
+        }
+
+        foreach ($invoiceIdsByCompany as $companyId => $invoiceIds) {
+            $paymentIds = Payment::whereCompany($companyId)
+                ->whereIn('invoice_id', $invoiceIds)
+                ->pluck('id');
+
+            foreach ($paymentIds as $paymentId) {
+                $targets[] = [
+                    'entity' => 'payment',
+                    'company_id' => $companyId,
+                    'id' => $paymentId,
+                ];
+            }
+        }
+
+        return $targets;
+    }
+
+    public static function flushCompanyDetailCachesAfterCommit(int|string $companyId): void
+    {
+        $targets = [];
+
+        foreach (static::whereCompany($companyId)->pluck('id') as $invoiceId) {
+            $targets[] = [
+                'entity' => 'invoice',
+                'company_id' => $companyId,
+                'id' => $invoiceId,
+            ];
+        }
+
+        foreach (Payment::whereCompany($companyId)->pluck('id') as $paymentId) {
+            $targets[] = [
+                'entity' => 'payment',
+                'company_id' => $companyId,
+                'id' => $paymentId,
+            ];
+        }
+
+        static::flushDetailCacheTargetsAfterCommit($targets);
+    }
+
+    /**
+     * Flush cached invoice detail payloads whose taxes reference a changed tax type.
+     */
+    public static function flushTaxTypeDetailCachesAfterCommit(TaxType $taxType): void
+    {
+        $taxes = Tax::whereCompany($taxType->company_id)
+            ->where('tax_type_id', $taxType->getKey())
+            ->get(['invoice_id', 'invoice_item_id']);
+
+        $invoiceIds = $taxes->pluck('invoice_id')->filter()->all();
+
+        if (($itemIds = $taxes->pluck('invoice_item_id')->filter()->unique()->all()) !== []) {
+            $invoiceIds = array_merge(
+                $invoiceIds,
+                InvoiceItem::whereIn('id', $itemIds)->pluck('invoice_id')->filter()->all()
+            );
+        }
+
+        $invoiceIds = array_values(array_unique($invoiceIds));
+
+        if ($invoiceIds === []) {
+            return;
+        }
+
+        static::flushDetailCacheTargetsAfterCommit(
+            static::detailCacheTargetsForInvoices(
+                static::whereCompany($taxType->company_id)->whereIn('id', $invoiceIds)->get(['id', 'company_id'])
+            )
+        );
+    }
 
     public const STATUS_DRAFT = 'DRAFT';
     public const STATUS_SENT = 'SENT';
