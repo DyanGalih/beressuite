@@ -273,3 +273,53 @@ test('create payment with partially paid', function () {
         'paid_status' => $response['data']['invoice']['paid_status'],
     ]);
 });
+
+// [cftg-3][1.4] Red before fix (base bff507c7): payments currently persist foreign ids.
+test('payment create rejects foreign custom-field ids with zero surviving rows', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign Pay Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-pay', 'unique_hash' => 'cftg-foreign-pay-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Payment', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Payment', 'type' => 'Input']);
+    $invoice = \App\Models\Invoice::factory()->create(['company_id' => $company->id, 'due_amount' => 100, 'exchange_rate' => 1]);
+
+    $payment = \App\Models\Payment::factory()->raw([
+        'use_custom_number' => true, 'invoice_id' => $invoice->id, 'payment_number' => 'CFTG-PAY-REJECT',
+        'amount' => 50, 'exchange_rate' => 1,
+        'customFields' => [['id' => $ownField->id, 'value' => 'own'], ['id' => $foreignField->id, 'value' => 'foreign']],
+    ]);
+
+    $this->postJson('api/v1/payments', $payment)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customFields');
+
+    expect(\App\Models\CustomFieldValue::whereIn('custom_field_id', [$ownField->id, $foreignField->id])->exists())->toBeFalse()
+        ->and(\App\Models\Payment::where('payment_number', 'CFTG-PAY-REJECT')->exists())->toBeFalse();
+});
+
+test('payment updateCustomFields rejects foreign id and still saves own id', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign PayUpd Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-payupd', 'unique_hash' => 'cftg-foreign-payupd-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Payment', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Payment', 'type' => 'Input']);
+    $payment = \App\Models\Payment::factory()->create(['company_id' => $company->id, 'exchange_rate' => 1]);
+
+    $thrown = null;
+
+    try {
+        $payment->updateCustomFields([['id' => $foreignField->id, 'value' => 'z']]);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_id', $foreignField->id)->exists())->toBeFalse();
+
+    $payment->updateCustomFields([['id' => $ownField->id, 'value' => 'valid own']]);
+    expect(\App\Models\CustomFieldValue::where('custom_field_id', $ownField->id)->exists())->toBeTrue();
+});

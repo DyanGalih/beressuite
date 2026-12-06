@@ -4,6 +4,7 @@ namespace App\Traits;
 
 use App\Models\CustomField;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Validation\ValidationException;
 
 trait HasCustomFieldsTrait
 {
@@ -31,7 +32,7 @@ trait HasCustomFieldsTrait
             if (! is_array($field)) {
                 $field = (array)$field;
             }
-            $customField = CustomField::find($field['id']);
+            $customField = $this->resolveOwnedCustomField($field);
 
             $customFieldValue = [
                 'type' => $customField->type,
@@ -55,7 +56,7 @@ trait HasCustomFieldsTrait
                 $field = (array)$field;
             }
 
-            $customField = CustomField::find($field['id']);
+            $customField = $this->resolveOwnedCustomField($field);
             $customFieldValue = $this->fields()->firstOrCreate([
                 'custom_field_id' => $customField->id,
                 'type' => $customField->type,
@@ -66,6 +67,34 @@ trait HasCustomFieldsTrait
             $customFieldValue->$type = $field['value'];
             $customFieldValue->save();
         }
+    }
+
+    /**
+     * Single owner of the custom-field tenancy rule: an entry is accepted only when its
+     * id resolves to a CustomField of this model's own company. Missing id, nonexistent
+     * id, and foreign-company id all raise the SAME message, so the 422 never becomes a
+     * cross-tenant field-existence oracle.
+     *
+     * ponytail: Ceiling — own-company entries lacking a `value` keep the prior behavior,
+     * and pre-fix poisoned rows (foreign company_id stamped at addCustomFields) throw on
+     * clone/generation replay until the detection+cleanup follow-up lands. Upgrade path:
+     * Form Request rules for value shapes, plus the cleanup backlog entry.
+     */
+    private function resolveOwnedCustomField(array $field): CustomField
+    {
+        // Company constraint lives in the query (§5): a foreign row is never hydrated,
+        // and missing/unknown/foreign ids all resolve to null → the same single message.
+        $customField = isset($field['id'])
+            ? CustomField::whereCompany((int) $this->company_id)->find((int) $field['id'])
+            : null;
+
+        if ($customField === null) {
+            throw ValidationException::withMessages([
+                'customFields' => 'The custom field does not belong to this company.',
+            ]);
+        }
+
+        return $customField;
     }
 
     public function getCustomFieldBySlug(string $slug): mixed

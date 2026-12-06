@@ -683,3 +683,81 @@ test('preview invoice pdf loads line item taxes under strict mode when tax_per_i
     $response = $this->get("/invoices/pdf/{$invoice->unique_hash}?preview=true");
     $response->assertOk();
 });
+
+// [cftg-2][1.6] Red before fix: missing/unknown ids 500 (also on invoice create despite
+// #115's assert, which skips id-less entries at CreateInvoice.php:218); after the fix all
+// three malformed shapes share ONE indistinguishable 422 message (no existence oracle).
+test('invoice create malformed custom-field ids share one 422 message', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign InvMsg Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-invmsg', 'unique_hash' => 'cftg-foreign-invmsg-hash',
+    ]);
+    $foreignField = CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+
+    $base = Invoice::factory()->raw([
+        'taxes' => [[...Tax::factory()->raw(), 'DASHBOARD' => true]],
+        'items' => [[...InvoiceItem::factory()->raw(), 'index' => 0]],
+    ]);
+
+    $messages = [];
+    foreach ([
+        'no-id' => [['value' => 'x']],
+        'unknown' => [['id' => 999999999, 'value' => 'x']],
+        'foreign' => [['id' => $foreignField->id, 'value' => 'x']],
+    ] as $label => $customFields) {
+        $response = $this->postJson('api/v1/invoices', $base + ['customFields' => $customFields]);
+        $response->assertUnprocessable();
+        $messages[$label] = $response->json('errors.customFields.0');
+        expect($messages[$label])->toBeString();
+    }
+
+    expect($messages['no-id'])->toBe($messages['unknown'])
+        ->and($messages['unknown'])->toBe($messages['foreign'])
+        ->and($messages['foreign'])->not->toContain('999999999');
+});
+
+// [cftg-5][1.2] Clone of an invoice with own-company fields must keep working after the
+// guard lands (internal same-company replay).
+test('invoice clone still copies own-company custom fields', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $ownField = CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+    $invoice->addCustomFields([['id' => $ownField->id, 'value' => 'clone source']]);
+
+    $response = $this->postJson("api/v1/invoices/{$invoice->id}/clone");
+    $response->assertSuccessful();
+
+    $clonedId = $response->json('data.id');
+    expect($clonedId)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_valuable_type', $invoice->getMorphClass())
+            ->where('custom_field_valuable_id', $clonedId)
+            ->where('custom_field_id', $ownField->id)
+            ->exists())->toBeTrue();
+});
+
+// [cftg-3][1.2] Invoice update path rejects a foreign id (UpdateInvoice.php:96).
+test('invoice updateCustomFields rejects foreign id and still saves own id', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign InvUpd Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-invupd', 'unique_hash' => 'cftg-foreign-invupd-hash',
+    ]);
+    $foreignField = CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+    $ownField = CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Invoice', 'type' => 'Input']);
+    $invoice = Invoice::factory()->create(['company_id' => $company->id]);
+
+    $thrown = null;
+
+    try {
+        $invoice->updateCustomFields([['id' => $foreignField->id, 'value' => 'z']]);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_id', $foreignField->id)->exists())->toBeFalse();
+
+    $invoice->updateCustomFields([['id' => $ownField->id, 'value' => 'valid own']]);
+    expect(\App\Models\CustomFieldValue::where('custom_field_id', $ownField->id)->exists())->toBeTrue();
+});

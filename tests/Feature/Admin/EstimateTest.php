@@ -564,3 +564,54 @@ test('preview estimate pdf loads line item taxes under strict mode when tax_per_
     $response = $this->get("/estimates/pdf/{$estimate->unique_hash}?preview=true");
     $response->assertOk();
 });
+
+// [cftg-3][1.3] Red before fix (base bff507c7): estimates currently persist foreign ids.
+test('estimate create rejects foreign custom-field ids with zero surviving rows', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign Est Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-est', 'unique_hash' => 'cftg-foreign-est-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Estimate', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Estimate', 'type' => 'Input']);
+
+    $estimate = \App\Models\Estimate::factory()->raw([
+        'items' => [
+            [...\App\Models\EstimateItem::factory()->raw(), 'index' => 0, 'custom_fields' => [['id' => $foreignField->id, 'value' => 'item foreign']]],
+        ],
+        'taxes' => [[...\App\Models\Tax::factory()->raw(), 'DASHBOARD' => true]],
+        'customFields' => [['id' => $ownField->id, 'value' => 'own'], ['id' => $foreignField->id, 'value' => 'foreign']],
+    ]);
+
+    $this->postJson('api/v1/estimates', $estimate)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customFields');
+
+    expect(\App\Models\CustomFieldValue::whereIn('custom_field_id', [$ownField->id, $foreignField->id])->exists())->toBeFalse()
+        ->and(\App\Models\Estimate::where('estimate_number', $estimate['estimate_number'])->exists())->toBeFalse();
+});
+
+test('estimate updateCustomFields rejects foreign id and still saves own id', function () {
+    $company = \App\Models\User::find(1)->companies()->first();
+    $foreign = \App\Models\Company::create([
+        'name' => 'CFTG Foreign EstUpd Co', 'owner_id' => \App\Models\User::find(1)->id,
+        'slug' => 'cftg-foreign-estupd', 'unique_hash' => 'cftg-foreign-estupd-hash',
+    ]);
+    $foreignField = \App\Models\CustomField::factory()->create(['company_id' => $foreign->id, 'model_type' => 'Estimate', 'type' => 'Input']);
+    $ownField = \App\Models\CustomField::factory()->create(['company_id' => $company->id, 'model_type' => 'Estimate', 'type' => 'Input']);
+    $estimate = \App\Models\Estimate::factory()->create(['company_id' => $company->id]);
+
+    $thrown = null;
+
+    try {
+        $estimate->updateCustomFields([['id' => $foreignField->id, 'value' => 'z']]);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->not->toBeNull()
+        ->and(\App\Models\CustomFieldValue::where('custom_field_id', $foreignField->id)->exists())->toBeFalse();
+
+    $estimate->updateCustomFields([['id' => $ownField->id, 'value' => 'valid own']]);
+    expect(\App\Models\CustomFieldValue::where('custom_field_id', $ownField->id)->exists())->toBeTrue();
+});
