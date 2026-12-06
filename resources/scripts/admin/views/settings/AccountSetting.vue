@@ -45,6 +45,21 @@
         </BaseInputGroup>
 
         <BaseInputGroup
+          :label="$tc('settings.account_settings.current_password')"
+          :error="
+            v$.current_password.$error &&
+            v$.current_password.$errors[0].$message
+          "
+        >
+          <BaseInput
+            v-model="userForm.current_password"
+            type="password"
+            autocomplete="current-password"
+            @input="v$.current_password.$touch()"
+          />
+        </BaseInputGroup>
+
+        <BaseInputGroup
           :error="v$.password.$error && v$.password.$errors[0].$message"
           :label="$tc('settings.account_settings.password')"
         >
@@ -105,6 +120,7 @@ import {
   sameAs,
   email,
   required,
+  requiredIf,
   minLength,
 } from '@vuelidate/validators'
 import { useVuelidate } from '@vuelidate/core'
@@ -135,6 +151,12 @@ const rules = computed(() => {
       required: helpers.withMessage(t('validation.required'), required),
       email: helpers.withMessage(t('validation.email_incorrect'), email),
     },
+    current_password: {
+      required: helpers.withMessage(
+        t('validation.required'),
+        requiredIf(() => !!userForm.password)
+      ),
+    },
     password: {
       minLength: helpers.withMessage(
         t('validation.password_length', { count: 8 }),
@@ -156,6 +178,7 @@ const userForm = reactive({
   language:
     userStore.currentUserSettings.language ||
     companyStore.selectedCompanySettings.language,
+  current_password: '',
   password: '',
   confirm_password: '',
 })
@@ -194,7 +217,11 @@ async function updateUserData() {
       userForm.password !== undefined &&
       userForm.password !== ''
     ) {
-      data = { ...data, password: userForm.password }
+      data = {
+        ...data,
+        current_password: userForm.current_password,
+        password: userForm.password,
+      }
     }
     // Update Language if changed
 
@@ -226,6 +253,7 @@ async function updateUserData() {
 
       userForm.password = ''
       userForm.confirm_password = ''
+      userForm.current_password = ''
     }
   } catch (error) {
     isSaving.value = false

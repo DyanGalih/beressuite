@@ -44,7 +44,13 @@ class CompanyMiddleware
             }
 
             if ((! $request->header('company')) || (! $user->hasCompany($request->header('company')))) {
-                $request->headers->set('company', $user->companies()->first()->id);
+                $company = $user->companies()->first();
+
+                if (! $company) {
+                    abort(403, 'User does not belong to a company.');
+                }
+
+                $request->headers->set('company', $company->id);
             }
         }
 

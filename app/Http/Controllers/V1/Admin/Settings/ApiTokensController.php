@@ -18,11 +18,12 @@ class ApiTokensController extends Controller
     {
         $user = $request->user();
         $companyId = (int) $request->header('company');
-        abort_unless($user && $user->isOwnerForCompany($companyId), 403, 'Only company owners can manage API tokens.');
+        abort_unless($user && $user->isSuperAdmin(), 403, 'Only super admins can manage API tokens.');
 
         $tokens = PersonalAccessToken::query()
             ->where('company_id', $companyId)
             ->orderByDesc('created_at')
+            ->limit(100)
             ->get();
 
         return response()->json([
@@ -34,6 +35,8 @@ class ApiTokensController extends Controller
     public function store(ApiTokenStoreRequest $request): JsonResponse
     {
         $user = $request->user();
+        abort_unless($user && $user->isSuperAdmin(), 403, 'Only super admins can manage API tokens.');
+
         $companyId = (int) $request->header('company');
         $expiresAt = $request->filled('expires_at') ? Carbon::parse($request->input('expires_at')) : null;
         $abilities = array_values($request->validated('abilities'));
@@ -64,14 +67,23 @@ class ApiTokensController extends Controller
     {
         $user = $request->user();
         $companyId = (int) $request->header('company');
-        abort_unless($user && $user->isOwnerForCompany($companyId), 403, 'Only company owners can manage API tokens.');
+        abort_unless($user && $user->isSuperAdmin(), 403, 'Only super admins can manage API tokens.');
 
-        [$revokedId, $name, $abilities, $replacement] = DB::transaction(function () use ($user, $token, $companyId) {
+        [$revokedId, $name, $abilities, $replacement] = DB::transaction(function () use ($token, $companyId) {
             $existing = PersonalAccessToken::query()
                 ->where('id', $token)
                 ->where('company_id', $companyId)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // An expired credential must not come back to life: without this guard a past
+            // expiry collapsed to null and the replacement inherited the Sanctum default
+            // lifetime (config/sanctum.php, 525600 minutes), reviving it for about a year.
+            abort_if(
+                $existing->expires_at !== null && $existing->expires_at->isPast(),
+                403,
+                'Cannot rotate an expired token.'
+            );
 
             $expiresAt = ($existing->expires_at !== null && $existing->expires_at->isFuture())
                 ? $existing->expires_at
@@ -80,7 +92,10 @@ class ApiTokensController extends Controller
             $name = $existing->name;
             $revokedId = $existing->id;
 
-            $created = $user->createToken($name, $abilities, $expiresAt);
+            $owner = $existing->tokenable;
+            abort_if($owner === null, 404);
+
+            $created = $owner->createToken($name, $abilities, $expiresAt);
             $created->accessToken->forceFill(['company_id' => $companyId])->save();
             $existing->delete();
 
@@ -106,7 +121,7 @@ class ApiTokensController extends Controller
     {
         $user = $request->user();
         $companyId = (int) $request->header('company');
-        abort_unless($user && $user->isOwnerForCompany($companyId), 403, 'Only company owners can manage API tokens.');
+        abort_unless($user && $user->isSuperAdmin(), 403, 'Only super admins can manage API tokens.');
 
         $existing = PersonalAccessToken::query()
             ->where('id', $token)

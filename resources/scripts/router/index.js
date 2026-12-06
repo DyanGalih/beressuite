@@ -27,6 +27,10 @@ router.beforeEach((to, from, next) => {
     if (userStore.hasAbilities(ability)) {
       next()
     } else next({ name: 'account.settings' })
+  } else if (to.meta.isSuperAdmin && isAppLoaded) {
+    if (userStore.currentUser.is_super_admin) {
+      next()
+    } else next({ name: 'dashboard' })
   } else if (to.meta.isOwner && isAppLoaded) {
     if (userStore.currentUser.is_owner) {
       next()

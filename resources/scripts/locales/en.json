@@ -1102,6 +1102,7 @@
       "profile_picture": "Profile Picture",
       "name": "Name",
       "email": "Email",
+      "current_password": "Current Password",
       "password": "Password",
       "confirm_password": "Confirm Password",
       "account_settings": "Account Settings",

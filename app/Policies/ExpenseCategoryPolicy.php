@@ -5,12 +5,14 @@ namespace App\Policies;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class ExpenseCategoryPolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
@@ -25,7 +27,7 @@ class ExpenseCategoryPolicy
      */
     public function view(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $user->hasCompany($expenseCategory->company_id);
+        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -41,7 +43,7 @@ class ExpenseCategoryPolicy
      */
     public function update(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $user->hasCompany($expenseCategory->company_id);
+        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -49,7 +51,7 @@ class ExpenseCategoryPolicy
      */
     public function delete(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $user->hasCompany($expenseCategory->company_id);
+        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -57,7 +59,7 @@ class ExpenseCategoryPolicy
      */
     public function restore(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $user->hasCompany($expenseCategory->company_id);
+        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -65,6 +67,6 @@ class ExpenseCategoryPolicy
      */
     public function forceDelete(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $user->hasCompany($expenseCategory->company_id);
+        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 }

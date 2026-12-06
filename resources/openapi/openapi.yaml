@@ -6,7 +6,7 @@ info:
     Integration API for BeresSuite (`/api/v1/*`).
 
     **Authentication**: send a Sanctum personal access token as
-    `Authorization: Bearer <token>`. Tokens are created by a company owner via
+    `Authorization: Bearer <token>`. Tokens are created by a super admin via
     `POST /api-tokens`; the plain-text token is shown only once.
 
     **Company pinning**: integration tokens are pinned to one company. The
@@ -42,12 +42,12 @@ paths:
     get:
       tags: [API Tokens]
       summary: List API tokens for the current company
-      description: Owner-only, browser session (or legacy unpinned wildcard token). Scoped integration tokens are denied (403).
+      description: Super admin only, browser session (or legacy unpinned wildcard token). Scoped integration tokens are denied (403).
       operationId: listApiTokens
       security:
         - sessionCookieAuth: []
         - bearerAuth: []
-      x-required-ability: owner-session-only
+      x-required-ability: super-admin-session-only
       parameters:
         - $ref: '#/components/parameters/CompanyHeader'
       responses:
@@ -70,13 +70,13 @@ paths:
       tags: [API Tokens]
       summary: Create a company-pinned, ability-scoped API token
       description: |
-        Owner-only, browser session (requires `X-XSRF-TOKEN` CSRF header for stateful cookie requests, or legacy unpinned wildcard token). The wildcard ability `*` is rejected.
+        Super admin only, browser session (requires `X-XSRF-TOKEN` CSRF header for stateful cookie requests, or legacy unpinned wildcard token). The wildcard ability `*` is rejected.
       operationId: createApiToken
       security:
         - sessionCookieAuth: []
           xsrfTokenHeader: []
         - bearerAuth: []
-      x-required-ability: owner-session-only
+      x-required-ability: super-admin-session-only
       parameters:
         - $ref: '#/components/parameters/CompanyHeader'
       requestBody:
@@ -102,13 +102,13 @@ paths:
     delete:
       tags: [API Tokens]
       summary: Revoke an API token
-      description: Owner-only, browser session (requires `X-XSRF-TOKEN` CSRF header for stateful cookie requests, or legacy unpinned wildcard token).
+      description: Super admin only, browser session (requires `X-XSRF-TOKEN` CSRF header for stateful cookie requests, or legacy unpinned wildcard token).
       operationId: revokeApiToken
       security:
         - sessionCookieAuth: []
           xsrfTokenHeader: []
         - bearerAuth: []
-      x-required-ability: owner-session-only
+      x-required-ability: super-admin-session-only
       parameters:
         - $ref: '#/components/parameters/CompanyHeader'
         - $ref: '#/components/parameters/TokenId'
@@ -133,13 +133,13 @@ paths:
     post:
       tags: [API Tokens]
       summary: Rotate an API token (revokes the old token, issues a new one)
-      description: Owner-only, browser session (requires `X-XSRF-TOKEN` CSRF header for stateful cookie requests, or legacy unpinned wildcard token).
+      description: Super admin only, browser session (requires `X-XSRF-TOKEN` CSRF header for stateful cookie requests, or legacy unpinned wildcard token).
       operationId: rotateApiToken
       security:
         - sessionCookieAuth: []
           xsrfTokenHeader: []
         - bearerAuth: []
-      x-required-ability: owner-session-only
+      x-required-ability: super-admin-session-only
       parameters:
         - $ref: '#/components/parameters/CompanyHeader'
         - $ref: '#/components/parameters/TokenId'
@@ -184,12 +184,12 @@ paths:
     get:
       tags: [Account]
       summary: Get the authenticated user profile
-      description: Browser session (or legacy unpinned wildcard token). Not mapped to a scoped ability, so scoped integration tokens are denied (403).
+      description: Requires profile:read for scoped integration tokens, pinned to a single company. For a pinned token the companies relation is filtered to that company and top-level roles are omitted; a browser session or legacy unpinned wildcard token receives the full profile.
       operationId: getMe
       security:
         - sessionCookieAuth: []
         - bearerAuth: []
-      x-required-ability: session-only
+      x-required-ability: profile:read
       responses:
         '200':
           description: Authenticated user.
@@ -674,7 +674,10 @@ components:
         - expenses:read
         - expenses:write
         - reports:read
+        - profile:read
+        - profile:write
         - company:read
+        - company:write
     ApiToken:
       type: object
       properties:

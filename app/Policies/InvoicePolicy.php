@@ -4,19 +4,21 @@ namespace App\Policies;
 
 use App\Models\Invoice;
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\BouncerFacade;
 
 class InvoicePolicy
 {
     use HandlesAuthorization;
+    use AuthorizesActiveCompany;
 
     /**
      * Determine whether the user can view any models.
      *
      * @return mixed
      */
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
         if (BouncerFacade::can('view-invoice', Invoice::class)) {
             return true;
@@ -30,9 +32,9 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function view(User $user, Invoice $invoice)
+    public function view(User $user, Invoice $invoice): bool
     {
-        if (BouncerFacade::can('view-invoice', $invoice) && $user->hasCompany($invoice->company_id)) {
+        if (BouncerFacade::can('view-invoice', $invoice) && $this->withinActiveCompany($user, $invoice)) {
             return true;
         }
 
@@ -44,7 +46,7 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         if (BouncerFacade::can('create-invoice', Invoice::class)) {
             return true;
@@ -58,9 +60,9 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function update(User $user, Invoice $invoice)
+    public function update(User $user, Invoice $invoice): bool
     {
-        if (BouncerFacade::can('edit-invoice', $invoice) && $user->hasCompany($invoice->company_id)) {
+        if (BouncerFacade::can('edit-invoice', $invoice) && $this->withinActiveCompany($user, $invoice)) {
             return $invoice->allow_edit;
         }
 
@@ -72,9 +74,9 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function delete(User $user, Invoice $invoice)
+    public function delete(User $user, Invoice $invoice): bool
     {
-        if (BouncerFacade::can('delete-invoice', $invoice) && $user->hasCompany($invoice->company_id)) {
+        if (BouncerFacade::can('delete-invoice', $invoice) && $this->withinActiveCompany($user, $invoice)) {
             return true;
         }
 
@@ -86,9 +88,9 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function restore(User $user, Invoice $invoice)
+    public function restore(User $user, Invoice $invoice): bool
     {
-        if (BouncerFacade::can('delete-invoice', $invoice) && $user->hasCompany($invoice->company_id)) {
+        if (BouncerFacade::can('delete-invoice', $invoice) && $this->withinActiveCompany($user, $invoice)) {
             return true;
         }
 
@@ -100,9 +102,9 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function forceDelete(User $user, Invoice $invoice)
+    public function forceDelete(User $user, Invoice $invoice): bool
     {
-        if (BouncerFacade::can('delete-invoice', $invoice) && $user->hasCompany($invoice->company_id)) {
+        if (BouncerFacade::can('delete-invoice', $invoice) && $this->withinActiveCompany($user, $invoice)) {
             return true;
         }
 
@@ -114,9 +116,9 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function send(User $user, Invoice $invoice)
+    public function send(User $user, Invoice $invoice): bool
     {
-        if (BouncerFacade::can('send-invoice', $invoice) && $user->hasCompany($invoice->company_id)) {
+        if (BouncerFacade::can('send-invoice', $invoice) && $this->withinActiveCompany($user, $invoice)) {
             return true;
         }
 
@@ -128,7 +130,7 @@ class InvoicePolicy
      *
      * @return mixed
      */
-    public function deleteMultiple(User $user)
+    public function deleteMultiple(User $user): bool
     {
         if (BouncerFacade::can('delete-invoice', Invoice::class)) {
             return true;

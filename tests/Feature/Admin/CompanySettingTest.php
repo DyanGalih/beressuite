@@ -8,7 +8,6 @@ use App\Models\InvoiceItem;
 use App\Models\Tax;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
-use Laravel\Sanctum\Sanctum;
 
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
@@ -22,10 +21,7 @@ beforeEach(function () {
     $this->withHeaders([
         'company' => $user->companies()->first()->id,
     ]);
-    Sanctum::actingAs(
-        $user,
-        ['*']
-    );
+    $this->actingAs($user, 'web');
 });
 
 test('get profile', function () {
@@ -49,6 +45,7 @@ test('update profile using a form request', function () {
 test('update profile', function () {
     $user = [
         'name' => 'John Doe',
+        'current_password' => 'beressuite@123',
         'password' => 'admin@123',
         'email' => 'admin@crater.in',
     ];
