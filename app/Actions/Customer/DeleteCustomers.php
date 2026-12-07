@@ -18,22 +18,30 @@ class DeleteCustomers implements Action
             foreach ($ids as $id) {
                 $customer = Customer::find($id);
                 if ($customer) {
-                    if ($customer->estimates()->exists()) {
+                    $customer->load([
+                        'estimates',
+                        'invoices.transactions',
+                        'payments',
+                        'addresses',
+                        'expenses',
+                        'recurringInvoices.items',
+                    ]);
+
+                    if ($customer->estimates->isNotEmpty()) {
                         $customer->estimates()->delete();
                     }
 
-                    if ($customer->invoices()->exists()) {
+                    if ($customer->invoices->isNotEmpty()) {
                         foreach ($customer->invoices as $invoice) {
-                            if ($invoice->transactions()->exists()) {
+                            if ($invoice->transactions->isNotEmpty()) {
                                 $invoice->transactions()->delete();
                             }
                             $invoice->delete();
                         }
                     }
 
-                    if ($customer->payments()->exists()) {
-                        $paymentTargets = $customer->payments()
-                            ->get(['id', 'company_id', 'invoice_id'])
+                    if ($customer->payments->isNotEmpty()) {
+                        $paymentTargets = $customer->payments
                             ->flatMap(static fn (Payment $payment): array => array_filter([
                                 [
                                     'entity' => 'payment',
@@ -47,24 +55,24 @@ class DeleteCustomers implements Action
                                         'id' => $payment->invoice_id,
                                     ]
                                     : null,
-                            ]))
+                                ]))
                             ->all();
 
                         $customer->payments()->delete();
                         Payment::flushDetailCacheTargetsAfterCommit($paymentTargets);
                     }
 
-                    if ($customer->addresses()->exists()) {
+                    if ($customer->addresses->isNotEmpty()) {
                         $customer->addresses()->delete();
                     }
 
-                    if ($customer->expenses()->exists()) {
+                    if ($customer->expenses->isNotEmpty()) {
                         $customer->expenses()->delete();
                     }
 
-                    if ($customer->recurringInvoices()->exists()) {
+                    if ($customer->recurringInvoices->isNotEmpty()) {
                         foreach ($customer->recurringInvoices as $recurringInvoice) {
-                            if ($recurringInvoice->items()->exists()) {
+                            if ($recurringInvoice->items->isNotEmpty()) {
                                 $recurringInvoice->items()->delete();
                             }
 

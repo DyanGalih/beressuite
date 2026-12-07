@@ -17,7 +17,7 @@ class PaymentPdfController extends Controller
         abort_unless($user && $user->hasCompany($payment->company_id), 403, 'Unauthorized company access.');
 
         if ($request->has('preview')) {
-            return view('app.pdf.payment.payment');
+            return $payment->getPDFData(true);
         }
 
         return $payment->getGeneratedPDFOrStream('payment');

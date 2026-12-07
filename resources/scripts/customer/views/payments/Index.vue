@@ -105,7 +105,7 @@
         </template>
 
         <template #cell-amount="{ row }">
-          <div v-html="utils.formatMoney(row.data.amount, currency)" />
+          <div>{{ utils.formatMoney(row.data.amount, currency) }}</div>
         </template>
 
         <template #cell-actions="{ row }">

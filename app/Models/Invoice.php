@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App;
+use App\Support\HtmlSanitizer;
 use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
@@ -455,6 +456,7 @@ class Invoice extends Model implements HasMedia, AuditableContract
     {
         $this->loadMissing([
             'items.taxes',
+            'taxes',
             'customer.company',
             'customer.currency',
             'customer.billingAddress.country',
@@ -565,7 +567,7 @@ class Invoice extends Model implements HasMedia, AuditableContract
 
         $body = strtr($body, $values);
 
-        return preg_replace('/{(.*?)}/', '', $body);
+        return HtmlSanitizer::sanitize(preg_replace('/{(.*?)}/', '', $body));
     }
 
     public function getExtraFields()

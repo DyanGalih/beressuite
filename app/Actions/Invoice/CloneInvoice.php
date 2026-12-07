@@ -75,7 +75,11 @@ class CloneInvoice implements Action
 
             $newInvoice->unique_hash = Hashids::connection(Invoice::class)->encode($newInvoice->id);
             $newInvoice->save();
-            $invoice->load('items.taxes');
+            $invoice->load([
+                'items.taxes',
+                'taxes',
+                'fields',
+            ]);
 
             $invoiceItems = $invoice->items->toArray();
 
@@ -107,7 +111,7 @@ class CloneInvoice implements Action
                 }
             }
 
-            if ($invoice->fields()->exists()) {
+            if ($invoice->fields->isNotEmpty()) {
                 $customFields = [];
 
                 foreach ($invoice->fields as $fieldData) {

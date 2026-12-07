@@ -5,6 +5,7 @@ namespace App\Traits;
 use App\Models\Address;
 use App\Models\CompanySetting;
 use App\Models\FileDisk;
+use App\Support\HtmlSanitizer;
 use Carbon\Carbon;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
@@ -255,6 +256,6 @@ trait GeneratesPdfTrait
 
         $str = str_replace('</p>', '</br>', $str);
 
-        return $str;
+        return HtmlSanitizer::sanitize($str);
     }
 }

@@ -32,6 +32,34 @@ async function sourceFiles(directory) {
 const scripts = await sourceFiles('resources/scripts')
 const source = (await Promise.all(scripts.map(read))).join('\n')
 
+const invoiceInformationCard = await read(
+  'resources/scripts/components/InvoiceInformationCard.vue',
+)
+assert.equal(
+  invoiceInformationCard.includes('v-html'),
+  false,
+  'invoice notes must not use a raw HTML sink',
+)
+assert.match(
+  invoiceInformationCard,
+  /\{\{\s*invoice\.formatted_notes\s*\}\}/,
+  'invoice notes must use escaped interpolation',
+)
+
+const customerPayments = await read(
+  'resources/scripts/customer/views/payments/Index.vue',
+)
+assert.equal(
+  customerPayments.includes('v-html'),
+  false,
+  'payment amounts must not use a raw HTML sink',
+)
+assert.match(
+  customerPayments,
+  /\{\{\s*utils\.formatMoney\(row\.data\.amount,\s*currency\)\s*\}\}/,
+  'payment amounts must use escaped interpolation',
+)
+
 const tailwind = require(path.join(root, 'tailwind.config.js'))
 const themes = await read('resources/sass/themes.scss')
 const variables = Object.fromEntries(

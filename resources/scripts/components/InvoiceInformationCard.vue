@@ -55,7 +55,7 @@
             {{ $t('invoices.notes') }}
           </dt>
           <dd class="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">
-            <span v-html="invoice.formatted_notes"></span>
+            <span class="whitespace-pre-line">{{ invoice.formatted_notes }}</span>
           </dd>
         </div>
       </dl>
