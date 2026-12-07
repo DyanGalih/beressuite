@@ -18,6 +18,42 @@ class InvoicesRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('taxes')) {
+            $this->merge([
+                'taxes' => $this->removeEmptyTaxPlaceholders($this->input('taxes')),
+            ]);
+        }
+
+        $items = $this->input('items');
+
+        if (is_array($items)) {
+            foreach ($items as &$item) {
+                if (is_array($item) && array_key_exists('taxes', $item)) {
+                    $item['taxes'] = $this->removeEmptyTaxPlaceholders($item['taxes']);
+                }
+            }
+            unset($item);
+
+            $this->merge(['items' => $items]);
+        }
+    }
+
+    private function removeEmptyTaxPlaceholders(mixed $taxes): mixed
+    {
+        if (! is_array($taxes)) {
+            return $taxes;
+        }
+
+        return array_values(array_filter(
+            $taxes,
+            static fn (mixed $tax): bool => ! is_array($tax)
+                || ($tax['tax_type_id'] ?? null) !== 0
+                || ($tax['amount'] ?? null) !== null
+        ));
+    }
+
     public function rules(): array
     {
         $rules = [

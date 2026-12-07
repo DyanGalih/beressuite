@@ -216,6 +216,31 @@ test('create invoice rejects foreign line item, unit, and tax references', funct
     expect(Invoice::where('invoice_number', $invoice['invoice_number'])->exists())->toBeFalse();
 });
 
+test('create invoice ignores empty tax placeholders', function () {
+    $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
+        'taxes' => [
+            ['tax_type_id' => 0, 'amount' => null],
+        ],
+        'items' => [
+            array_merge(InvoiceItem::factory()->raw(), [
+                'taxes' => [
+                    ['tax_type_id' => 0, 'amount' => null],
+                ],
+            ]),
+        ],
+    ]);
+
+    postJson('api/v1/invoices', $invoice)->assertCreated();
+
+    $createdInvoice = Invoice::where('invoice_number', $invoice['invoice_number'])
+        ->with(['taxes', 'items.taxes'])
+        ->firstOrFail();
+
+    expect($createdInvoice->taxes)->toHaveCount(0)
+        ->and($createdInvoice->items->first()->taxes)->toHaveCount(0);
+});
+
 test('create invoice as sent', function () {
     $invoice = Invoice::factory()
         ->raw([
