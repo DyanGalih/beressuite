@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -108,7 +109,7 @@ class UserRequest extends FormRequest
 
         $user = $this->route('user');
         $unmanagedCompanies = $user->companies()
-            ->where(function (Builder $query) {
+            ->where(function (EloquentBuilder $query) {
                 $query->whereNull('owner_id')
                     ->orWhere('owner_id', '<>', $this->user()->id);
             })
