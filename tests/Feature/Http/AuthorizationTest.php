@@ -159,6 +159,24 @@ test('expense receipt routes require the expenses read token ability', function 
         ->assertForbidden();
 });
 
+test('authorized pinned tokens retain both expense receipt routes', function () {
+    $user = User::find(1);
+    $company = $user->companies()->first();
+    $expense = Expense::factory()->create(['company_id' => $company->id]);
+    $expense->addMedia(\Illuminate\Http\UploadedFile::fake()->create('receipt.pdf', 100))
+        ->toMediaCollection('receipts');
+    $receiptExpense = Expense::factory()->create(['company_id' => $company->id]);
+    $receiptExpense->addMedia(\Illuminate\Http\UploadedFile::fake()->create('receipt-view.pdf', 100))
+        ->toMediaCollection('receipts');
+    $token = $user->createToken('receipt', ['expenses:read']);
+    $token->accessToken->forceFill(['company_id' => $company->id])->save();
+
+    $this->withToken($token->plainTextToken);
+
+    get("/reports/expenses/{$expense->id}/download-receipt")->assertOk();
+    get("/reports/expenses/{$receiptExpense->id}/receipt")->assertOk();
+});
+
 test('authorized company members retain both expense receipt routes', function () {
     $user = User::find(1);
     $company = $user->companies()->first();

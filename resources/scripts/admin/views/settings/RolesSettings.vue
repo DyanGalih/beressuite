@@ -85,6 +85,7 @@ async function fetchData({ page, filter, sort }) {
   let data = {
     orderByField: sort.fieldName || 'created_at',
     orderBy: sort.order || 'desc',
+    page,
     company_id: companyStore.selectedCompany.id,
   }
 
@@ -92,6 +93,12 @@ async function fetchData({ page, filter, sort }) {
 
   return {
     data: response.data.data,
+    pagination: {
+      totalPages: response.data.meta.last_page,
+      currentPage: page,
+      totalCount: response.data.meta.total,
+      limit: 10,
+    },
   }
 }
 

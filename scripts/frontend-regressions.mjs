@@ -32,6 +32,41 @@ async function sourceFiles(directory) {
 const scripts = await sourceFiles('resources/scripts')
 const source = (await Promise.all(scripts.map(read))).join('\n')
 
+const rolesSettings = await read(
+  'resources/scripts/admin/views/settings/RolesSettings.vue'
+)
+assert.match(
+  rolesSettings,
+  /orderBy: sort\.order \|\| 'desc',\s*page,\s*company_id:/s,
+  'roles settings must pass the current page to the roles endpoint'
+)
+assert.match(
+  rolesSettings,
+  /pagination:\s*\{\s*totalPages:/s,
+  'roles settings must expose API pagination metadata to BaseTable'
+)
+
+const usersStore = await read('resources/scripts/admin/stores/users.js')
+assert.match(
+  usersStore,
+  /get\(`\/api\/v1\/roles`,\s*\{\s*params:\s*\{\s*limit:\s*100\s*\}\s*\}\)/s,
+  'user role selection must request the bounded role set'
+)
+
+const expenseCreate = await read(
+  'resources/scripts/admin/views/expenses/Create.vue'
+)
+assert.doesNotMatch(
+  expenseCreate,
+  /:href="receiptDownloadUrl"/,
+  'receipt downloads must not bypass authenticated request headers'
+)
+assert.match(
+  expenseCreate,
+  /window\.axios\.get\(receiptDownloadUrl\.value,\s*\{\s*responseType: 'blob'/s,
+  'receipt downloads must use the authenticated Axios client'
+)
+
 const tailwind = require(path.join(root, 'tailwind.config.js'))
 const themes = await read('resources/sass/themes.scss')
 const variables = Object.fromEntries(

@@ -43,6 +43,10 @@ class EnforceTokenAbilities
     {
         $path = trim($request->path(), '/');
 
+        if (preg_match('#^reports/expenses/[^/]+/(download-receipt|receipt)$#', $path)) {
+            return 'expenses:read';
+        }
+
         if (! str_starts_with($path, 'api/v1/')) {
             return null;
         }
