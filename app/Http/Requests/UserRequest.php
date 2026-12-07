@@ -48,11 +48,20 @@ class UserRequest extends FormRequest
                     'required',
                     'integer',
                     Rule::exists('companies', 'id')
-                        ->where('owner_id', $this->user()->id),
+                        ->where(function (Builder $query) {
+                            $query->where('owner_id', $this->user()->id);
+
+                            if ($this->getMethod() == 'PUT') {
+                                $query->orWhereIn(
+                                    'id',
+                                    $this->route('user')->companies()->pluck('companies.id')
+                                );
+                            }
+                        }),
                 ];
             }),
             'companies.*.role' => Rule::forEach(function ($value, $attribute) {
-                $companyId = $this->input(str_replace('.role', '.id', $attribute));
+                $companyId = $this->input(preg_replace('/\.role$/', '.id', $attribute));
 
                 return [
                     'required',
@@ -87,5 +96,34 @@ class UserRequest extends FormRequest
                 'creator_id' => $this->user()->id,
             ])
             ->toArray();
+    }
+
+    public function getCompaniesPayload(): array
+    {
+        $companies = collect($this->validated()['companies']);
+
+        if ($this->getMethod() != 'PUT') {
+            return $companies->all();
+        }
+
+        $user = $this->route('user');
+        $unmanagedCompanies = $user->companies()
+            ->where(function (Builder $query) {
+                $query->whereNull('owner_id')
+                    ->orWhere('owner_id', '<>', $this->user()->id);
+            })
+            ->get()
+            ->map(function ($company) use ($user) {
+                return [
+                    'id' => $company->id,
+                    'role' => $user->roles->firstWhere('scope', $company->id)->name,
+                ];
+            });
+
+        return $companies
+            ->reject(fn (array $company) => $unmanagedCompanies->contains('id', $company['id']))
+            ->concat($unmanagedCompanies)
+            ->values()
+            ->all();
     }
 }

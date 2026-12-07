@@ -75,7 +75,7 @@ class UsersController extends Controller
     {
         $this->authorize('update', $user);
 
-        $user->updateFromPayload($request->getUserPayload(), $request->companies);
+        $user->updateFromPayload($request->getUserPayload(), $request->getCompaniesPayload());
 
         $user->load('companies.address.country');
 

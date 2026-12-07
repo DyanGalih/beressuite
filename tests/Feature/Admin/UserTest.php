@@ -103,6 +103,58 @@ test('update user', function () {
     ]);
 });
 
+test('update user preserves unmanaged memberships and roles', function () {
+    $foreignOwner = User::factory()->create(['role' => 'admin']);
+    $foreignCompany = Company::factory()->create(['owner_id' => $foreignOwner->id]);
+    $foreignCompany->setupRoles();
+
+    $targetUser = User::factory()->create();
+    $targetUser->companies()->attach([1, $foreignCompany->id]);
+
+    \Silber\Bouncer\BouncerFacade::scope()->to($foreignCompany->id);
+    \Silber\Bouncer\BouncerFacade::assign('accountant')->to($targetUser);
+
+    putJson("/api/v1/users/{$targetUser->id}", [
+        'name' => 'Updated Shared User',
+        'email' => $targetUser->email,
+        'companies' => [
+            ['id' => 1, 'role' => 'admin'],
+            ['id' => $foreignCompany->id, 'role' => 'admin'],
+        ],
+    ])->assertOk();
+
+    expect($targetUser->companies()->whereKey($foreignCompany->id)->exists())->toBeTrue()
+        ->and($targetUser->roles->firstWhere('scope', $foreignCompany->id)->name)
+        ->toBe('accountant');
+
+    $unassignedCompany = Company::factory()->create(['owner_id' => $foreignOwner->id]);
+
+    putJson("/api/v1/users/{$targetUser->id}", [
+        'name' => 'Updated Shared User',
+        'email' => $targetUser->email,
+        'companies' => [
+            ['id' => 1, 'role' => 'admin'],
+            ['id' => $unassignedCompany->id, 'role' => 'admin'],
+        ],
+    ])->assertUnprocessable();
+});
+
+test('update user resolves roles for associative company keys', function () {
+    $user = User::factory()->create();
+    $user->companies()->attach(1);
+
+    putJson("/api/v1/users/{$user->id}", [
+        'name' => 'Updated Associative User',
+        'email' => $user->email,
+        'companies' => [
+            'role' => [
+                'id' => 1,
+                'role' => 'admin',
+            ],
+        ],
+    ])->assertOk();
+});
+
 test('delete users', function () {
     $user = User::factory()->create();
     $user->companies()->attach(1);
