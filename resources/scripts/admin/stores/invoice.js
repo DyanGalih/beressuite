@@ -293,14 +293,16 @@ export const useInvoiceStore = (useWindow = false) => {
       },
 
       deleteInvoice(id) {
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/invoices/delete`, id)
+            .post(`/api/v1/invoices/delete`, { ids })
             .then((response) => {
-              let index = this.invoices.findIndex(
-                (invoice) => invoice.id === id,
+              this.invoices = this.invoices.filter(
+                (invoice) => !ids.includes(invoice.id),
               )
-              this.invoices.splice(index, 1)
 
               notificationStore.showNotification({
                 type: 'success',
@@ -316,16 +318,16 @@ export const useInvoiceStore = (useWindow = false) => {
       },
 
       deleteMultipleInvoices(id) {
+        const ids = this.selectedInvoices.map((invoice) =>
+          typeof invoice === 'object' ? invoice.id : invoice,
+        )
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/invoices/delete`, { ids: this.selectedInvoices })
+            .post(`/api/v1/invoices/delete`, { ids })
             .then((response) => {
-              this.selectedInvoices.forEach((invoice) => {
-                let index = this.invoices.findIndex(
-                  (_inv) => _inv.id === invoice.id,
-                )
-                this.invoices.splice(index, 1)
-              })
+              this.invoices = this.invoices.filter(
+                (invoice) => !ids.includes(invoice.id),
+              )
               this.selectedInvoices = []
 
               notificationStore.showNotification({

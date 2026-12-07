@@ -40,27 +40,27 @@
     <script type="module">
         @if(isset($customer_logo))
 
-        window.customer_logo = "/storage/{{$customer_logo}}"
+        window.customer_logo = @json("/storage/$customer_logo")
 
         @endif
         @if(isset($login_page_logo))
 
-        window.login_page_logo = "/storage/{{$login_page_logo}}"
+        window.login_page_logo = @json("/storage/$login_page_logo")
 
         @endif
         @if(isset($login_page_heading))
 
-        window.login_page_heading = "{{$login_page_heading}}"
+        window.login_page_heading = @json($login_page_heading)
 
         @endif
         @if(isset($login_page_description))
 
-        window.login_page_description = "{{$login_page_description}}"
+        window.login_page_description = @json($login_page_description)
 
         @endif     
         @if(isset($copyright_text))
 
-        window.copyright_text = "{{$copyright_text}}"
+        window.copyright_text = @json($copyright_text)
 
         @endif    
 

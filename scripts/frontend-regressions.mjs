@@ -560,6 +560,131 @@ assert.equal(
   'Admin 401 handler must not use soft SPA router.push(/login)',
 )
 
+const customerRouter = await read(
+  'resources/scripts/customer/customer-router.js',
+)
+assert.equal(
+  customerRouter.includes(
+    "meta: { requiresAuth: true, customerPortal: true }",
+  ),
+  true,
+  'Customer portal layout must mark protected routes for the shared guard',
+)
+const routerSource = await read('resources/scripts/router/index.js')
+assert.equal(
+  routerSource.includes('route.meta.customerPortal'),
+  true,
+  'Shared router must identify protected customer portal routes',
+)
+assert.equal(
+  routerSource.includes('authenticatedCompany'),
+  true,
+  'Shared router must reject customer company-slug mismatches',
+)
+assert.equal(
+  axiosPlugin.includes("['post', 'put', 'patch', 'delete'].includes(method)"),
+  true,
+  'Axios must block only offline mutation methods',
+)
+assert.equal(
+  axiosPlugin.includes("error.code = 'OFFLINE_MUTATION_BLOCKED'"),
+  true,
+  'Offline mutation failures must use a typed error code',
+)
+
+const resetPasswordSource = await read(
+  'resources/scripts/customer/views/auth/ResetPassword.vue',
+)
+assert.equal(
+  resetPasswordSource.includes(
+    'await authStore.resetPassword(data, route.params.company)',
+  ),
+  true,
+  'Reset password must await the request before redirecting',
+)
+const companyInfoSource = await read(
+  'resources/scripts/admin/views/installation/Step7CompanyInfo.vue',
+)
+assert.equal(
+  companyInfoSource.includes('await companyStore.updateCompany(companyForm)'),
+  true,
+  'Company setup must await the save before advancing',
+)
+const adminHeaderSource = await read(
+  'resources/scripts/admin/layouts/partials/TheSiteHeader.vue',
+)
+assert.equal(
+  adminHeaderSource.includes('userStore.currentUser?.is_owner'),
+  true,
+  'Admin header must tolerate an unavailable current user',
+)
+assert.equal(
+  adminHeaderSource.includes('globalStore.globalSettings?.admin_portal_logo'),
+  true,
+  'Admin header must tolerate unavailable global settings',
+)
+const customerHeaderSource = await read(
+  'resources/scripts/customer/layouts/partials/TheSiteHeader.vue',
+)
+assert.equal(
+  customerHeaderSource.includes('@click="logout"'),
+  true,
+  'Customer mobile logout must revoke through the logout action',
+)
+const customerInvoiceViewSource = await read(
+  'resources/scripts/customer/views/invoices/View.vue',
+)
+assert.equal(
+  customerInvoiceViewSource.includes("name: 'payments.dashboard'"),
+  true,
+  'Customer invoice payment action must use an existing route',
+)
+const customerChartSource = await read(
+  'resources/scripts/admin/views/customers/partials/CustomerChart.vue',
+)
+assert.equal(
+  customerChartSource.includes(':amount="chartData.totalReceipts"'),
+  true,
+  'Customer chart receipts summary must bind receipt totals',
+)
+const taxTotalSource = await read(
+  'resources/scripts/admin/components/estimate-invoice-common/CreateTotal.vue',
+)
+assert.equal(
+  taxTotalSource.includes("import TaxStub from '@/scripts/admin/stub/tax'"),
+  true,
+  'Document totals must use the tax stub shape',
+)
+
+for (const store of [
+  'customer',
+  'estimate',
+  'expense',
+  'invoice',
+  'item',
+  'payment',
+  'recurring-invoice',
+  'users',
+]) {
+  const storeSource = await read(`resources/scripts/admin/stores/${store}.js`)
+  assert.equal(
+    storeSource.includes('Array.isArray(id)'),
+    true,
+    `${store} deletion must normalize array and object selections`,
+  )
+  assert.equal(
+    storeSource.includes('.filter('),
+    true,
+    `${store} deletion must remove only confirmed rows`,
+  )
+}
+const appBootstrapSource = await read('resources/views/app.blade.php')
+assert.equal(
+  appBootstrapSource.includes('@json('),
+  true,
+  'Generated bootstrap values must be JSON escaped',
+)
+
 const adminLoginView = await read('resources/scripts/admin/views/auth/Login.vue')
 assert.equal(
   adminLoginView.includes('ADMIN_AUTH_FLASH_KEY'),

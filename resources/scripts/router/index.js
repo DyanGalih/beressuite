@@ -22,6 +22,37 @@ router.beforeEach((to, from, next) => {
   const globalStore = useGlobalStore()
   let ability = to.meta.ability
   const { isAppLoaded } = globalStore
+  const isCustomerRoute = to.matched.some(
+    (route) => route.meta.customerPortal
+  )
+
+  if (isCustomerRoute && to.meta.requiresAuth && isAppLoaded) {
+    const requestedCompany = to.params.company
+    const authenticatedCompany = globalStore.companySlug
+
+    if (!globalStore.currentUser) {
+      next({
+        name: 'customer.login',
+        params: requestedCompany ? { company: requestedCompany } : {},
+      })
+      return
+    }
+
+    if (requestedCompany && requestedCompany !== authenticatedCompany) {
+      next(
+        authenticatedCompany
+          ? {
+              name: 'customer.dashboard',
+              params: { company: authenticatedCompany },
+            }
+          : {
+              name: 'customer.login',
+              params: requestedCompany ? { company: requestedCompany } : {},
+            }
+      )
+      return
+    }
+  }
 
   if (ability && isAppLoaded && to.meta.requiresAuth) {
     if (userStore.hasAbilities(ability)) {

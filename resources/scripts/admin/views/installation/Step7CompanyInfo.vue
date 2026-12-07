@@ -231,8 +231,9 @@ async function next() {
   }
 
   isSaving.value = true
-  let res = companyStore.updateCompany(companyForm)
-  if (res) {
+  try {
+    await companyStore.updateCompany(companyForm)
+
     if (logoFileBlob.value) {
       let logoData = new FormData()
 
@@ -245,8 +246,9 @@ async function next() {
       )
       await companyStore.updateCompanyLogo(logoData)
     }
-    isSaving.value = false
     emit('next', 7)
+  } finally {
+    isSaving.value = false
   }
 }
 </script>

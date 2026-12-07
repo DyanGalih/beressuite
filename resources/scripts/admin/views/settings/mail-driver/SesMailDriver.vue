@@ -139,7 +139,7 @@
         :content-loading="isFetchingInitialData"
         :error="
           v$.sesConfig.mail_ses_secret.$error &&
-          v$.mail_ses_secret.$errors[0].$message
+          v$.sesConfig.mail_ses_secret.$errors[0].$message
         "
         required
       >

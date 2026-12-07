@@ -212,16 +212,17 @@ export const useEstimateStore = (useWindow = false) => {
 
       deleteEstimate(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/estimates/delete`, id)
+            .post(`/api/v1/estimates/delete`, { ids })
             .then((response) => {
-              let index = this.estimates.findIndex(
-                (estimate) => estimate.id === id,
+              this.estimates = this.estimates.filter(
+                (estimate) => !ids.includes(estimate.id),
               )
-
-              this.estimates.splice(index, 1)
 
               notificationStore.showNotification({
                 type: 'success',
@@ -238,17 +239,17 @@ export const useEstimateStore = (useWindow = false) => {
 
       deleteMultipleEstimates(id) {
         const notificationStore = useNotificationStore()
+        const ids = this.selectedEstimates.map((estimate) =>
+          typeof estimate === 'object' ? estimate.id : estimate,
+        )
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/estimates/delete`, { ids: this.selectedEstimates })
+            .post(`/api/v1/estimates/delete`, { ids })
             .then((response) => {
-              this.selectedEstimates.forEach((estimate) => {
-                let index = this.estimates.findIndex(
-                  (_est) => _est.id === estimate.id,
-                )
-                this.estimates.splice(index, 1)
-              })
+              this.estimates = this.estimates.filter(
+                (estimate) => !ids.includes(estimate.id),
+              )
               this.selectedEstimates = []
 
               notificationStore.showNotification({
