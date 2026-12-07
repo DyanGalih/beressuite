@@ -53,7 +53,7 @@ class ItemsController extends Controller
 
         return (JsonResource::collection($items))
             ->additional(['meta' => [
-                'tax_types' => TaxType::whereCompany($request->header('company'))->latest()->get(),
+                'tax_types' => TaxType::whereCompany($request->header('company'))->latest()->limit(100)->get(),
                 'item_total_count' => Item::whereCompany($request->header('company'))->count(),
             ]]);
     }

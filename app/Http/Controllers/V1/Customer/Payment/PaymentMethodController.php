@@ -13,6 +13,10 @@ class PaymentMethodController extends Controller
 {
     public function __invoke(Request $request, Company $company): AnonymousResourceCollection
     {
-        return PaymentMethodResource::collection(PaymentMethod::where('company_id', $company->id)->with('company')->get());
+        return PaymentMethodResource::collection(
+            PaymentMethod::where('company_id', $company->id)
+                ->with('company')
+                ->paginateData($request->input('limit', 10))
+        );
     }
 }

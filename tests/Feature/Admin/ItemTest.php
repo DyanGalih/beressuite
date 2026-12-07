@@ -5,6 +5,7 @@ use App\Http\Requests\ItemsRequest;
 use App\Models\Item;
 use App\Models\Tax;
 use App\Models\User;
+use App\Policies\UnitPolicy;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
 
@@ -30,6 +31,36 @@ test('get items', function () {
     $response = getJson('api/v1/items?page=1');
 
     $response->assertOk();
+});
+
+test('view-only users cannot create units', function () {
+    $owner = User::find(1);
+    $company = $owner->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+
+    Sanctum::actingAs($user, ['*']);
+
+    postJson('api/v1/units', ['name' => 'Read-only unit'])
+        ->assertForbidden();
+});
+
+test('view-only users cannot mutate units through any policy write method', function () {
+    $owner = User::find(1);
+    $company = $owner->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+    $unit = \App\Models\Unit::factory()->create(['company_id' => $company->id]);
+
+    Sanctum::actingAs($user, ['*']);
+    $this->withHeaders(['company' => $company->id]);
+    $policy = new UnitPolicy();
+
+    expect($policy->create($user))->toBeFalse()
+        ->and($policy->update($user, $unit))->toBeFalse()
+        ->and($policy->delete($user, $unit))->toBeFalse()
+        ->and($policy->restore($user, $unit))->toBeFalse()
+        ->and($policy->forceDelete($user, $unit))->toBeFalse();
 });
 
 test('create item', function () {

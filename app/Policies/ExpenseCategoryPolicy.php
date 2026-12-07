@@ -35,7 +35,7 @@ class ExpenseCategoryPolicy
      */
     public function create(User $user): bool
     {
-        return (bool) BouncerFacade::can('view-expense', Expense::class);
+        return (bool) BouncerFacade::can('create-expense', Expense::class);
     }
 
     /**
@@ -43,7 +43,7 @@ class ExpenseCategoryPolicy
      */
     public function update(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
+        return BouncerFacade::can('edit-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -51,7 +51,7 @@ class ExpenseCategoryPolicy
      */
     public function delete(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
+        return BouncerFacade::can('delete-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -59,7 +59,7 @@ class ExpenseCategoryPolicy
      */
     public function restore(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
+        return BouncerFacade::can('delete-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 
     /**
@@ -67,6 +67,6 @@ class ExpenseCategoryPolicy
      */
     public function forceDelete(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return BouncerFacade::can('view-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
+        return BouncerFacade::can('delete-expense', Expense::class) && $this->withinActiveCompany($user, $expenseCategory);
     }
 }

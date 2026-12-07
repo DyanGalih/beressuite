@@ -4,6 +4,7 @@ use App\Http\Controllers\V1\Admin\Payment\PaymentMethodsController;
 use App\Http\Requests\PaymentMethodRequest;
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Policies\PaymentMethodPolicy;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
 
@@ -123,4 +124,36 @@ test('delete payment method', function () {
     $response->assertOk();
 
     $this->assertModelMissing($method);
+});
+
+test('view-only users cannot create payment methods', function () {
+    $owner = User::find(1);
+    $company = $owner->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+
+    Sanctum::actingAs($user, ['*']);
+
+    postJson('api/v1/payment-methods', [
+        'name' => 'Read-only payment method',
+        'company_id' => $company->id,
+    ])->assertForbidden();
+});
+
+test('view-only users cannot mutate payment methods through any policy write method', function () {
+    $owner = User::find(1);
+    $company = $owner->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+    $method = PaymentMethod::factory()->create(['company_id' => $company->id]);
+
+    Sanctum::actingAs($user, ['*']);
+    $this->withHeaders(['company' => $company->id]);
+    $policy = new PaymentMethodPolicy();
+
+    expect($policy->create($user))->toBeFalse()
+        ->and($policy->update($user, $method))->toBeFalse()
+        ->and($policy->delete($user, $method))->toBeFalse()
+        ->and($policy->restore($user, $method))->toBeFalse()
+        ->and($policy->forceDelete($user, $method))->toBeFalse();
 });

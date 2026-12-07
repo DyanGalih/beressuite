@@ -49,7 +49,7 @@ class UnitPolicy
      */
     public function create(User $user): bool
     {
-        if (BouncerFacade::can('view-item', Item::class)) {
+        if (BouncerFacade::can('create-item', Item::class)) {
             return true;
         }
 
@@ -63,7 +63,7 @@ class UnitPolicy
      */
     public function update(User $user, Unit $unit): bool
     {
-        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
+        if (BouncerFacade::can('edit-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -77,7 +77,7 @@ class UnitPolicy
      */
     public function delete(User $user, Unit $unit): bool
     {
-        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
+        if (BouncerFacade::can('delete-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -91,7 +91,7 @@ class UnitPolicy
      */
     public function restore(User $user, Unit $unit): bool
     {
-        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
+        if (BouncerFacade::can('delete-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 
@@ -105,7 +105,7 @@ class UnitPolicy
      */
     public function forceDelete(User $user, Unit $unit): bool
     {
-        if (BouncerFacade::can('view-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
+        if (BouncerFacade::can('delete-item', Item::class) && $this->withinActiveCompany($user, $unit)) {
             return true;
         }
 

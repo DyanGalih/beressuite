@@ -33,7 +33,7 @@ class GetAllUsedCurrenciesController extends Controller
         $currencies = array_merge($invoices, $taxes, $estimates, $payments);
 
         return response()->json([
-            'currencies' => Currency::whereIn('id', $currencies)->get()
+            'currencies' => Currency::whereIn('id', $currencies)->limit(100)->get()
         ]);
     }
 }

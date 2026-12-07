@@ -10,6 +10,8 @@ class GetCompanyMailConfigurationController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
+        $this->authorize('manage email config');
+
         $mailConfig = [
             'from_name' => config('mail.from.name'),
             'from_mail' => config('mail.from.address'),
