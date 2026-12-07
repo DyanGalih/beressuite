@@ -151,14 +151,14 @@ function format_money_pdf($money, $currency = null)
 /**
  * @return string
  */
-function clean_slug($model, $title, $id = 0)
+function clean_slug($model, $title, $id = 0, $companyId = null)
 {
     // Normalize the title
     $slug = Str::upper('CUSTOM_'.$model.'_'.Str::slug($title, '_'));
 
     // Get any that could possibly be related.
     // This cuts the queries down by doing it once.
-    $allSlugs = getRelatedSlugs($model, $slug, $id);
+    $allSlugs = getRelatedSlugs($model, $slug, $id, $companyId);
 
     // If we haven't used it before then we are all good.
     if (! $allSlugs->contains('slug', $slug)) {
@@ -176,9 +176,14 @@ function clean_slug($model, $title, $id = 0)
     throw new \Exception('Can not create a unique slug');
 }
 
-function getRelatedSlugs($type, $slug, $id = 0)
+function getRelatedSlugs($type, $slug, $id = 0, $companyId = null)
 {
+    if ($companyId === null) {
+        return collect();
+    }
+
     return CustomField::select('slug')->where('slug', 'like', $slug.'%')
+        ->whereCompany($companyId)
         ->where('model_type', $type)
         ->where('id', '<>', $id)
         ->get();

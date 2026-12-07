@@ -291,7 +291,9 @@ class Estimate extends Model implements HasMedia, AuditableContract
 
         $company = Company::find($this->company_id);
         $locale = CompanySetting::getSetting('language', $company->id);
-        $customFields = CustomField::where('model_type', 'Item')->get();
+        $customFields = CustomField::whereCompany($this->company_id)
+            ->where('model_type', 'Item')
+            ->get();
 
         App::setLocale($locale);
 

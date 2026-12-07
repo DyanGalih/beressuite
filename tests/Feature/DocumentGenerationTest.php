@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\Address;
+use App\Models\Company;
+use App\Models\CustomField;
 use App\Models\Estimate;
 use App\Models\EstimateItem;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Item;
 use App\Models\Payment;
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 
 beforeEach(function () {
@@ -105,6 +108,27 @@ test('estimate previews retain company, customer, line item, and total content',
         ->toContain($estimate->customer->name)
         ->toContain('PDF estimate line item')
         ->toContain('12.34');
+});
+
+test('invoice and estimate previews do not render foreign company item custom fields', function () {
+    $foreignCompany = Company::factory()->create([
+        'owner_id' => User::find(1)->id,
+    ]);
+    $foreignField = CustomField::factory()->create([
+        'company_id' => $foreignCompany->id,
+        'model_type' => 'Item',
+        'label' => 'Foreign-only PDF field',
+        'slug' => 'CUSTOM_ITEM_FOREIGN_ONLY_PDF_FIELD',
+        'type' => 'Input',
+    ]);
+
+    $invoice = Invoice::factory()->create();
+    $estimate = Estimate::factory()->create();
+
+    expect((string) $invoice->getPDFData(true))
+        ->not->toContain($foreignField->label)
+        ->and((string) $estimate->getPDFData(true))
+        ->not->toContain($foreignField->label);
 });
 
 test('payment previews retain company, customer, and total content', function () {

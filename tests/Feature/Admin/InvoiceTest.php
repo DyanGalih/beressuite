@@ -3,10 +3,14 @@
 use App\Http\Controllers\V1\Admin\Invoice\InvoicesController;
 use App\Http\Requests\InvoicesRequest;
 use App\Mail\SendInvoiceMail;
+use App\Models\Customer;
 use App\Models\CustomField;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Item;
 use App\Models\Tax;
+use App\Models\TaxType;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
@@ -155,6 +159,86 @@ test('create invoice keeps the JSON validation error shape', function () {
             'template_name',
             'items',
         ]);
+});
+
+test('create invoice rejects foreign and nonexistent customers', function () {
+    $foreignCompany = \App\Models\Company::factory()->create([
+        'owner_id' => User::find(1)->id,
+    ]);
+    $foreignCustomer = Customer::factory()->create([
+        'company_id' => $foreignCompany->id,
+    ]);
+    $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
+        'taxes' => [Tax::factory()->raw()],
+        'items' => [InvoiceItem::factory()->raw()],
+        'customer_id' => $foreignCustomer->id,
+    ]);
+
+    postJson('api/v1/invoices', $invoice)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customer_id');
+
+    $invoice['invoice_number'] .= '-missing';
+    $invoice['customer_id'] = 999999999;
+
+    postJson('api/v1/invoices', $invoice)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customer_id');
+});
+
+test('create invoice rejects foreign line item, unit, and tax references', function () {
+    $foreignCompany = \App\Models\Company::factory()->create([
+        'owner_id' => User::find(1)->id,
+    ]);
+    $foreignItem = Item::factory()->create(['company_id' => $foreignCompany->id]);
+    $foreignUnit = Unit::factory()->create(['company_id' => $foreignCompany->id]);
+    $foreignTaxType = TaxType::factory()->create(['company_id' => $foreignCompany->id]);
+    $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
+        'taxes' => [array_merge(Tax::factory()->raw(), [
+            'tax_type_id' => $foreignTaxType->id,
+        ])],
+        'items' => [array_merge(InvoiceItem::factory()->raw(), [
+            'item_id' => $foreignItem->id,
+            'unit_id' => $foreignUnit->id,
+        ])],
+    ]);
+
+    postJson('api/v1/invoices', $invoice)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'items.0.item_id',
+            'items.0.unit_id',
+            'taxes.0.tax_type_id',
+        ]);
+
+    expect(Invoice::where('invoice_number', $invoice['invoice_number'])->exists())->toBeFalse();
+});
+
+test('create invoice ignores empty tax placeholders', function () {
+    $invoice = Invoice::factory()->raw([
+        'use_custom_number' => true,
+        'taxes' => [
+            ['tax_type_id' => 0, 'amount' => null],
+        ],
+        'items' => [
+            array_merge(InvoiceItem::factory()->raw(), [
+                'taxes' => [
+                    ['tax_type_id' => 0, 'amount' => null],
+                ],
+            ]),
+        ],
+    ]);
+
+    postJson('api/v1/invoices', $invoice)->assertCreated();
+
+    $createdInvoice = Invoice::where('invoice_number', $invoice['invoice_number'])
+        ->with(['taxes', 'items.taxes'])
+        ->firstOrFail();
+
+    expect($createdInvoice->taxes)->toHaveCount(0)
+        ->and($createdInvoice->items->first()->taxes)->toHaveCount(0);
 });
 
 test('create invoice as sent', function () {

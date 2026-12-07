@@ -23,8 +23,10 @@ class UsersController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $user = $request->user();
+        $companyId = $request->header('company');
 
-        $users = User::applyFilters($request->all())
+        $users = User::whereCompany($companyId)
+            ->applyFilters($request->all())
             ->where('id', '<>', $user->id)
             ->with('companies.address.country')
             ->latest()
@@ -32,7 +34,7 @@ class UsersController extends Controller
 
         return UserResource::collection($users)
             ->additional(['meta' => [
-                'user_total_count' => User::count(),
+                'user_total_count' => User::whereCompany($companyId)->count(),
             ]]);
     }
 
@@ -73,7 +75,7 @@ class UsersController extends Controller
     {
         $this->authorize('update', $user);
 
-        $user->updateFromPayload($request->getUserPayload(), $request->companies);
+        $user->updateFromPayload($request->getUserPayload(), $request->getCompaniesPayload());
 
         $user->load('companies.address.country');
 

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\V1\Admin\CustomField\CustomFieldsController;
 use App\Http\Requests\CustomFieldRequest;
+use App\Models\Company;
 use App\Models\CustomField;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
@@ -45,6 +46,28 @@ test('create custom field', function () {
         'model_type' => $data['model_type'],
         'is_required' => $data['is_required'],
     ]);
+});
+
+test('custom field slug uniqueness ignores fields from another company', function () {
+    $company = User::find(1)->companies()->first();
+    $foreignCompany = Company::factory()->create(['owner_id' => User::find(1)->id]);
+
+    CustomField::factory()->create([
+        'company_id' => $foreignCompany->id,
+        'model_type' => 'Item',
+        'name' => 'Shared field',
+        'label' => 'Shared field',
+        'slug' => 'CUSTOM_ITEM_SHARED_FIELD',
+    ]);
+
+    $response = postJson('api/v1/custom-fields', CustomField::factory()->raw([
+        'company_id' => $company->id,
+        'model_type' => 'Item',
+        'name' => 'Shared field',
+        'label' => 'Shared field',
+    ]))->assertCreated();
+
+    expect($response->json('data.slug'))->toBe('CUSTOM_ITEM_SHARED_FIELD');
 });
 
 test('store validates using a form request', function () {
