@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useTaxTypeStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -39,8 +40,12 @@ export const useTaxTypeStore = (useWindow = false) => {
 
       fetchTaxTypes(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/tax-types`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/tax-types`, params)
+              : axios.get(`/api/v1/tax-types`, { params })
+
+          request
             .then((response) => {
               this.taxTypes = response.data.data
               resolve(response)

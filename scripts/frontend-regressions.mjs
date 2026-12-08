@@ -67,6 +67,43 @@ assert.match(
   'receipt downloads must use the authenticated Axios client'
 )
 
+const expenseStore = await read('resources/scripts/admin/stores/expense.js')
+assert.doesNotMatch(
+  expenseStore,
+  /\{\s*image:\s*`\/reports\/expenses\/\$\{id\}\/receipt/,
+  'receipt previews must not bypass authenticated request headers'
+)
+assert.match(
+  expenseStore,
+  /get\([\s\S]*\/reports\/expenses\/\$\{id\}\/receipt[\s\S]*responseType: 'blob'/s,
+  'receipt previews must use authenticated blob requests'
+)
+
+const fetchAllPages = await read(
+  'resources/scripts/helpers/fetch-all-pages.js'
+)
+assert.match(
+  fetchAllPages,
+  /limit: 100[\s\S]*page: 1[\s\S]*last_page/s,
+  'complete-list requests must use bounded pages until the API is exhausted'
+)
+for (const file of [
+  'resources/scripts/admin/stores/category.js',
+  'resources/scripts/admin/stores/custom-field.js',
+  'resources/scripts/admin/stores/customer.js',
+  'resources/scripts/admin/stores/disk.js',
+  'resources/scripts/admin/stores/expense.js',
+  'resources/scripts/admin/stores/item.js',
+  'resources/scripts/admin/stores/payment.js',
+  'resources/scripts/admin/stores/tax-type.js',
+]) {
+  assert.match(
+    await read(file),
+    /fetchAllPages/,
+    `${file} must preserve complete-list consumers across bounded pages`
+  )
+}
+
 const tailwind = require(path.join(root, 'tailwind.config.js'))
 const themes = await read('resources/sass/themes.scss')
 const variables = Object.fromEntries(

@@ -4,6 +4,7 @@ import { handleError } from '@/scripts/helpers/error-handling'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import expenseStub from '@/scripts/admin/stub/expense'
 import utils from '@/scripts/helpers/utilities'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useExpenseStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -30,6 +31,11 @@ export const useExpenseStore = (useWindow = false) => {
 
     actions: {
       resetCurrentExpenseData() {
+        const image = this.currentExpense.receiptFiles?.[0]?.image
+        if (image?.startsWith('blob:')) {
+          window.URL.revokeObjectURL(image)
+        }
+
         this.currentExpense = {
           ...expenseStub,
         }
@@ -55,21 +61,39 @@ export const useExpenseStore = (useWindow = false) => {
         return new Promise((resolve, reject) => {
           axios
             .get(`/api/v1/expenses/${id}`)
-            .then((response) => {
+            .then(async (response) => {
               if (response.data) {
                 Object.assign(this.currentExpense, response.data.data)
                 this.currentExpense.selectedCurrency =
                   response.data.data.currency
                 this.currentExpense.attachment_receipt = null
+                const currentImage =
+                  this.currentExpense.receiptFiles?.[0]?.image
+                if (currentImage?.startsWith('blob:')) {
+                  window.URL.revokeObjectURL(currentImage)
+                }
+
                 if (response.data.data.attachment_receipt_url) {
                   if (
                     utils.isImageFile(
                       response.data.data.attachment_receipt_meta.mime_type
                     )
                   ) {
-                    this.currentExpense.receiptFiles = [
-                      { image: `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}` },
-                    ]
+                    try {
+                      const receiptResponse = await axios.get(
+                        `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}`,
+                        { responseType: 'blob' }
+                      )
+                      this.currentExpense.receiptFiles = [
+                        {
+                          image: window.URL.createObjectURL(
+                            receiptResponse.data
+                          ),
+                        },
+                      ]
+                    } catch {
+                      this.currentExpense.receiptFiles = []
+                    }
                   } else {
                     this.currentExpense.receiptFiles = [
                       {
@@ -222,8 +246,12 @@ export const useExpenseStore = (useWindow = false) => {
       },
       fetchPaymentModes(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/payment-methods`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/payment-methods`, params)
+              : axios.get(`/api/v1/payment-methods`, { params })
+
+          request
             .then((response) => {
               this.paymentModes = response.data.data
               resolve(response)

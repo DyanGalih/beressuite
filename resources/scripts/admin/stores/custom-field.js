@@ -5,6 +5,7 @@ import customFieldStub from '@/scripts/admin/stub/custom-field'
 import utilities from '@/scripts/helpers/utilities'
 import { util } from 'prettier'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useCustomFieldStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -40,8 +41,12 @@ export const useCustomFieldStore = (useWindow = false) => {
 
       fetchCustomFields(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/custom-fields`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/custom-fields`, params)
+              : axios.get(`/api/v1/custom-fields`, { params })
+
+          request
             .then((response) => {
               this.customFields = response.data.data
               resolve(response)

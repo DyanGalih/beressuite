@@ -7,6 +7,7 @@ import { useGlobalStore } from '@/scripts/admin/stores/global'
 import { useCompanyStore } from '@/scripts/admin/stores/company'
 import addressStub from '@/scripts/admin/stub/address.js'
 import customerStub from '@/scripts/admin/stub/customer'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useCustomerStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -74,8 +75,12 @@ export const useCustomerStore = (useWindow = false) => {
 
       fetchCustomers(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/customers`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/customers`, params)
+              : axios.get(`/api/v1/customers`, { params })
+
+          request
             .then((response) => {
               this.customers = response.data.data
               this.totalCustomers = response.data.meta.customer_total_count
