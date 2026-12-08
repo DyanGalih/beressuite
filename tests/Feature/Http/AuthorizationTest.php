@@ -140,6 +140,21 @@ test('reference endpoints reject a company outside the active membership', funct
     getJson('api/v1/company/mail/config')->assertForbidden();
 });
 
+test('senders can read non-secret mail defaults without managing email configuration', function () {
+    $company = User::find(1)->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+    \Silber\Bouncer\BouncerFacade::allow($user)->to('send-invoice', Invoice::class);
+
+    Sanctum::actingAs($user, ['*']);
+
+    $this->withHeaders(['company' => $company->id]);
+
+    getJson('api/v1/company/mail/config')
+        ->assertOk()
+        ->assertJsonStructure(['from_name', 'from_mail']);
+});
+
 test('decommissioned module asset routes no longer resolve', function () {
     get('/modules/styles/app.css')->assertNotFound();
     get('/modules/scripts/app.js')->assertNotFound();

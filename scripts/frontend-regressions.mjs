@@ -66,6 +66,11 @@ assert.match(
   /window\.axios\.get\(receiptDownloadUrl\.value,\s*\{\s*responseType: 'blob'/s,
   'receipt downloads must use the authenticated Axios client'
 )
+assert.match(
+  expenseCreate,
+  /catch\s*\{\s*notificationStore\.showNotification/s,
+  'receipt download failures must notify the user'
+)
 
 const expenseStore = await read('resources/scripts/admin/stores/expense.js')
 assert.doesNotMatch(
@@ -77,6 +82,11 @@ assert.match(
   expenseStore,
   /get\([\s\S]*\/reports\/expenses\/\$\{id\}\/receipt[\s\S]*responseType: 'blob'/s,
   'receipt previews must use authenticated blob requests'
+)
+assert.match(
+  rolesSettings,
+  /const currentPage = Math\.min\(page, response\.data\.meta\.last_page/s,
+  'roles settings must reload the last valid page after deletion'
 )
 
 const fetchAllPages = await read(
@@ -96,6 +106,7 @@ for (const file of [
   'resources/scripts/admin/stores/item.js',
   'resources/scripts/admin/stores/payment.js',
   'resources/scripts/admin/stores/tax-type.js',
+  'resources/scripts/admin/stores/invoice.js',
 ]) {
   assert.match(
     await read(file),

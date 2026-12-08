@@ -90,12 +90,20 @@ async function fetchData({ page, filter, sort }) {
   }
 
   let response = await roleStore.fetchRoles(data)
+  const currentPage = Math.min(page, response.data.meta.last_page || 1)
+
+  if (currentPage !== page) {
+    response = await roleStore.fetchRoles({
+      ...data,
+      page: currentPage,
+    })
+  }
 
   return {
     data: response.data.data,
     pagination: {
       totalPages: response.data.meta.last_page,
-      currentPage: page,
+      currentPage,
       totalCount: response.data.meta.total,
       limit: 10,
     },

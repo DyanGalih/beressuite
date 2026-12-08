@@ -406,6 +406,7 @@ test('items index executes constant queries and returns TableData schema', funct
             'meta' => [
                 'item_total_count',
                 'tax_types',
+                'tax_types_pagination',
             ],
         ]);
 
@@ -415,6 +416,18 @@ test('items index executes constant queries and returns TableData schema', funct
         ->and(count($data['taxes']))->toBe(1)
         ->and($data)->not->toHaveKey('company')
         ->and(count($queries))->toBeLessThanOrEqual(10);
+});
+
+test('items metadata exposes continuation for bounded tax types', function () {
+    TaxType::factory()->count(101)->create([
+        'company_id' => $this->company->id,
+    ]);
+
+    $response = getJson('/api/v1/items?limit=2')->assertOk();
+
+    expect($response->json('meta.tax_types'))->toHaveCount(100)
+        ->and($response->json('meta.tax_types_pagination.last_page'))->toBe(2)
+        ->and($response->json('meta.tax_types_pagination.endpoint'))->toBe('/api/v1/tax-types');
 });
 
 test('items index supports sorting by unit_name without sql error and bounds queries', function () {

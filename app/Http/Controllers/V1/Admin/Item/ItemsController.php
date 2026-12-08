@@ -50,10 +50,20 @@ class ItemsController extends Controller
         $items = $items instanceof LengthAwarePaginator
             ? $items->through(fn (Item $item) => ItemTableData::fromModel($item))
             : $items->map(fn (Item $item) => ItemTableData::fromModel($item));
+        $taxTypes = TaxType::whereCompany($request->header('company'))
+            ->latest()
+            ->paginate(100, ['*'], 'tax_types_page');
 
         return (JsonResource::collection($items))
             ->additional(['meta' => [
-                'tax_types' => TaxType::whereCompany($request->header('company'))->latest()->limit(100)->get(),
+                'tax_types' => $taxTypes->items(),
+                'tax_types_pagination' => [
+                    'endpoint' => '/api/v1/tax-types',
+                    'page' => 1,
+                    'limit' => 100,
+                    'last_page' => $taxTypes->lastPage(),
+                    'total' => $taxTypes->total(),
+                ],
                 'item_total_count' => Item::whereCompany($request->header('company'))->count(),
             ]]);
     }

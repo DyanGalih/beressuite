@@ -15,6 +15,7 @@ import { useCompanyStore } from './company'
 import { useItemStore } from './item'
 import { useUserStore } from './user'
 import createUuid from '@/scripts/helpers/uuid'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 const PAID_STATUS_VALUES = new Set(['PAID', 'UNPAID', 'PARTIALLY_PAID'])
 const EXPORT_POLL_INTERVAL_MS = 1000
@@ -201,8 +202,12 @@ export const useInvoiceStore = (useWindow = false) => {
 
       fetchInvoices(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/invoices`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/invoices`, params)
+              : axios.get(`/api/v1/invoices`, { params })
+
+          request
             .then((response) => {
               this.invoices = response.data.data
               this.invoiceTotalCount = response.data.meta.invoice_total_count

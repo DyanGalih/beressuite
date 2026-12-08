@@ -438,6 +438,11 @@ async function downloadReceipt() {
     link.click()
     link.remove()
     window.URL.revokeObjectURL(url)
+  } catch {
+    notificationStore.showNotification({
+      type: 'error',
+      message: t('validation.something_went_wrong'),
+    })
   } finally {
     isDownloadingReceipt.value = false
   }

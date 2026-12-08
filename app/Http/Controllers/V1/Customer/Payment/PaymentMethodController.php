@@ -13,8 +13,13 @@ class PaymentMethodController extends Controller
 {
     public function __invoke(Request $request, Company $company): AnonymousResourceCollection
     {
+        $search = trim((string) $request->input('search', ''));
+
         return PaymentMethodResource::collection(
             PaymentMethod::where('company_id', $company->id)
+                ->when($search !== '', function ($query) use ($search) {
+                    return $query->where('name', 'like', "%{$search}%");
+                })
                 ->with('company')
                 ->paginateData($request->input('limit', 10))
         );
