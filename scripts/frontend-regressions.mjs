@@ -656,26 +656,198 @@ assert.equal(
   'Document totals must use the tax stub shape',
 )
 
-for (const store of [
-  'customer',
-  'estimate',
-  'expense',
-  'invoice',
-  'item',
-  'payment',
-  'recurring-invoice',
-  'users',
-]) {
-  const storeSource = await read(`resources/scripts/admin/stores/${store}.js`)
-  assert.equal(
-    storeSource.includes('Array.isArray(id)'),
-    true,
-    `${store} deletion must normalize array and object selections`,
+function createStoreInstance(storeSource, exportName, mocks) {
+  const withoutImports = storeSource
+    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"]\s*;?\s*$/gm, '')
+    .replace(`export const ${exportName}`, `const ${exportName}`)
+  const noop = () => ({})
+  const stubObj = {}
+  const bindings = {
+    axios: mocks.axios,
+    defineStore: mocks.defineStore,
+    useNotificationStore: () => ({ showNotification: () => {} }),
+    handleError: () => {},
+    useRoute: noop,
+    useCompanyStore: noop,
+    useCustomerStore: noop,
+    useItemStore: noop,
+    useTaxTypeStore: noop,
+    useUserStore: noop,
+    useGlobalStore: noop,
+    useInvoiceStore: noop,
+    moment: noop,
+    _: stubObj,
+    utils: stubObj,
+    addressStub: noop,
+    customerStub: noop,
+    estimateStub: noop,
+    estimateItemStub: noop,
+    taxStub: noop,
+    TaxStub: noop,
+    invoiceStub: noop,
+    invoiceItemStub: noop,
+    paymentStub: noop,
+    expenseStub: noop,
+    recurringInvoiceStub: noop,
+    recurringInvoiceItemStub: noop,
+    window: {
+      pinia: { defineStore: mocks.defineStore },
+      i18n: { global: { t: (k) => k } },
+    },
+  }
+  const activeBindings = Object.entries(bindings).filter(
+    ([name]) => name !== exportName,
   )
-  assert.equal(
-    storeSource.includes('.filter('),
-    true,
-    `${store} deletion must remove only confirmed rows`,
+  const factory = new Function(
+    ...activeBindings.map(([name]) => name),
+    `${withoutImports}\nreturn ${exportName};`,
+  )
+  const useStore = factory(...activeBindings.map(([, val]) => val))
+  return useStore()
+}
+
+for (const {
+  file,
+  exportName,
+  action,
+  stateKey,
+  endpoint,
+  payloadKey = 'ids',
+} of [
+  {
+    file: 'customer',
+    exportName: 'useCustomerStore',
+    action: 'deleteCustomer',
+    stateKey: 'customers',
+    endpoint: '/api/v1/customers/delete',
+  },
+  {
+    file: 'estimate',
+    exportName: 'useEstimateStore',
+    action: 'deleteEstimate',
+    stateKey: 'estimates',
+    endpoint: '/api/v1/estimates/delete',
+  },
+  {
+    file: 'expense',
+    exportName: 'useExpenseStore',
+    action: 'deleteExpense',
+    stateKey: 'expenses',
+    endpoint: '/api/v1/expenses/delete',
+  },
+  {
+    file: 'invoice',
+    exportName: 'useInvoiceStore',
+    action: 'deleteInvoice',
+    stateKey: 'invoices',
+    endpoint: '/api/v1/invoices/delete',
+  },
+  {
+    file: 'item',
+    exportName: 'useItemStore',
+    action: 'deleteItem',
+    stateKey: 'items',
+    endpoint: '/api/v1/items/delete',
+  },
+  {
+    file: 'payment',
+    exportName: 'usePaymentStore',
+    action: 'deletePayment',
+    stateKey: 'payments',
+    endpoint: '/api/v1/payments/delete',
+  },
+  {
+    file: 'recurring-invoice',
+    exportName: 'useRecurringInvoiceStore',
+    action: 'deleteRecurringInvoice',
+    stateKey: 'recurringInvoices',
+    endpoint: '/api/v1/recurring-invoices/delete',
+  },
+  {
+    file: 'users',
+    exportName: 'useUsersStore',
+    action: 'deleteUser',
+    stateKey: 'users',
+    endpoint: '/api/v1/users/delete',
+    payloadKey: 'users',
+  },
+]) {
+  const storeSource = await read(`resources/scripts/admin/stores/${file}.js`)
+  const cases = [
+    {
+      name: 'scalar',
+      input: 1,
+      expectedIds: [1],
+      initial: [{ id: 1 }, { id: 2 }],
+      expectedRemaining: [{ id: 2 }],
+    },
+    {
+      name: 'object',
+      input: { id: 1 },
+      expectedIds: [1],
+      initial: [{ id: 1 }, { id: 2 }],
+      expectedRemaining: [{ id: 2 }],
+    },
+    {
+      name: 'array',
+      input: [1, { id: 2 }],
+      expectedIds: [1, 2],
+      initial: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      expectedRemaining: [{ id: 3 }],
+    },
+  ]
+
+  for (const testCase of cases) {
+    const requests = []
+    const store = createStoreInstance(storeSource, exportName, {
+      axios: {
+        post: async (url, payload) => {
+          requests.push({ url, payload })
+          return { data: { success: true } }
+        },
+      },
+      defineStore: (_id, options) => {
+        const instance = { ...options.state() }
+        for (const [k, fn] of Object.entries(options.actions)) {
+          instance[k] = fn.bind(instance)
+        }
+        return () => instance
+      },
+    })
+    store[stateKey] = testCase.initial.map((row) => ({ ...row }))
+    await store[action](testCase.input)
+    assert.deepEqual(
+      requests,
+      [{ url: endpoint, payload: { [payloadKey]: testCase.expectedIds } }],
+      `${file}.${action} (${testCase.name}) must submit normalized IDs`,
+    )
+    assert.deepEqual(
+      store[stateKey],
+      testCase.expectedRemaining,
+      `${file}.${action} (${testCase.name}) must remove only confirmed rows`,
+    )
+  }
+
+  const failingStore = createStoreInstance(storeSource, exportName, {
+    axios: {
+      post: async () => {
+        throw new Error('delete failed')
+      },
+    },
+    defineStore: (_id, options) => {
+      const instance = { ...options.state() }
+      for (const [k, fn] of Object.entries(options.actions)) {
+        instance[k] = fn.bind(instance)
+      }
+      return () => instance
+    },
+  })
+  failingStore[stateKey] = [{ id: 1 }, { id: 2 }]
+  await assert.rejects(() => failingStore[action](1), /delete failed/)
+  assert.deepEqual(
+    failingStore[stateKey],
+    [{ id: 1 }, { id: 2 }],
+    `${file}.${action} must preserve local records when deletion fails`,
   )
 }
 const appBootstrapSource = await read('resources/views/app.blade.php')
