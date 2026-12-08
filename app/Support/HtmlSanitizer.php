@@ -8,7 +8,7 @@ use DOMNode;
 
 class HtmlSanitizer
 {
-    private const ALLOWED_TAGS = ['b', 'i', 'u', 'br', 'p', 'a', 'strong', 'em', 'ul', 'ol', 'li', 'h3'];
+    private const ALLOWED_TAGS = ['b', 'i', 'u', 'br', 'p', 'a', 'strong', 'em', 's', 'ul', 'ol', 'li', 'h3'];
 
     public static function sanitize(?string $html): string
     {
