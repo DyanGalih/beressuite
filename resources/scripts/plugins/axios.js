@@ -15,6 +15,18 @@ axios.defaults.headers.common = {
  */
 
 axios.interceptors.request.use(function (config) {
+  const method = (config.method || 'get').toLowerCase()
+
+  if (
+    typeof navigator !== 'undefined' &&
+    !navigator.onLine &&
+    ['post', 'put', 'patch', 'delete'].includes(method)
+  ) {
+    const error = new Error('This action requires an internet connection.')
+    error.code = 'OFFLINE_MUTATION_BLOCKED'
+    return Promise.reject(error)
+  }
+
   // Pass selected company to header on all requests
   const companyId = Ls.get('selectedCompany')
 

@@ -174,15 +174,17 @@ export const usePaymentStore = (useWindow = false) => {
 
       deletePayment(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/payments/delete`, id)
+            .post(`/api/v1/payments/delete`, { ids })
             .then((response) => {
-              let index = this.payments.findIndex(
-                (payment) => payment.id === id
+              this.payments = this.payments.filter(
+                (payment) => !ids.includes(payment.id)
               )
-              this.payments.splice(index, 1)
 
               notificationStore.showNotification({
                 type: 'success',
@@ -199,16 +201,16 @@ export const usePaymentStore = (useWindow = false) => {
 
       deleteMultiplePayments() {
         const notificationStore = useNotificationStore()
+        const ids = this.selectedPayments.map((payment) =>
+          typeof payment === 'object' ? payment.id : payment
+        )
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/payments/delete`, { ids: this.selectedPayments })
+            .post(`/api/v1/payments/delete`, { ids })
             .then((response) => {
-              this.selectedPayments.forEach((payment) => {
-                let index = this.payments.findIndex(
-                  (_payment) => _payment.id === payment.id
-                )
-                this.payments.splice(index, 1)
-              })
+              this.payments = this.payments.filter(
+                (payment) => !ids.includes(payment.id)
+              )
               notificationStore.showNotification({
                 type: 'success',
                 message: global.t('payments.deleted_message', 2),

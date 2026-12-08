@@ -211,7 +211,7 @@
         </template>
 
         <template #cell-name="{ row }">
-          <BaseText :text="row.data.customer.name" :length="30" />
+          <BaseText :text="row.data.customer?.name || '-'" :length="30" />
         </template>
 
         <template #cell-status="{ row }">
@@ -223,7 +223,7 @@
         <template #cell-total="{ row }">
           <BaseFormatMoney
             :amount="row.data.total"
-            :currency="row.data.customer.currency"
+            :currency="row.data.customer?.currency"
           />
         </template>
 

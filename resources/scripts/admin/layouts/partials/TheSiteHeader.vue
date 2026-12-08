@@ -127,7 +127,7 @@
       <li class="ml-2">
         <GlobalSearchBar
           v-if="
-            userStore.currentUser.is_owner ||
+            userStore.currentUser?.is_owner ||
             userStore.hasAbilities(abilities.VIEW_CUSTOMER)
           "
         />
@@ -197,7 +197,7 @@ const previewAvatar = computed(() => {
 })
 
 const adminLogo = computed(() => {
-  if (globalStore.globalSettings.admin_portal_logo) {
+  if (globalStore.globalSettings?.admin_portal_logo) {
     return '/storage/' + globalStore.globalSettings.admin_portal_logo
   }
 

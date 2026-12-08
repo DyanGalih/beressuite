@@ -22,7 +22,7 @@
       <!-- Invoice Due amount  -->
       <template #cell-total="{ row }">
         <BaseFormatMoney
-          :amount="row.data.due_amount"
+          :amount="row.data.total"
           :currency="row.data.currency"
         />
       </template>

@@ -93,7 +93,11 @@ function removeExpenseCategory(id) {
       hideNoButton: false,
       size: 'lg',
     })
-    .then(async () => {
+    .then(async (confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
       let response = await expenseCategoryStore.deleteCategory(id)
       if (response.data.success) {
         props.loadData && props.loadData()

@@ -239,14 +239,16 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
       },
 
       deleteRecurringInvoice(id) {
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/recurring-invoices/delete`, id)
+            .post(`/api/v1/recurring-invoices/delete`, { ids })
             .then((response) => {
-              let index = this.recurringInvoices.findIndex(
-                (invoice) => invoice.id === id,
+              this.recurringInvoices = this.recurringInvoices.filter(
+                (invoice) => !ids.includes(invoice.id),
               )
-              this.recurringInvoices.splice(index, 1)
               resolve(response)
             })
             .catch((err) => {
@@ -257,22 +259,23 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
       },
 
       deleteMultipleRecurringInvoices(id) {
+        const selectedIds = id
+          ? [
+              id?.ids?.[0] ??
+                (typeof id === 'object' ? id.id : id),
+            ]
+          : this.selectedRecurringInvoices.map((invoice) =>
+              typeof invoice === 'object' ? invoice.id : invoice,
+            )
         return new Promise((resolve, reject) => {
-          let ids = this.selectedRecurringInvoices
-          if (id) {
-            ids = [id]
-          }
           axios
             .post(`/api/v1/recurring-invoices/delete`, {
-              ids: ids,
+              ids: selectedIds,
             })
             .then((response) => {
-              this.selectedRecurringInvoices.forEach((invoice) => {
-                let index = this.recurringInvoices.findIndex(
-                  (_inv) => _inv.id === invoice.id,
-                )
-                this.recurringInvoices.splice(index, 1)
-              })
+              this.recurringInvoices = this.recurringInvoices.filter(
+                (invoice) => !selectedIds.includes(invoice.id),
+              )
               this.selectedRecurringInvoices = []
               resolve(response)
             })
