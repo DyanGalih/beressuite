@@ -175,23 +175,37 @@ export const useExchangeRateStore = (useWindow = false) => {
             })
         })
       },
-      fetchBulkCurrencies() {
-        return new Promise((resolve, reject) => {
-          axios
-            .get('/api/v1/currencies/used')
-            .then((response) => {
-              this.bulkCurrencies = response.data.currencies.map((_m) => {
-                _m.exchange_rate = null
-                return _m
-              })
+      async fetchBulkCurrencies() {
+        try {
+          const firstResponse = await axios.get('/api/v1/currencies/used', {
+            params: { page: 1 },
+          })
+          const currencies = [...(firstResponse.data?.currencies ?? [])]
+          const lastPage = firstResponse.data?.meta?.last_page ?? 1
 
-              resolve(response)
+          for (let page = 2; page <= lastPage; page += 1) {
+            const pageResponse = await axios.get('/api/v1/currencies/used', {
+              params: { page },
             })
-            .catch((err) => {
-              handleError(err)
-              reject(err)
-            })
-        })
+            currencies.push(...(pageResponse.data?.currencies ?? []))
+          }
+
+          this.bulkCurrencies = currencies.map((_m) => ({
+            ..._m,
+            exchange_rate: null,
+          }))
+
+          return {
+            ...firstResponse,
+            data: {
+              ...firstResponse.data,
+              currencies,
+            },
+          }
+        } catch (err) {
+          handleError(err)
+          throw err
+        }
       },
       updateBulkExchangeRate(data) {
         return new Promise((resolve, reject) => {
