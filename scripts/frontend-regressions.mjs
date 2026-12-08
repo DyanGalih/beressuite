@@ -42,8 +42,13 @@ assert.equal(
 )
 assert.match(
   invoiceInformationCard,
-  /\{\{\s*invoice\.formatted_notes\s*\}\}/,
-  'invoice notes must use escaped interpolation',
+  /DOMParser/,
+  'invoice notes must be converted to plain text before rendering'
+)
+assert.match(
+  invoiceInformationCard,
+  /\{\{\s*plainTextNotes\s*\}\}/,
+  'invoice notes must use escaped plain-text interpolation',
 )
 
 const customerPayments = await read(

@@ -133,6 +133,13 @@ test('invoice and estimate previews do not render foreign company item custom fi
 
 test('payment previews retain company, customer, and total content', function () {
     $payment = Payment::factory()->create(['amount' => 1234]);
+    $invoice = Invoice::factory()->create([
+        'company_id' => $payment->company_id,
+        'customer_id' => $payment->customer_id,
+    ]);
+    $payment->update(['invoice_id' => $invoice->id]);
+    $payment->paymentMethod->update(['name' => 'PDF payment method']);
+    $invoice->update(['invoice_number' => 'PDF invoice number']);
     $payment->company->update(['name' => 'PDF Company']);
     $payment->customer->update(['name' => 'PDF Customer']);
     $payment->load('company', 'customer');
@@ -148,5 +155,7 @@ test('payment previews retain company, customer, and total content', function ()
     expect($html)
         ->toContain($payment->company->name)
         ->toContain($payment->customer->name)
+        ->toContain('PDF payment method')
+        ->toContain('PDF invoice number')
         ->toContain('12.34');
 });

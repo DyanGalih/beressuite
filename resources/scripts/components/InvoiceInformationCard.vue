@@ -55,7 +55,7 @@
             {{ $t('invoices.notes') }}
           </dt>
           <dd class="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">
-            <span class="whitespace-pre-line">{{ invoice.formatted_notes }}</span>
+            <span class="whitespace-pre-line">{{ plainTextNotes }}</span>
           </dd>
         </div>
       </dl>
@@ -67,10 +67,22 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
+
 const props = defineProps({
   invoice: {
     type: [Object, null],
     required: true,
   },
+})
+
+const plainTextNotes = computed(() => {
+  const html = props.invoice?.formatted_notes ?? ''
+  const document = new DOMParser().parseFromString(
+    html.replace(/<br\s*\/?>/gi, '\n'),
+    'text/html'
+  )
+
+  return document.body.textContent ?? ''
 })
 </script>

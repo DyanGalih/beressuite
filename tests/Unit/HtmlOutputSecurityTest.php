@@ -30,6 +30,17 @@ test('html sanitizer is idempotent across nested unknown elements', function () 
         ->not->toContain('<script');
 });
 
+test('html sanitizer preserves editor formatting and address boundaries', function () {
+    $html = HtmlSanitizer::sanitize(
+        '<h3><strong>Company</strong></h3><p>Street</p><em>Note</em><ul><li>Item</li></ul>'
+    );
+
+    expect($html)
+        ->toContain('<h3><strong>Company</strong></h3>')
+        ->toContain('<em>Note</em>')
+        ->toContain('<ul><li>Item</li></ul>');
+});
+
 test('base64 mime validates decoded bytes rather than encoded length', function () {
     $rule = new Base64Mime(['gif']);
     $valid = json_encode([

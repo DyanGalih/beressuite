@@ -322,6 +322,8 @@ class Payment extends Model implements HasMedia, AuditableContract
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
             'company.address.country',
+            'paymentMethod',
+            'invoice',
         ]);
 
         $company = Company::find($this->company_id);

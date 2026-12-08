@@ -18,66 +18,42 @@ class DeleteCustomers implements Action
             foreach ($ids as $id) {
                 $customer = Customer::find($id);
                 if ($customer) {
-                    $customer->load([
-                        'estimates',
-                        'invoices.transactions',
-                        'payments',
-                        'addresses',
-                        'expenses',
-                        'recurringInvoices.items',
-                    ]);
+                    $customer->estimates()->delete();
 
-                    if ($customer->estimates->isNotEmpty()) {
-                        $customer->estimates()->delete();
+                    foreach ($customer->invoices()->lazyById() as $invoice) {
+                        $invoice->transactions()->delete();
+                        $invoice->delete();
                     }
 
-                    if ($customer->invoices->isNotEmpty()) {
-                        foreach ($customer->invoices as $invoice) {
-                            if ($invoice->transactions->isNotEmpty()) {
-                                $invoice->transactions()->delete();
-                            }
-                            $invoice->delete();
-                        }
-                    }
-
-                    if ($customer->payments->isNotEmpty()) {
-                        $paymentTargets = $customer->payments
-                            ->flatMap(static fn (Payment $payment): array => array_filter([
-                                [
-                                    'entity' => 'payment',
+                    $paymentTargets = $customer->payments()
+                        ->get(['id', 'company_id', 'invoice_id'])
+                        ->flatMap(static fn (Payment $payment): array => array_filter([
+                            [
+                                'entity' => 'payment',
+                                'company_id' => $payment->company_id,
+                                'id' => $payment->id,
+                            ],
+                            $payment->invoice_id !== null
+                                ? [
+                                    'entity' => 'invoice',
                                     'company_id' => $payment->company_id,
-                                    'id' => $payment->id,
-                                ],
-                                $payment->invoice_id !== null
-                                    ? [
-                                        'entity' => 'invoice',
-                                        'company_id' => $payment->company_id,
-                                        'id' => $payment->invoice_id,
-                                    ]
-                                    : null,
-                                ]))
-                            ->all();
+                                    'id' => $payment->invoice_id,
+                                ]
+                                : null,
+                        ]))
+                        ->all();
 
-                        $customer->payments()->delete();
+                    if ($paymentTargets !== []) {
                         Payment::flushDetailCacheTargetsAfterCommit($paymentTargets);
                     }
+                    $customer->payments()->delete();
 
-                    if ($customer->addresses->isNotEmpty()) {
-                        $customer->addresses()->delete();
-                    }
+                    $customer->addresses()->delete();
+                    $customer->expenses()->delete();
 
-                    if ($customer->expenses->isNotEmpty()) {
-                        $customer->expenses()->delete();
-                    }
-
-                    if ($customer->recurringInvoices->isNotEmpty()) {
-                        foreach ($customer->recurringInvoices as $recurringInvoice) {
-                            if ($recurringInvoice->items->isNotEmpty()) {
-                                $recurringInvoice->items()->delete();
-                            }
-
-                            $recurringInvoice->delete();
-                        }
+                    foreach ($customer->recurringInvoices()->lazyById() as $recurringInvoice) {
+                        $recurringInvoice->items()->delete();
+                        $recurringInvoice->delete();
                     }
 
                     $customer->delete();
