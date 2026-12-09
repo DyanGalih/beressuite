@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import Ls from '@/scripts/services/ls.js'
 
 export const useExchangeRateStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -177,16 +178,26 @@ export const useExchangeRateStore = (useWindow = false) => {
       },
       async fetchBulkCurrencies() {
         try {
+          const initialCompany = Ls.get('selectedCompany')
+          const ensureSameCompany = () => {
+            if (Ls.get('selectedCompany') !== initialCompany) {
+              throw new Error('Selected company changed during pagination')
+            }
+          }
+
           const firstResponse = await axios.get('/api/v1/currencies/used', {
             params: { page: 1 },
           })
+          ensureSameCompany()
           const currencies = [...(firstResponse.data?.currencies ?? [])]
           const lastPage = firstResponse.data?.meta?.last_page ?? 1
 
           for (let page = 2; page <= lastPage; page += 1) {
+            ensureSameCompany()
             const pageResponse = await axios.get('/api/v1/currencies/used', {
               params: { page },
             })
+            ensureSameCompany()
             currencies.push(...(pageResponse.data?.currencies ?? []))
           }
 

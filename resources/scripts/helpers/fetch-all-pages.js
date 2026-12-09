@@ -1,21 +1,31 @@
 import axios from 'axios'
+import Ls from '@/scripts/services/ls.js'
 
 export default async function fetchAllPages(url, params = {}) {
+  const initialCompany = Ls.get('selectedCompany')
+  const ensureSameCompany = () => {
+    if (Ls.get('selectedCompany') !== initialCompany) {
+      throw new Error('Selected company changed during pagination')
+    }
+  }
+
   const requestParams = {
     ...params,
     limit: 100,
     page: 1,
   }
   const firstResponse = await axios.get(url, { params: requestParams })
+  ensureSameCompany()
   const lastPage = Number(firstResponse.data.meta?.last_page || 1)
   const responses = [firstResponse]
 
   for (let page = 2; page <= lastPage; page += 1) {
-    responses.push(
-      await axios.get(url, {
-        params: { ...requestParams, page },
-      })
-    )
+    ensureSameCompany()
+    const pageResponse = await axios.get(url, {
+      params: { ...requestParams, page },
+    })
+    ensureSameCompany()
+    responses.push(pageResponse)
   }
 
   return {

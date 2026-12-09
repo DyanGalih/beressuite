@@ -58,10 +58,18 @@ export const useExpenseStore = (useWindow = false) => {
       },
 
       fetchExpense(id) {
+        const requestId = (this.latestReceiptRequestId || 0) + 1
+        this.latestReceiptRequestId = requestId
+
         return new Promise((resolve, reject) => {
           axios
             .get(`/api/v1/expenses/${id}`)
             .then(async (response) => {
+              if (requestId !== this.latestReceiptRequestId) {
+                resolve(response)
+                return
+              }
+
               if (response.data) {
                 Object.assign(this.currentExpense, response.data.data)
                 this.currentExpense.selectedCurrency =
@@ -84,6 +92,10 @@ export const useExpenseStore = (useWindow = false) => {
                         `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}`,
                         { responseType: 'blob' }
                       )
+                      if (requestId !== this.latestReceiptRequestId) {
+                        resolve(response)
+                        return
+                      }
                       this.currentExpense.receiptFiles = [
                         {
                           image: window.URL.createObjectURL(
@@ -92,7 +104,17 @@ export const useExpenseStore = (useWindow = false) => {
                         },
                       ]
                     } catch {
-                      this.currentExpense.receiptFiles = []
+                      if (requestId !== this.latestReceiptRequestId) {
+                        resolve(response)
+                        return
+                      }
+                      this.currentExpense.receiptFiles = [
+                        {
+                          type: 'document',
+                          name: response.data.data.attachment_receipt_meta
+                            .file_name,
+                        },
+                      ]
                     }
                   } else {
                     this.currentExpense.receiptFiles = [
