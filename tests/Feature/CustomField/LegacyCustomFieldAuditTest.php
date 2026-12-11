@@ -4,6 +4,7 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
+use App\Models\Estimate;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
@@ -168,6 +169,47 @@ test('cleanup flushes the owning entity detail cache', function () {
 
     expect(\Illuminate\Support\Facades\Cache::get($key))->toBeNull()
         ->and(CustomFieldValue::find($poisoned->id))->toBeNull();
+});
+
+test('cleanup handles owners with different cache APIs', function () {
+    $otherCompany = Company::create(['name' => 'Cache API Company']);
+    $customer = Customer::factory()->create(['company_id' => $otherCompany->id]);
+    $estimate = Estimate::factory()->create(['company_id' => $otherCompany->id]);
+
+    $customerField = CustomField::factory()->create([
+        'company_id' => $this->company->id,
+        'model_type' => 'Customer',
+        'type' => 'Text',
+        'name' => 'Owner Note',
+    ]);
+    $estimateField = CustomField::factory()->create([
+        'company_id' => $this->company->id,
+        'model_type' => 'Estimate',
+        'type' => 'Text',
+        'name' => 'Owner Note',
+    ]);
+
+    $customerValue = CustomFieldValue::create([
+        'custom_field_valuable_type' => $customer->getMorphClass(),
+        'custom_field_valuable_id' => $customer->id,
+        'type' => 'Text',
+        'custom_field_id' => $customerField->id,
+        'company_id' => $customerField->company_id,
+        'string_answer' => 'poisoned',
+    ]);
+    $estimateValue = CustomFieldValue::create([
+        'custom_field_valuable_type' => $estimate->getMorphClass(),
+        'custom_field_valuable_id' => $estimate->id,
+        'type' => 'Text',
+        'custom_field_id' => $estimateField->id,
+        'company_id' => $estimateField->company_id,
+        'string_answer' => 'poisoned',
+    ]);
+
+    Artisan::call('custom-fields:audit-legacy', ['--delete' => true, '--force' => true]);
+
+    expect(CustomFieldValue::find($customerValue->id))->toBeNull()
+        ->and(CustomFieldValue::find($estimateValue->id))->toBeNull();
 });
 
 test('delete removes only reported rows', function () {

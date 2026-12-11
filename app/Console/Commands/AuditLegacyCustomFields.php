@@ -89,7 +89,7 @@ class AuditLegacyCustomFields extends Command
                     $value->custom_field_id = $replacement->id;
                     $value->company_id = $row['owner_company_id'];
                     $value->save();
-                    $owner?->flushDetailCacheAfterCommit();
+                    $this->flushOwnerCaches($owner);
                     $repaired++;
 
                     continue;
@@ -103,13 +103,31 @@ class AuditLegacyCustomFields extends Command
             }
 
             $value->delete();
-            $owner?->flushDetailCacheAfterCommit();
+            $this->flushOwnerCaches($owner);
             $deleted++;
         }
 
         $this->info("Repaired {$repaired} row(s); deleted {$deleted} row(s); left {$ambiguous} ambiguous and {$conflicted} conflicting row(s) untouched.");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Flush whatever detail-cache API the owning model supports. Invoice and
+     * Payment use the shared trait; Customer exposes a plural variant; other
+     * custom-field owners (Estimate, Expense) keep no detail cache.
+     */
+    private function flushOwnerCaches(mixed $owner): void
+    {
+        if ($owner === null) {
+            return;
+        }
+
+        if (method_exists($owner, 'flushDetailCacheAfterCommit')) {
+            $owner->flushDetailCacheAfterCommit();
+        } elseif (method_exists($owner, 'flushDetailCachesAfterCommit')) {
+            $owner->flushDetailCachesAfterCommit($owner->company_id ?? null);
+        }
     }
 
     /**
