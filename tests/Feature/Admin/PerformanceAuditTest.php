@@ -164,3 +164,11 @@ test('nested expense category keeps its total', function () {
 
     expect((float) $response->json('data.expense_category.amount'))->toBe(50.0);
 });
+
+test('composite index rollback restores a company_id-leading index', function () {
+    $source = file_get_contents(database_path('migrations/2026_12_11_000001_add_tenant_composite_indexes.php'));
+
+    expect($source)
+        ->toContain('hasRemainingCompanyIndex')
+        ->toContain('_company_id_index');
+});

@@ -48,8 +48,39 @@ return new class () extends Migration {
                 continue;
             }
 
-            foreach ($indexes as $columns) {
-                $this->dropIndexIfExists($tableName, $tableName.'_'.implode('_', $columns).'_index');
+            $existing = Schema::getIndexes($tableName);
+            $existingNames = array_column($existing, 'name');
+            $dropNames = array_map(
+                static fn (array $columns): string => $tableName.'_'.implode('_', $columns).'_index',
+                $indexes
+            );
+
+            $hasRemainingCompanyIndex = false;
+            foreach ($existing as $index) {
+                if (in_array($index['name'], $dropNames, true)) {
+                    continue;
+                }
+
+                if (($index['columns'][0] ?? null) === 'company_id') {
+                    $hasRemainingCompanyIndex = true;
+
+                    break;
+                }
+            }
+
+            // InnoDB may treat a company_id-leading composite as the FK index; restore a standalone one before dropping.
+            if (! $hasRemainingCompanyIndex) {
+                $fallbackIndex = "{$tableName}_company_id_index";
+
+                if (! in_array($fallbackIndex, $existingNames, true)) {
+                    Schema::table($tableName, function (Blueprint $table) use ($fallbackIndex): void {
+                        $table->index('company_id', $fallbackIndex);
+                    });
+                }
+            }
+
+            foreach ($dropNames as $indexName) {
+                $this->dropIndexIfExists($tableName, $indexName);
             }
         }
 
