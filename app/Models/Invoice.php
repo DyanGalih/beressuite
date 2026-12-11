@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App;
+use App\Support\HtmlSanitizer;
 use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
@@ -439,7 +440,7 @@ class Invoice extends Model implements HasMedia, AuditableContract
         $data['invoice'] = $this->toArray();
         $data['customer'] = $this->customer->toArray();
         $data['company'] = $this->company?->toArray() ?? Company::find($this->company_id)?->toArray();
-        $data['subject'] = $this->getEmailString($data['subject']);
+        $data['subject'] = $this->getEmailString($data['subject'], false);
         $data['body'] = $this->getEmailString($data['body']);
         $data['attach'] = [
             'enabled' => $this->getEmailAttachmentSetting(),
@@ -455,6 +456,7 @@ class Invoice extends Model implements HasMedia, AuditableContract
     {
         $this->loadMissing([
             'items.taxes',
+            'taxes',
             'customer.company',
             'customer.currency',
             'customer.billingAddress.country',
@@ -559,13 +561,15 @@ class Invoice extends Model implements HasMedia, AuditableContract
         return $this->getFormattedString($this->notes);
     }
 
-    public function getEmailString($body)
+    public function getEmailString($body, bool $sanitize = true)
     {
         $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
 
         $body = strtr($body, $values);
 
-        return preg_replace('/{(.*?)}/', '', $body);
+        $body = preg_replace('/{(.*?)}/', '', $body);
+
+        return $sanitize ? HtmlSanitizer::sanitize($body) : $body;
     }
 
     public function getExtraFields()

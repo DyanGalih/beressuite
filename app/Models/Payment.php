@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\GeneratePaymentPdfJob;
 use App\Services\SerialNumberFormatter;
+use App\Support\HtmlSanitizer;
 use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
@@ -321,6 +322,8 @@ class Payment extends Model implements HasMedia, AuditableContract
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
             'company.address.country',
+            'paymentMethod',
+            'invoice',
         ]);
 
         $company = Company::find($this->company_id);
@@ -389,7 +392,7 @@ class Payment extends Model implements HasMedia, AuditableContract
 
         $body = strtr($body ?? '', $values);
 
-        return preg_replace('/{(.*?)}/', '', $body);
+        return HtmlSanitizer::sanitize(preg_replace('/{(.*?)}/', '', $body));
     }
 
     public function getExtraFields(): array

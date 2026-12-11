@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\HtmlSanitizer;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -262,6 +263,7 @@ class Estimate extends Model implements HasMedia, AuditableContract
     {
         $this->loadMissing([
             'items.taxes',
+            'taxes',
             'customer.company',
             'customer.currency',
             'customer.billingAddress.country',
@@ -372,7 +374,7 @@ class Estimate extends Model implements HasMedia, AuditableContract
 
         $body = strtr($body ?? '', $values);
 
-        return preg_replace('/{(.*?)}/', '', $body);
+        return HtmlSanitizer::sanitize(preg_replace('/{(.*?)}/', '', $body));
     }
 
     public function getExtraFields(): array

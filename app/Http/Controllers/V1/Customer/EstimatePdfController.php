@@ -60,6 +60,7 @@ class EstimatePdfController extends Controller
             'taxes.currency',
             'company',
             'currency',
+            'creator',
             'fields.customField',
             'fields.company',
         ]);

@@ -67,6 +67,15 @@ class ExpensesController extends Controller
 
         $data = ExpenseData::fromRequest($request);
         $expense = (new CreateExpense())($data, $request->file('attachment_receipt'), $request->header('company'));
+        $expense->loadMissing([
+            'customer',
+            'category',
+            'creator',
+            'fields.customField',
+            'company',
+            'currency',
+            'paymentMethod',
+        ]);
 
         return new ExpenseResource($expense);
     }
@@ -79,6 +88,11 @@ class ExpensesController extends Controller
         $this->authorize('view', $expense);
 
         $expense->load([
+            'category',
+            'creator',
+            'company',
+            'currency',
+            'paymentMethod',
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
             'fields.customField',
@@ -97,6 +111,15 @@ class ExpensesController extends Controller
 
         $data = ExpenseData::fromRequest($request);
         $expense = (new UpdateExpense())($expense, $data, $request->file('attachment_receipt'));
+        $expense->loadMissing([
+            'customer',
+            'category',
+            'creator',
+            'fields.customField',
+            'company',
+            'currency',
+            'paymentMethod',
+        ]);
 
         return new ExpenseResource($expense);
     }

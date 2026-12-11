@@ -42,25 +42,25 @@ class EstimateResource extends JsonResource
             'estimate_pdf_url' => $this->estimatePdfUrl,
             'sales_tax_type' => $this->sales_tax_type,
             'sales_tax_address_type' => $this->sales_tax_address_type,
-            'items' => $this->when($this->items()->exists(), function () {
+            'items' => $this->when($this->relationLoaded('items') && $this->items->isNotEmpty(), function () {
                 return EstimateItemResource::collection($this->items);
             }),
-            'customer' => $this->when($this->customer()->exists(), function () {
+            'customer' => $this->when($this->relationLoaded('customer') && $this->customer, function () {
                 return new CustomerResource($this->customer);
             }),
-            'creator' => $this->when($this->creator()->exists(), function () {
+            'creator' => $this->when($this->relationLoaded('creator') && $this->creator, function () {
                 return new UserResource($this->creator);
             }),
-            'taxes' => $this->when($this->taxes()->exists(), function () {
+            'taxes' => $this->when($this->relationLoaded('taxes') && $this->taxes->isNotEmpty(), function () {
                 return TaxResource::collection($this->taxes);
             }),
-            'fields' => $this->when($this->fields()->exists(), function () {
+            'fields' => $this->when($this->relationLoaded('fields') && $this->fields->isNotEmpty(), function () {
                 return CustomFieldValueResource::collection($this->fields);
             }),
-            'company' => $this->when($this->company()->exists(), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company, function () {
                 return new CompanyResource($this->company);
             }),
-            'currency' => $this->when($this->currency()->exists(), function () {
+            'currency' => $this->when($this->relationLoaded('currency') && $this->currency, function () {
                 return new CurrencyResource($this->currency);
             }),
         ];
