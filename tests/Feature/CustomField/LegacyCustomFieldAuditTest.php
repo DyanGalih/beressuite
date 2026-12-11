@@ -97,6 +97,43 @@ test('repair remaps a poisoned row to the owning company field and unblocks the 
     expect($invoice->fresh()->fields()->where('custom_field_id', $replacement->id)->exists())->toBeTrue();
 });
 
+test('repair does not remap to a same-named field of another model or type', function () {
+    [$otherCompany, , $foreignField, , $poisoned] = poisonedFixture($this);
+    CustomField::factory()->create([
+        'company_id' => $otherCompany->id,
+        'model_type' => 'Customer',
+        'type' => 'Text',
+        'name' => 'PO Number',
+        'label' => 'PO Number',
+    ]);
+
+    Artisan::call('custom-fields:audit-legacy', ['--repair' => true, '--force' => true]);
+
+    expect(CustomFieldValue::find($poisoned->id))->toBeNull();
+});
+
+test('repair leaves an ambiguous row untouched when several fields are compatible', function () {
+    [$otherCompany, , $foreignField, , $poisoned] = poisonedFixture($this);
+    $originalFieldId = (int) $foreignField->id;
+    foreach ([1, 2] as $index) {
+        CustomField::factory()->create([
+            'company_id' => $otherCompany->id,
+            'model_type' => 'Invoice',
+            'type' => 'Text',
+            'name' => 'PO Number',
+            'label' => 'PO Number '.$index,
+        ]);
+    }
+
+    Artisan::call('custom-fields:audit-legacy', ['--repair' => true, '--force' => true]);
+    $output = Artisan::output();
+    $poisoned->refresh();
+
+    expect((int) $poisoned->custom_field_id)->toBe($originalFieldId)
+        ->and(CustomFieldValue::find($poisoned->id))->not->toBeNull()
+        ->and($output)->toContain('left 1 ambiguous');
+});
+
 test('delete removes only reported rows', function () {
     [, , , , $poisoned, $clean] = poisonedFixture($this);
 

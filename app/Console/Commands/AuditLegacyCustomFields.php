@@ -59,20 +59,29 @@ class AuditLegacyCustomFields extends Command
 
         $repaired = 0;
         $deleted = 0;
+        $ambiguous = 0;
 
         foreach ($poisoned as $row) {
             $value = $row['value'];
 
             if ($this->option('repair')) {
-                $replacement = CustomField::where('company_id', $row['owner_company_id'])
+                $compatible = CustomField::where('company_id', $row['owner_company_id'])
                     ->where('name', $row['field']->name)
-                    ->first();
+                    ->where('model_type', $row['field']->model_type)
+                    ->where('type', $row['field']->type)
+                    ->get();
 
-                if ($replacement !== null) {
-                    $value->custom_field_id = $replacement->id;
+                if ($compatible->count() === 1) {
+                    $value->custom_field_id = $compatible->first()->id;
                     $value->company_id = $row['owner_company_id'];
                     $value->save();
                     $repaired++;
+
+                    continue;
+                }
+
+                if ($compatible->count() > 1) {
+                    $ambiguous++;
 
                     continue;
                 }
@@ -82,7 +91,7 @@ class AuditLegacyCustomFields extends Command
             $deleted++;
         }
 
-        $this->info("Repaired {$repaired} row(s); deleted {$deleted} row(s).");
+        $this->info("Repaired {$repaired} row(s); deleted {$deleted} row(s); left {$ambiguous} ambiguous row(s) untouched.");
 
         return self::SUCCESS;
     }
