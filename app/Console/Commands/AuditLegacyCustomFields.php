@@ -60,9 +60,11 @@ class AuditLegacyCustomFields extends Command
         $repaired = 0;
         $deleted = 0;
         $ambiguous = 0;
+        $conflicted = 0;
 
         foreach ($poisoned as $row) {
             $value = $row['value'];
+            $owner = $value->customFieldValuable;
 
             if ($this->option('repair')) {
                 $compatible = CustomField::where('company_id', $row['owner_company_id'])
@@ -72,9 +74,22 @@ class AuditLegacyCustomFields extends Command
                     ->get();
 
                 if ($compatible->count() === 1) {
-                    $value->custom_field_id = $compatible->first()->id;
+                    $replacement = $compatible->first();
+                    $destinationExists = CustomFieldValue::where('custom_field_valuable_type', $value->custom_field_valuable_type)
+                        ->where('custom_field_valuable_id', $value->custom_field_valuable_id)
+                        ->where('custom_field_id', $replacement->id)
+                        ->exists();
+
+                    if ($destinationExists) {
+                        $conflicted++;
+
+                        continue;
+                    }
+
+                    $value->custom_field_id = $replacement->id;
                     $value->company_id = $row['owner_company_id'];
                     $value->save();
+                    $owner?->flushDetailCacheAfterCommit();
                     $repaired++;
 
                     continue;
@@ -88,10 +103,11 @@ class AuditLegacyCustomFields extends Command
             }
 
             $value->delete();
+            $owner?->flushDetailCacheAfterCommit();
             $deleted++;
         }
 
-        $this->info("Repaired {$repaired} row(s); deleted {$deleted} row(s); left {$ambiguous} ambiguous row(s) untouched.");
+        $this->info("Repaired {$repaired} row(s); deleted {$deleted} row(s); left {$ambiguous} ambiguous and {$conflicted} conflicting row(s) untouched.");
 
         return self::SUCCESS;
     }

@@ -134,6 +134,42 @@ test('repair leaves an ambiguous row untouched when several fields are compatibl
         ->and($output)->toContain('left 1 ambiguous');
 });
 
+test('repair leaves a conflicting destination row untouched', function () {
+    [$otherCompany, $invoice, $foreignField, , $poisoned] = poisonedFixture($this);
+    $replacement = CustomField::factory()->create([
+        'company_id' => $otherCompany->id,
+        'model_type' => 'Invoice',
+        'type' => 'Text',
+        'name' => 'PO Number',
+        'label' => 'PO Number',
+    ]);
+    CustomFieldValue::create([
+        'custom_field_valuable_type' => $invoice->getMorphClass(),
+        'custom_field_valuable_id' => $invoice->id,
+        'type' => 'Text',
+        'custom_field_id' => $replacement->id,
+        'company_id' => $otherCompany->id,
+        'string_answer' => 'existing destination',
+    ]);
+
+    Artisan::call('custom-fields:audit-legacy', ['--repair' => true, '--force' => true]);
+    $output = Artisan::output();
+
+    expect((int) $poisoned->fresh()->custom_field_id)->toBe((int) $foreignField->id)
+        ->and($output)->toContain('1 conflicting');
+});
+
+test('cleanup flushes the owning entity detail cache', function () {
+    [, $invoice, , , $poisoned] = poisonedFixture($this);
+    $key = \App\Models\Invoice::detailCacheKey('admin', $invoice->company_id, $invoice->id);
+    \Illuminate\Support\Facades\Cache::put($key, ['stale' => true], 900);
+
+    Artisan::call('custom-fields:audit-legacy', ['--delete' => true, '--force' => true]);
+
+    expect(\Illuminate\Support\Facades\Cache::get($key))->toBeNull()
+        ->and(CustomFieldValue::find($poisoned->id))->toBeNull();
+});
+
 test('delete removes only reported rows', function () {
     [, , , , $poisoned, $clean] = poisonedFixture($this);
 
