@@ -294,7 +294,7 @@ onUnmounted(() => {
   }
 })
 
-paymentStore.fetchPaymentModes({ limit: 'all' })
+paymentStore.fetchPaymentModes({ limit: 100 })
 
 async function searchPayment(search) {
   let res = await paymentStore.fetchPaymentModes({ search })

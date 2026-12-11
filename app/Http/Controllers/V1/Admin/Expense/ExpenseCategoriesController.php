@@ -21,7 +21,7 @@ class ExpenseCategoriesController extends Controller
 
         $limit = $request->has('limit') ? $request->limit : 5;
 
-        $categories = ExpenseCategory::applyFilters($request->all())
+        $categories = ExpenseCategory::withSum('expenses', 'amount')->applyFilters($request->all())
             ->whereCompany($request->header('company'))
             ->latest()
             ->paginateData($limit);
@@ -47,6 +47,8 @@ class ExpenseCategoriesController extends Controller
     public function show(ExpenseCategory $category): ExpenseCategoryResource
     {
         $this->authorize('view', $category);
+
+        $category->loadSum('expenses', 'amount');
 
         return new ExpenseCategoryResource($category);
     }

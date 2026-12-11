@@ -545,7 +545,7 @@ export const useEstimateStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchEstimateTemplates(),
-          taxTypeStore.fetchTaxTypes({ limit: 'all' }),
+          taxTypeStore.fetchTaxTypes({ limit: 100 }),
           ...editActions,
         ])
           .then(async ([res1, res2, res3, res4, res5, res6]) => {

@@ -268,7 +268,7 @@ debouncedWatch(
   { debounce: 500 }
 )
 
-itemStore.fetchItemUnits({ limit: 'all' })
+itemStore.fetchItemUnits({ limit: 100 })
 
 onUnmounted(() => {
   if (itemStore.selectAllField) {

@@ -96,7 +96,7 @@ function mergeExistingValues() {
 async function getInitialCustomFields() {
   const res = await customFieldStore.fetchCustomFields({
     type: props.type,
-    limit: 'all',
+    limit: 100,
   })
 
   let data = res.data.data

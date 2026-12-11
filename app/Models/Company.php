@@ -34,6 +34,11 @@ class Company extends Model implements HasMedia
         return [];
     }
 
+    public function roles(): HasMany
+    {
+        return $this->hasMany(Role::class, 'scope')->withoutGlobalScopes();
+    }
+
     public function getRolesAttribute(): \Illuminate\Support\Collection
     {
         return Role::withoutGlobalScopes()

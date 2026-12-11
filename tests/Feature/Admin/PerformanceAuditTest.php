@@ -1,0 +1,112 @@
+<?php
+
+use App\Models\Customer;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\Sanctum;
+
+use function Pest\Laravel\getJson;
+
+beforeEach(function () {
+    Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
+    Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
+
+    $user = User::find(1);
+    $this->company = $user->companies()->first();
+    $this->withHeaders(['company' => $this->company->id]);
+    Sanctum::actingAs($user, ['*']);
+});
+
+test('customer stats uses a bounded number of aggregate queries', function () {
+    $customer = Customer::factory()->create(['company_id' => $this->company->id]);
+
+    Invoice::factory()->count(3)->create([
+        'company_id' => $this->company->id,
+        'customer_id' => $customer->id,
+        'invoice_date' => now()->startOfMonth(),
+    ]);
+    Payment::factory()->count(3)->create([
+        'company_id' => $this->company->id,
+        'customer_id' => $customer->id,
+        'payment_date' => now()->startOfMonth(),
+    ]);
+    Expense::factory()->count(3)->create([
+        'company_id' => $this->company->id,
+        'customer_id' => $customer->id,
+        'expense_date' => now()->startOfMonth(),
+    ]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    getJson("api/v1/customers/{$customer->id}/stats")->assertOk();
+    $queries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    $aggregateQueries = collect($queries)->filter(
+        fn (array $query): bool => preg_match('/sum\(|group by/i', $query['query']) === 1
+    );
+
+    expect($aggregateQueries)->toHaveCount(3);
+});
+
+test('category listing loads amounts without per-row queries', function () {
+    $makeCategories = function (int $count, int $offset): void {
+        foreach (range(1, $count) as $index) {
+            $category = ExpenseCategory::factory()->create([
+                'company_id' => $this->company->id,
+                'name' => 'Category '.($offset + $index),
+            ]);
+            Expense::factory()->create([
+                'company_id' => $this->company->id,
+                'expense_category_id' => $category->id,
+            ]);
+        }
+    };
+
+    $makeCategories(4, 0);
+    getJson('api/v1/categories?limit=100')->assertOk(); // warm settings/serialization caches
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    getJson('api/v1/categories?limit=100')->assertOk();
+    $withFour = count(DB::getQueryLog());
+
+    $makeCategories(8, 4);
+
+    DB::flushQueryLog();
+    getJson('api/v1/categories?limit=100')->assertOk();
+    $withTwelve = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($withTwelve)->toBe($withFour);
+});
+
+test('tenant composite indexes exist and standalone export indexes are gone', function () {
+    $expectations = [
+        'company_settings' => ['company_id', 'option'],
+        'invoices' => ['company_id', 'customer_id'],
+        'invoice_exports' => ['company_id', 'status'],
+        'payments' => ['company_id', 'customer_id'],
+        'expenses' => ['company_id', 'expense_date'],
+        'taxes' => ['company_id', 'currency_id'],
+    ];
+
+    foreach ($expectations as $tableName => $columns) {
+        $indexes = Schema::getIndexes($tableName);
+        $match = collect($indexes)->first(fn (array $index): bool => $index['columns'] === $columns);
+
+        expect($match)->not->toBeNull("{$tableName} must have a (".implode(', ', $columns).') index');
+    }
+
+    $exportIndexes = array_column(Schema::getIndexes('invoice_exports'), 'name');
+
+    expect($exportIndexes)->not->toContain('invoice_exports_user_id_index')
+        ->not->toContain('invoice_exports_status_index')
+        ->not->toContain('invoice_exports_file_disk_id_index');
+});

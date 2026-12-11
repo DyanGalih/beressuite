@@ -598,7 +598,7 @@ export const useInvoiceStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchInvoiceTemplates(),
-          taxTypeStore.fetchTaxTypes({ limit: 'all' }),
+          taxTypeStore.fetchTaxTypes({ limit: 100 }),
           ...editActions,
         ])
           .then(async ([res1, res2, res3, res4, res5]) => {

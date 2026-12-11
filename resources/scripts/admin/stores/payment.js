@@ -69,7 +69,7 @@ export const usePaymentStore = (useWindow = false) => {
           actions = [this.fetchPayment(recordId)]
         }
         Promise.all([
-          this.fetchPaymentModes({ limit: 'all' }),
+          this.fetchPaymentModes({ limit: 100 }),
           ...actions,
         ])
           .then(async ([res1, res2]) => {
