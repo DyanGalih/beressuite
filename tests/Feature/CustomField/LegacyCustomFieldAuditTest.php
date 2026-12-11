@@ -6,6 +6,7 @@ use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\Estimate;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
 
@@ -210,6 +211,36 @@ test('cleanup handles owners with different cache APIs', function () {
 
     expect(CustomFieldValue::find($customerValue->id))->toBeNull()
         ->and(CustomFieldValue::find($estimateValue->id))->toBeNull();
+});
+
+test('cleanup flushes the parent invoice cache for item-owned values', function () {
+    [$otherCompany, $invoice] = poisonedFixture($this);
+    $itemField = CustomField::factory()->create([
+        'company_id' => $this->company->id,
+        'model_type' => 'InvoiceItem',
+        'type' => 'Text',
+        'name' => 'Item Note',
+    ]);
+    $item = InvoiceItem::factory()->create([
+        'company_id' => $otherCompany->id,
+        'invoice_id' => $invoice->id,
+    ]);
+    $value = CustomFieldValue::create([
+        'custom_field_valuable_type' => $item->getMorphClass(),
+        'custom_field_valuable_id' => $item->id,
+        'type' => 'Text',
+        'custom_field_id' => $itemField->id,
+        'company_id' => $itemField->company_id,
+        'string_answer' => 'poisoned',
+    ]);
+
+    $key = \App\Models\Invoice::detailCacheKey('admin', $invoice->company_id, $invoice->id);
+    \Illuminate\Support\Facades\Cache::put($key, ['stale' => true], 900);
+
+    Artisan::call('custom-fields:audit-legacy', ['--delete' => true, '--force' => true]);
+
+    expect(\Illuminate\Support\Facades\Cache::get($key))->toBeNull()
+        ->and(CustomFieldValue::find($value->id))->toBeNull();
 });
 
 test('delete removes only reported rows', function () {

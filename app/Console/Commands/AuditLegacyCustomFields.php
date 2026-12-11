@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
+use App\Models\InvoiceItem;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -120,6 +121,13 @@ class AuditLegacyCustomFields extends Command
     private function flushOwnerCaches(mixed $owner): void
     {
         if ($owner === null) {
+            return;
+        }
+
+        // Invoice items are embedded in their parent invoice's cached detail payload.
+        if ($owner instanceof InvoiceItem) {
+            $owner->invoice?->flushDetailCacheAfterCommit();
+
             return;
         }
 
