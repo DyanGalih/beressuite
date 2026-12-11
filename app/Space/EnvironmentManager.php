@@ -260,7 +260,7 @@ class EnvironmentManager
         $oldMailData = "";
         $newMailData = "";
 
-        if (config('mail.from.address') !== null && config('mail.from.name') !== null) {
+        if (config('mail.from.configured')) {
             $mailFromCredential =
                 'MAIL_FROM_ADDRESS='.config('mail.from.address')."\n".
                 'MAIL_FROM_NAME="'.config('mail.from.name')."\"\n\n";
