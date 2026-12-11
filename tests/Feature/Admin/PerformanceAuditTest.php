@@ -117,6 +117,7 @@ test('customer stats uses the unescaped MySQL month format', function () {
 
     expect($source)
         ->toContain("DATE_FORMAT(%s, '%Y-%m')")
+        ->toContain("to_char(%s, 'YYYY-MM')")
         ->not->toContain('%%Y');
 });
 
@@ -145,4 +146,21 @@ test('user detail keeps company roles for the role selector', function () {
 
     expect($companies)->not->toBeEmpty()
         ->and($companies[0]['roles'])->not->toBeEmpty();
+});
+
+test('nested expense category keeps its total', function () {
+    $category = ExpenseCategory::factory()->create([
+        'company_id' => $this->company->id,
+        'name' => 'Nested Category',
+    ]);
+    Expense::factory()->count(2)->create([
+        'company_id' => $this->company->id,
+        'expense_category_id' => $category->id,
+        'amount' => 25,
+    ]);
+
+    $expense = Expense::where('expense_category_id', $category->id)->first();
+    $response = getJson("api/v1/expenses/{$expense->id}")->assertOk();
+
+    expect((float) $response->json('data.expense_category.amount'))->toBe(50.0);
 });

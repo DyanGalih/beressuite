@@ -18,7 +18,7 @@ class ExpensesController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $expenses = Expense::with([
-                'category',
+                'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
                 'customer.currency',
                 'creator',
                 'paymentMethod',
@@ -57,7 +57,7 @@ class ExpensesController extends Controller
         }
 
         $expense->load([
-            'category',
+            'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
             'customer.currency',
             'company',
             'currency',

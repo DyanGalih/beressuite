@@ -30,7 +30,7 @@ class ExpensesController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $expenses = Expense::whereCompany($request->header('company'))
-            ->with(['category', 'customer.currency', 'currency', 'media'])
+            ->with(['category' => static fn ($query) => $query->withSum('expenses', 'amount'), 'customer.currency', 'currency', 'media'])
             ->leftJoin('customers', 'customers.id', '=', 'expenses.customer_id')
             ->join('expense_categories', 'expense_categories.id', '=', 'expenses.expense_category_id')
             ->applyFilters($request->all())
@@ -69,7 +69,7 @@ class ExpensesController extends Controller
         $expense = (new CreateExpense())($data, $request->file('attachment_receipt'), $request->header('company'));
         $expense->loadMissing([
             'customer',
-            'category',
+            'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
             'creator',
             'fields.customField',
             'company',
@@ -88,7 +88,7 @@ class ExpensesController extends Controller
         $this->authorize('view', $expense);
 
         $expense->load([
-            'category',
+            'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
             'creator',
             'company',
             'currency',
@@ -113,7 +113,7 @@ class ExpensesController extends Controller
         $expense = (new UpdateExpense())($expense, $data, $request->file('attachment_receipt'));
         $expense->loadMissing([
             'customer',
-            'category',
+            'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
             'creator',
             'fields.customField',
             'company',

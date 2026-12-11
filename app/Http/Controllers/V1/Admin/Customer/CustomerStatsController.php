@@ -50,9 +50,11 @@ class CustomerStatsController extends Controller
             $cursor->addMonth();
         }
 
-        $monthExpression = DB::connection()->getDriverName() === 'sqlite'
-            ? "strftime('%Y-%m', %s)"
-            : "DATE_FORMAT(%s, '%Y-%m')";
+        $monthExpression = match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', %s)",
+            'pgsql' => "to_char(%s, 'YYYY-MM')",
+            default => "DATE_FORMAT(%s, '%Y-%m')",
+        };
 
         $invoiceByMonth = Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
             ->whereCompany($request->header('company'))
