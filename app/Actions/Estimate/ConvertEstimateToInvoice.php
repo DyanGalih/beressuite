@@ -51,15 +51,16 @@ class ConvertEstimateToInvoice implements Action
 
             $templateName = $estimate->getInvoiceTemplateName();
             $exchangeRate = $estimate->exchange_rate;
+            $invoiceNumber = $serial->getNextNumber();
 
             $invoice = Invoice::create([
                 'creator_id' => $creatorId,
                 'invoice_date' => $invoiceDate->format('Y-m-d'),
                 'due_date' => $dueDate,
-                'invoice_number' => $serial->getNextNumber(),
+                'invoice_number' => $invoiceNumber,
                 'sequence_number' => $serial->nextSequenceNumber,
                 'customer_sequence_number' => $serial->nextCustomerSequenceNumber,
-                'reference_number' => $serial->getNextNumber(),
+                'reference_number' => $invoiceNumber,
                 'customer_id' => $estimate->customer_id,
                 'company_id' => $companyId,
                 'template_name' => $templateName,
@@ -79,6 +80,7 @@ class ConvertEstimateToInvoice implements Action
                 'base_discount_val' => $estimate->discount_val * $exchangeRate,
                 'base_sub_total' => $estimate->sub_total * $exchangeRate,
                 'base_total' => $estimate->total * $exchangeRate,
+                'base_due_amount' => $estimate->total * $exchangeRate,
                 'base_tax' => $estimate->tax * $exchangeRate,
                 'currency_id' => $estimate->currency_id,
                 'sales_tax_type' => $estimate->sales_tax_type,

@@ -97,8 +97,8 @@ class PaymentRequest extends FormRequest
     {
         $company_currency = CompanySetting::getSetting('currency', $this->header('company'));
         $current_currency = $this->currency_id;
-        $exchange_rate = $company_currency != $current_currency ? $this->exchange_rate : 1;
-        $currency = Customer::whereCompany($this->header('company'))->find($this->customer_id)?->currency_id;
+        $currency = Customer::whereCompany($this->header('company'))->find($this->customer_id)?->currency_id ?? $current_currency;
+        $exchange_rate = (string) $company_currency !== (string) $currency ? ($this->exchange_rate ?? 1) : 1;
 
         return collect($this->validated())
             ->merge([

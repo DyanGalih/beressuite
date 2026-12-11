@@ -417,6 +417,10 @@ class Payment extends Model implements HasMedia, AuditableContract
         return DB::transaction(function () use ($transaction, $paymentMethodId): self {
             $invoice = Invoice::find($transaction->invoice_id);
 
+            if ((int) $invoice->due_amount <= 0) {
+                throw new \RuntimeException('Invoice has no due amount to pay.');
+            }
+
             $serial = (new SerialNumberFormatter())
                 ->setModel(new Payment())
                 ->setCompany($invoice->company_id)
@@ -424,8 +428,8 @@ class Payment extends Model implements HasMedia, AuditableContract
                 ->setNextNumbers();
 
             $data['payment_number'] = $serial->getNextNumber();
-            $data['payment_date'] = Carbon::now()->format('y-m-d');
-            $data['amount'] = $invoice->total;
+            $data['payment_date'] = Carbon::now()->format('Y-m-d');
+            $data['amount'] = $invoice->due_amount;
             $data['invoice_id'] = $invoice->id;
             $data['payment_method_id'] = $paymentMethodId;
             $data['customer_id'] = $invoice->customer_id;
@@ -441,7 +445,7 @@ class Payment extends Model implements HasMedia, AuditableContract
             $payment->customer_sequence_number = $serial->nextCustomerSequenceNumber;
             $payment->save();
 
-            $invoice->subtractInvoicePayment($invoice->total);
+            $invoice->subtractInvoicePayment($invoice->due_amount);
 
             return $payment;
         });

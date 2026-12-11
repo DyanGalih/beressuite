@@ -433,11 +433,14 @@ class EnvironmentManager
             if (! $diskData['old_disk_data']) {
                 file_put_contents($this->envPath, $diskData['new_disk_data'], FILE_APPEND);
             } else {
-                file_put_contents($this->envPath, str_replace(
-                    $diskData['old_disk_data'],
-                    $diskData['new_disk_data'],
-                    file_get_contents($this->envPath)
-                ));
+                $contents = file_get_contents($this->envPath);
+                $updated = str_replace($diskData['old_disk_data'], $diskData['new_disk_data'], $contents);
+
+                if ($updated === $contents && ! empty($diskData['old_disk_data_legacy'])) {
+                    $updated = str_replace($diskData['old_disk_data_legacy'], $diskData['new_disk_data'], $contents);
+                }
+
+                file_put_contents($this->envPath, $updated);
             }
         } catch (Exception $e) {
             return [
@@ -455,6 +458,7 @@ class EnvironmentManager
         $oldDefaultDriver = "";
         $defaultDriver = "";
         $oldDiskData = "";
+        $oldDiskDataLegacy = "";
         $newDiskData = "";
 
         if ($request->default_driver) {
@@ -496,8 +500,16 @@ class EnvironmentManager
                         'DO_SPACES_SECRET="'.config('filesystems.disks.doSpaces.secret')."\"\n".
                         'DO_SPACES_REGION='.config('filesystems.disks.doSpaces.region')."\n".
                         'DO_SPACES_BUCKET='.config('filesystems.disks.doSpaces.bucket')."\n".
-                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n";
+                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n".
                     'DO_SPACES_ROOT='.config('filesystems.disks.doSpaces.root')."\n";
+
+                    // Blocks written before the root-line fix end at the endpoint.
+                    $oldDiskDataLegacy = "\n".
+                        'DO_SPACES_KEY='.config('filesystems.disks.doSpaces.key')."\n".
+                        'DO_SPACES_SECRET="'.config('filesystems.disks.doSpaces.secret')."\"\n".
+                        'DO_SPACES_REGION='.config('filesystems.disks.doSpaces.region')."\n".
+                        'DO_SPACES_BUCKET='.config('filesystems.disks.doSpaces.bucket')."\n".
+                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n";
                 }
 
                 $newDiskData = "\n".
@@ -505,7 +517,7 @@ class EnvironmentManager
                     'DO_SPACES_SECRET="'.$request->do_spaces_secret."\"\n".
                     'DO_SPACES_REGION='.$request->do_spaces_region."\n".
                     'DO_SPACES_BUCKET='.$request->do_spaces_bucket."\n".
-                    'DO_SPACES_ENDPOINT='.$request->do_spaces_endpoint."\n";
+                    'DO_SPACES_ENDPOINT='.$request->do_spaces_endpoint."\n".
                 'DO_SPACES_ROOT='.$request->do_spaces_root."\n\n";
 
                 break;
@@ -532,6 +544,7 @@ class EnvironmentManager
 
         return [
             'old_disk_data' => $oldDiskData,
+            'old_disk_data_legacy' => $oldDiskDataLegacy,
             'new_disk_data' => $newDiskData,
             'default_driver' => $defaultDriver,
             'old_default_driver' => $oldDefaultDriver,
