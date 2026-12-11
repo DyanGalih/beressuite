@@ -24,8 +24,8 @@ class ExchangeRateLogFactory extends Factory
     public function definition()
     {
         return [
-            'company_id' => Currency::find(1)->id,
-            'base_currency_id' => User::find(1)->companies()->first()->id,
+            'company_id' => User::find(1)->companies()->first()->id,
+            'base_currency_id' => Currency::find(1)->id,
             'currency_id' => Currency::find(4)->id,
             'exchange_rate' => $this->faker->randomDigitNotNull
         ];

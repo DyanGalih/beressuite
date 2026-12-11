@@ -147,6 +147,14 @@ class MailEnvironmentRequest extends FormRequest
                 ];
 
                 break;
+
+            default:
+                return [
+                    'mail_driver' => [
+                        'required',
+                        'in:smtp,mailgun,ses,mail,sendmail',
+                    ],
+                ];
         }
     }
 }

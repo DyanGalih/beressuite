@@ -496,7 +496,7 @@ class EnvironmentManager
                         'DO_SPACES_SECRET="'.config('filesystems.disks.doSpaces.secret')."\"\n".
                         'DO_SPACES_REGION='.config('filesystems.disks.doSpaces.region')."\n".
                         'DO_SPACES_BUCKET='.config('filesystems.disks.doSpaces.bucket')."\n".
-                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n";
+                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n".
                     'DO_SPACES_ROOT='.config('filesystems.disks.doSpaces.root')."\n";
                 }
 
@@ -505,7 +505,7 @@ class EnvironmentManager
                     'DO_SPACES_SECRET="'.$request->do_spaces_secret."\"\n".
                     'DO_SPACES_REGION='.$request->do_spaces_region."\n".
                     'DO_SPACES_BUCKET='.$request->do_spaces_bucket."\n".
-                    'DO_SPACES_ENDPOINT='.$request->do_spaces_endpoint."\n";
+                    'DO_SPACES_ENDPOINT='.$request->do_spaces_endpoint."\n".
                 'DO_SPACES_ROOT='.$request->do_spaces_root."\n\n";
 
                 break;

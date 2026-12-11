@@ -47,7 +47,7 @@ class BulkExchangeRateController extends Controller
                             foreach ($invoices as $invoice) {
                                 $invoice->update([
                                     'exchange_rate' => $exchangeRate,
-                                    'base_discount_val' => $invoice->sub_total * $exchangeRate,
+                                    'base_discount_val' => $invoice->discount_val * $exchangeRate,
                                     'base_sub_total' => $invoice->sub_total * $exchangeRate,
                                     'base_total' => $invoice->total * $exchangeRate,
                                     'base_tax' => $invoice->tax * $exchangeRate,
@@ -67,7 +67,7 @@ class BulkExchangeRateController extends Controller
                             foreach ($estimates as $estimate) {
                                 $estimate->update([
                                     'exchange_rate' => $exchangeRate,
-                                    'base_discount_val' => $estimate->sub_total * $exchangeRate,
+                                    'base_discount_val' => $estimate->discount_val * $exchangeRate,
                                     'base_sub_total' => $estimate->sub_total * $exchangeRate,
                                     'base_total' => $estimate->total * $exchangeRate,
                                     'base_tax' => $estimate->tax * $exchangeRate,
@@ -83,7 +83,8 @@ class BulkExchangeRateController extends Controller
 
                         if ($taxes) {
                             foreach ($taxes as $tax) {
-                                $tax->base_amount = $tax->base_amount * $exchangeRate;
+                                $tax->exchange_rate = $exchangeRate;
+                                $tax->base_amount = $tax->amount * $exchangeRate;
                                 $tax->save();
                             }
                         }

@@ -39,7 +39,9 @@ class ExpensesController extends Controller
 
         return (ExpenseResource::collection($expenses))
             ->additional(['meta' => [
-                'expenseTotalCount' => Expense::whereCustomer(Auth::guard('customer')->id())->count(),
+                'expenseTotalCount' => Expense::whereCompany(Auth::guard('customer')->user()->company_id)
+                    ->whereUser(Auth::guard('customer')->id())
+                    ->count(),
             ]]);
     }
 
