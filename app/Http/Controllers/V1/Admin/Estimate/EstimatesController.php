@@ -140,7 +140,7 @@ class EstimatesController extends Controller
     {
         $this->authorize('delete multiple estimates');
 
-        (new DeleteEstimates())($request->ids);
+        (new DeleteEstimates())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

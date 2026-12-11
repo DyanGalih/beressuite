@@ -21,9 +21,8 @@ class BootstrapController extends Controller
     /**
      * Handle the incoming request.
      *
-     * @return \Illuminate\Http\JsonResponse
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
         $current_user = $request->user();
         $current_user->load('companies.address.country');

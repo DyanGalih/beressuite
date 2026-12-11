@@ -25,7 +25,7 @@ class DatabaseConfigurationController extends Controller
     /**
      *
      */
-    public function saveDatabaseEnvironment(DatabaseEnvironmentRequest $request)
+    public function saveDatabaseEnvironment(DatabaseEnvironmentRequest $request): \Illuminate\Http\JsonResponse
     {
         Artisan::call('config:clear');
         Artisan::call('cache:clear');
@@ -44,7 +44,7 @@ class DatabaseConfigurationController extends Controller
         return response()->json($results);
     }
 
-    public function getDatabaseEnvironment(Request $request)
+    public function getDatabaseEnvironment(Request $request): \Illuminate\Http\JsonResponse
     {
         $databaseData = [];
 

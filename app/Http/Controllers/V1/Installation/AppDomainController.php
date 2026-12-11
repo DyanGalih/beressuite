@@ -12,7 +12,7 @@ class AppDomainController extends Controller
     /**
      *
      */
-    public function __invoke(DomainEnvironmentRequest $request)
+    public function __invoke(DomainEnvironmentRequest $request): \Illuminate\Http\JsonResponse
     {
         Artisan::call('optimize:clear');
 

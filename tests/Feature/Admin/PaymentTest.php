@@ -470,7 +470,7 @@ test('payment and invoice detail caches flush bidirectionally across create, gen
 
     getJson("api/v1/payments/{$standalonePayment->id}")->assertOk();
     \App\Models\Payment::where('id', $generated->id)->delete();
-    (new \App\Actions\Customer\DeleteCustomers())([$customer->id]);
+    (new \App\Actions\Customer\DeleteCustomers())([$customer->id], $company->id);
     expect(\Illuminate\Support\Facades\Cache::get($standaloneKey))->toBeNull();
 
     // 6. DeleteCustomers with FK cascade enabled flushes invoice-linked payment caches captured pre-delete.
@@ -491,7 +491,7 @@ test('payment and invoice detail caches flush bidirectionally across create, gen
     \Illuminate\Support\Facades\Cache::put($cascadePayCustKey, ['id' => $cascadePayment->id], 900);
     expect(\Illuminate\Support\Facades\Cache::get($cascadePayAdminKey))->toBeArray();
 
-    (new \App\Actions\Customer\DeleteCustomers())([$cascadeCustomer->id]);
+    (new \App\Actions\Customer\DeleteCustomers())([$cascadeCustomer->id], $company->id);
     expect(\Illuminate\Support\Facades\Cache::get($cascadePayAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($cascadePayCustKey))->toBeNull();
 

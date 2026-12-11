@@ -12,11 +12,11 @@ class DeleteCustomers implements Action
     /**
      * @param array<int|string> $ids
      */
-    public function __invoke(array $ids): bool
+    public function __invoke(array $ids, int|string $companyId): bool
     {
-        return DB::transaction(function () use ($ids): bool {
+        return DB::transaction(function () use ($ids, $companyId): bool {
             foreach ($ids as $id) {
-                $customer = Customer::find($id);
+                $customer = Customer::whereCompany($companyId)->find($id);
                 if ($customer) {
                     $customer->estimates()->delete();
 

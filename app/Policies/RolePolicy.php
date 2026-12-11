@@ -3,11 +3,13 @@
 namespace App\Policies;
 
 use App\Models\User;
+use App\Traits\AuthorizesActiveCompany;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Silber\Bouncer\Database\Role;
 
 class RolePolicy
 {
+    use AuthorizesActiveCompany;
     use HandlesAuthorization;
 
     /**
@@ -15,7 +17,8 @@ class RolePolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 
     /**
@@ -23,7 +26,8 @@ class RolePolicy
      */
     public function view(User $user, Role $role): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 
     /**
@@ -31,7 +35,8 @@ class RolePolicy
      */
     public function create(User $user): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 
     /**
@@ -39,7 +44,8 @@ class RolePolicy
      */
     public function update(User $user, Role $role): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 
     /**
@@ -47,7 +53,8 @@ class RolePolicy
      */
     public function delete(User $user, Role $role): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 
     /**
@@ -55,7 +62,8 @@ class RolePolicy
      */
     public function restore(User $user, Role $role): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 
     /**
@@ -63,6 +71,7 @@ class RolePolicy
      */
     public function forceDelete(User $user, Role $role): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $user->isOwnerForCompany(request()->header('company'))
+            && $this->activeCompanyMatches($user, request()->header('company'));
     }
 }

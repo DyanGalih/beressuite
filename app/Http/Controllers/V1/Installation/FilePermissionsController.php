@@ -4,7 +4,6 @@ namespace App\Http\Controllers\V1\Installation;
 
 use App\Http\Controllers\Controller;
 use App\Space\FilePermissionChecker;
-use Illuminate\Http\JsonResponse;
 
 class FilePermissionsController extends Controller
 {
@@ -24,9 +23,8 @@ class FilePermissionsController extends Controller
     /**
      * Display the permissions check page.
      *
-     * @return JsonResponse
      */
-    public function permissions()
+    public function permissions(): \Illuminate\Http\JsonResponse
     {
         $permissions = $this->permissions->check(
             config('installer.permissions')

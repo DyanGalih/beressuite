@@ -17,7 +17,7 @@ class GetAllUsedCurrenciesController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
         $this->authorize('viewAny', Invoice::class);
         $companyId = $request->header('company');

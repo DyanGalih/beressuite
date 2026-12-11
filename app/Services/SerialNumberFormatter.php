@@ -85,6 +85,8 @@ class SerialNumberFormatter
      */
     public function getNextNumber(?string $format = null)
     {
+        $this->assertCompanyConfigured();
+
         $modelName = strtolower(class_basename($this->model));
         $settingKey = $modelName.'_number_format';
         $companyId = $this->company;
@@ -106,6 +108,8 @@ class SerialNumberFormatter
 
     public function setNextNumbers()
     {
+        $this->assertCompanyConfigured();
+
         $companyQuery = Company::whereKey($this->company);
 
         if (DB::transactionLevel() > 0) {
@@ -237,5 +241,12 @@ class SerialNumberFormatter
         }
 
         return $serialNumber;
+    }
+
+    private function assertCompanyConfigured(): void
+    {
+        if ($this->company === null) {
+            throw new \InvalidArgumentException('A company is required to generate a serial number.');
+        }
     }
 }

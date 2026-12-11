@@ -9,7 +9,7 @@ class ModulesPolicy
 {
     use HandlesAuthorization;
 
-    public function manageModules(User $user)
+    public function manageModules(User $user): bool
     {
         if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
