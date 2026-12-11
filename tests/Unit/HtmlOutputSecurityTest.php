@@ -42,6 +42,16 @@ test('html sanitizer preserves editor formatting and address boundaries', functi
         ->toContain('<ul><li>Item</li></ul>');
 });
 
+test('html sanitizer preserves h1 and h2 headings without attributes', function () {
+    $html = HtmlSanitizer::sanitize('<h1 class="x" onclick="alert(1)">Title</h1><h2>Section</h2><p>Body</p>');
+
+    expect($html)
+        ->toContain('<h1>Title</h1>')
+        ->toContain('<h2>Section</h2>')
+        ->not->toContain('onclick')
+        ->not->toContain('class=');
+});
+
 test('base64 mime validates decoded bytes rather than encoded length', function () {
     $rule = new Base64Mime(['gif']);
     $valid = json_encode([

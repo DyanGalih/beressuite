@@ -50,6 +50,11 @@ assert.match(
   /\{\{\s*plainTextNotes\s*\}\}/,
   'invoice notes must use escaped plain-text interpolation',
 )
+assert.match(
+  invoiceInformationCard,
+  /<\\\/\(p\|div\|h\[1-6\]/,
+  'invoice notes must separate block content before extracting text',
+)
 
 const customerPayments = await read(
   'resources/scripts/customer/views/payments/Index.vue',

@@ -78,10 +78,10 @@ const props = defineProps({
 
 const plainTextNotes = computed(() => {
   const html = props.invoice?.formatted_notes ?? ''
-  const document = new DOMParser().parseFromString(
-    html.replace(/<br\s*\/?>/gi, '\n'),
-    'text/html'
-  )
+  const withBlockBreaks = html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|ul|ol|blockquote|table|thead|tbody|tr)>/gi, '\n')
+  const document = new DOMParser().parseFromString(withBlockBreaks, 'text/html')
 
   return document.body.textContent ?? ''
 })
