@@ -87,12 +87,21 @@ export const useExpenseStore = (useWindow = false) => {
                       response.data.data.attachment_receipt_meta.mime_type
                     )
                   ) {
+                    const receiptAtRequest = this.currentExpense.attachment_receipt
+                    const previewAtRequest =
+                      this.currentExpense.receiptFiles?.[0]?.image
+                    const receiptUnchanged = () =>
+                      this.currentExpense.attachment_receipt === receiptAtRequest &&
+                      this.currentExpense.receiptFiles?.[0]?.image === previewAtRequest
                     try {
                       const receiptResponse = await axios.get(
                         `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}`,
                         { responseType: 'blob' }
                       )
-                      if (requestId !== this.latestReceiptRequestId) {
+                      if (
+                        requestId !== this.latestReceiptRequestId ||
+                        !receiptUnchanged()
+                      ) {
                         resolve(response)
                         return
                       }
@@ -104,7 +113,10 @@ export const useExpenseStore = (useWindow = false) => {
                         },
                       ]
                     } catch {
-                      if (requestId !== this.latestReceiptRequestId) {
+                      if (
+                        requestId !== this.latestReceiptRequestId ||
+                        !receiptUnchanged()
+                      ) {
                         resolve(response)
                         return
                       }

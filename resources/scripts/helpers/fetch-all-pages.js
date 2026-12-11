@@ -5,7 +5,9 @@ export default async function fetchAllPages(url, params = {}) {
   const initialCompany = Ls.get('selectedCompany')
   const ensureSameCompany = () => {
     if (Ls.get('selectedCompany') !== initialCompany) {
-      throw new Error('Selected company changed during pagination')
+      const error = new Error('Selected company changed during pagination')
+      error.isCompanyChanged = true
+      throw error
     }
   }
 

@@ -97,6 +97,26 @@ assert.match(
   /limit: 100[\s\S]*page: 1[\s\S]*last_page/s,
   'complete-list requests must use bounded pages until the API is exhausted'
 )
+assert.match(
+  fetchAllPages,
+  /isCompanyChanged = true/,
+  'company-switch cancellation must be distinguishable from a network failure'
+)
+assert.match(
+  await read('resources/scripts/admin/stores/exchange-rate.js'),
+  /isCompanyChanged = true/,
+  'bulk currency pagination must mark company-switch cancellation'
+)
+assert.match(
+  await read('resources/scripts/helpers/error-handling.js'),
+  /err\?\.isCompanyChanged\)\s*return/,
+  'company-switch cancellation must not show the offline notification'
+)
+assert.match(
+  await read('resources/scripts/admin/stores/expense.js'),
+  /receiptUnchanged\(\)/,
+  'receipt preview loading must not overwrite an edit made while it was pending'
+)
 for (const file of [
   'resources/scripts/admin/stores/category.js',
   'resources/scripts/admin/stores/custom-field.js',
