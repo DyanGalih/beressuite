@@ -245,9 +245,9 @@ async function addItemUnit() {
 async function loadData() {
   isFetchingInitialData.value = true
 
-  await itemStore.fetchItemUnits({ limit: 100 })
+  await itemStore.fetchItemUnits({ all: true })
   if (userStore.hasAbilities(abilities.VIEW_TAX_TYPE)) {
-    await taxTypeStore.fetchTaxTypes({ limit: 100 })
+    await taxTypeStore.fetchTaxTypes({ all: true })
   }
 
   if (isEdit.value) {

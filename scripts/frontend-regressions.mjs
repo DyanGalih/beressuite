@@ -1337,4 +1337,15 @@ for (const file of [
   assert.match(component, /onUnmounted\(/, `${file} must clean up scroll listeners`)
 }
 
+assert.equal(
+  source.includes("params?.limit === 'all'"),
+  false,
+  'complete-list fetches must use the explicit all flag, not a limit sentinel',
+)
+assert.equal(
+  source.includes('all: true'),
+  true,
+  'complete-list callers must opt into bounded all-page fetching explicitly',
+)
+
 console.log('Frontend regression checks passed')

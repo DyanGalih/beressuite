@@ -37,9 +37,8 @@ return new class () extends Migration {
             }
         }
 
-        $this->dropIndexIfExists('invoice_exports', 'invoice_exports_user_id_index');
+        // user_id and file_disk_id support InnoDB foreign keys; keep those indexes.
         $this->dropIndexIfExists('invoice_exports', 'invoice_exports_status_index');
-        $this->dropIndexIfExists('invoice_exports', 'invoice_exports_file_disk_id_index');
     }
 
     public function down(): void
@@ -56,9 +55,7 @@ return new class () extends Migration {
 
         if (Schema::hasTable('invoice_exports')) {
             Schema::table('invoice_exports', function (Blueprint $table): void {
-                $table->index('user_id');
                 $table->index('status');
-                $table->index('file_disk_id');
             });
         }
     }

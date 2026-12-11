@@ -52,7 +52,7 @@ class CustomerStatsController extends Controller
 
         $monthExpression = DB::connection()->getDriverName() === 'sqlite'
             ? "strftime('%Y-%m', %s)"
-            : "DATE_FORMAT(%s, '%%Y-%%m')";
+            : "DATE_FORMAT(%s, '%Y-%m')";
 
         $invoiceByMonth = Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
             ->whereCompany($request->header('company'))

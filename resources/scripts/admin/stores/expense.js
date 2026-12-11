@@ -287,7 +287,7 @@ export const useExpenseStore = (useWindow = false) => {
       fetchPaymentModes(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/payment-methods`, params)
               : axios.get(`/api/v1/payment-methods`, { params })
 

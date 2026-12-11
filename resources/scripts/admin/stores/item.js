@@ -277,7 +277,7 @@ export const useItemStore = (useWindow = false) => {
       fetchItemUnits(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/units`, params)
               : axios.get(`/api/v1/units`, { params })
 

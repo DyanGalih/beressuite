@@ -61,6 +61,7 @@ class ExpenseCategoriesController extends Controller
         $this->authorize('update', $category);
 
         $category->update($request->getExpenseCategoryPayload());
+        $category->loadSum('expenses', 'amount');
 
         return new ExpenseCategoryResource($category);
     }

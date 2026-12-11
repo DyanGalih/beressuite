@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 
 use function Pest\Laravel\getJson;
+use function Pest\Laravel\putJson;
 
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
@@ -106,7 +107,33 @@ test('tenant composite indexes exist and standalone export indexes are gone', fu
 
     $exportIndexes = array_column(Schema::getIndexes('invoice_exports'), 'name');
 
-    expect($exportIndexes)->not->toContain('invoice_exports_user_id_index')
-        ->not->toContain('invoice_exports_status_index')
-        ->not->toContain('invoice_exports_file_disk_id_index');
+    expect($exportIndexes)->toContain('invoice_exports_user_id_index')
+        ->toContain('invoice_exports_file_disk_id_index')
+        ->not->toContain('invoice_exports_status_index');
+});
+
+test('customer stats uses the unescaped MySQL month format', function () {
+    $source = file_get_contents(app_path('Http/Controllers/V1/Admin/Customer/CustomerStatsController.php'));
+
+    expect($source)
+        ->toContain("DATE_FORMAT(%s, '%Y-%m')")
+        ->not->toContain('%%Y');
+});
+
+test('updated category response keeps its expense total', function () {
+    $category = ExpenseCategory::factory()->create([
+        'company_id' => $this->company->id,
+        'name' => 'Updated Category',
+    ]);
+    Expense::factory()->count(2)->create([
+        'company_id' => $this->company->id,
+        'expense_category_id' => $category->id,
+        'amount' => 50,
+    ]);
+
+    $response = putJson("api/v1/categories/{$category->id}", [
+        'name' => 'Renamed Category',
+    ])->assertOk();
+
+    expect((float) $response->json('data.amount'))->toBe(100.0);
 });

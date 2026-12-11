@@ -214,7 +214,7 @@ const getTaxTypes = computed(() => {
 
 onMounted(() => {
   v$.value.$reset()
-  itemStore.fetchItemUnits({ limit: 100 })
+  itemStore.fetchItemUnits({ all: true })
 })
 
 async function submitItemData() {

@@ -41,7 +41,7 @@ export const useTaxTypeStore = (useWindow = false) => {
       fetchTaxTypes(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/tax-types`, params)
               : axios.get(`/api/v1/tax-types`, { params })
 

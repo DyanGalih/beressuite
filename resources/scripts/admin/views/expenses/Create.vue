@@ -567,7 +567,7 @@ async function loadData() {
   }
 
   isFetchingInitialData.value = true
-  await expenseStore.fetchPaymentModes({ limit: 100 })
+  await expenseStore.fetchPaymentModes({ all: true })
 
   if (isEdit.value) {
     const expenseData = await expenseStore.fetchExpense(route.params.id)

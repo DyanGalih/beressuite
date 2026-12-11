@@ -314,7 +314,7 @@ onUnmounted(() => {
 })
 
 onMounted(() => {
-  categoryStore.fetchCategories({ limit: 100 })
+  categoryStore.fetchCategories({ all: true })
 })
 
 async function searchCategory(search) {

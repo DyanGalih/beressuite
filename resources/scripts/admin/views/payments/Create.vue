@@ -562,7 +562,7 @@ function onCustomerChange(customer_id) {
     let data = {
       customer_id: customer_id,
       status: 'DUE',
-      limit: 100,
+      all: true,
     }
 
     if (isEdit.value) {
