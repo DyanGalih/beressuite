@@ -41,6 +41,8 @@ return [
     |
     */
 
+    'dynamic_disk_prefix' => env('DYNAMIC_DISK_PREFIX', 'temp_'),
+
     'disks' => [
 
         'local' => [

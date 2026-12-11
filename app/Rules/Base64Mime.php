@@ -6,6 +6,8 @@ use Illuminate\Contracts\Validation\Rule;
 
 class Base64Mime implements Rule
 {
+    private const MAX_DECODED_BYTES = 20_000 * 1024;
+
     private $attribute;
 
     private $extensions;
@@ -32,8 +34,8 @@ class Base64Mime implements Rule
         $this->attribute = $attribute;
 
         try {
-            $data = json_decode($value)->data;
-        } catch (\Exception $e) {
+            $data = json_decode($value, false, 512, JSON_THROW_ON_ERROR)->data;
+        } catch (\Throwable $e) {
             return false;
         }
 
@@ -50,7 +52,11 @@ class Base64Mime implements Rule
         }
 
         try {
-            $data = base64_decode($data[1]);
+            $data = base64_decode($data[1], true);
+            if ($data === false || strlen($data) > self::MAX_DECODED_BYTES) {
+                return false;
+            }
+
             $f = finfo_open();
             $result = finfo_buffer($f, $data, FILEINFO_EXTENSION);
 
@@ -69,7 +75,7 @@ class Base64Mime implements Rule
                     return true;
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return false;
         }
 

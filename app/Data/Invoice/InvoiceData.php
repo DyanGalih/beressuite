@@ -44,7 +44,7 @@ class InvoiceData extends Data
         $payload = $request->getInvoicePayload();
 
         if (empty($payload['company_id'])) {
-            $payload['company_id'] = $request->input('company_id') ?? $request->company_id ?? $request->header('company');
+            $payload['company_id'] = $request->header('company');
         }
 
         return new self(

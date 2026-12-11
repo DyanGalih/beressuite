@@ -420,7 +420,7 @@ class RecurringInvoice extends Model
 
     public function updateNextInvoiceDate()
     {
-        $nextInvoiceAt = self::getNextInvoiceDate($this->frequency, $this->starts_at);
+        $nextInvoiceAt = self::getNextInvoiceDate($this->frequency, $this->next_invoice_at ?? $this->starts_at);
 
         $this->next_invoice_at = $nextInvoiceAt;
         $this->save();

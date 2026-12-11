@@ -27,7 +27,7 @@ class CustomerProfileRequest extends FormRequest
             'email' => [
                 'nullable',
                 'email',
-                Rule::unique('customers')->where('company_id', $this->header('company'))->ignore(Auth::id(), 'id'),
+                Rule::unique('customers')->where('company_id', $this->header('company'))->ignore(Auth::guard('customer')->id(), 'id'),
             ],
             'billing.name' => [
                 'nullable',
@@ -94,18 +94,20 @@ class CustomerProfileRequest extends FormRequest
 
     public function getShippingAddress(): array
     {
-        return collect($this->shipping)
+        return collect($this->validated()['shipping'] ?? [])
             ->merge([
-                'type' => Address::SHIPPING_TYPE
+                'type' => Address::SHIPPING_TYPE,
+                'company_id' => Auth::guard('customer')->user()?->company_id,
             ])
             ->toArray();
     }
 
     public function getBillingAddress(): array
     {
-        return collect($this->billing)
+        return collect($this->validated()['billing'] ?? [])
             ->merge([
-                'type' => Address::BILLING_TYPE
+                'type' => Address::BILLING_TYPE,
+                'company_id' => Auth::guard('customer')->user()?->company_id,
             ])
             ->toArray();
     }

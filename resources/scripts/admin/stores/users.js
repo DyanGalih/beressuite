@@ -141,13 +141,15 @@ export const useUsersStore = (useWindow = false) => {
 
       deleteUser(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/users/delete`, { users: id.ids })
+            .post(`/api/v1/users/delete`, { users: ids })
             .then((response) => {
-              let index = this.users.findIndex((user) => user.id === id)
-              this.users.splice(index, 1)
+              this.users = this.users.filter((user) => !ids.includes(user.id))
               notificationStore.showNotification({
                 type: 'success',
                 message: global.t('users.deleted_message', 1),
@@ -162,16 +164,14 @@ export const useUsersStore = (useWindow = false) => {
       },
 
       deleteMultipleUsers() {
+        const ids = this.selectedUsers.map((user) =>
+          typeof user === 'object' ? user.id : user
+        )
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/users/delete`, { users: this.selectedUsers })
+            .post(`/api/v1/users/delete`, { users: ids })
             .then((response) => {
-              this.selectedUsers.forEach((user) => {
-                let index = this.users.findIndex(
-                  (_user) => _user.id === user.id
-                )
-                this.users.splice(index, 1)
-              })
+              this.users = this.users.filter((user) => !ids.includes(user.id))
               const notificationStore = useNotificationStore()
               notificationStore.showNotification({
                 type: 'success',

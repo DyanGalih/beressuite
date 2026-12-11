@@ -44,7 +44,7 @@ export default [
   {
     path: '/:company/customer',
     component: LayoutBasic,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, customerPortal: true },
     children: [
       {
         path: 'dashboard',

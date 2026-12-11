@@ -6,7 +6,6 @@
 .idea/
 .DS_Store/
 docker-compose.*
-docker-compose/
 LICENSE
 nginx.conf
 yarn.lock
@@ -24,6 +23,7 @@ tests/
 !.env.example
 
 # Stateful and temporary storage
+storage/app/database_created
 storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*

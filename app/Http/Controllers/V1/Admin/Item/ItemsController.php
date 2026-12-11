@@ -77,6 +77,7 @@ class ItemsController extends Controller
 
         $data = ItemData::fromRequest($request);
         $item = (new CreateItem())($data, $request->header('company'), $request->user()->id);
+        $item->loadMissing(['unit', 'company', 'taxes.taxType', 'currency']);
 
         return new ItemResource($item);
     }
@@ -87,6 +88,7 @@ class ItemsController extends Controller
     public function show(Item $item): ItemResource
     {
         $this->authorize('view', $item);
+        $item->loadMissing(['unit', 'company', 'taxes.taxType', 'currency']);
 
         return new ItemResource($item);
     }
@@ -100,6 +102,7 @@ class ItemsController extends Controller
 
         $data = ItemData::fromRequest($request);
         $item = (new UpdateItem())($item, $data, $request->header('company'));
+        $item->loadMissing(['unit', 'company', 'taxes.taxType', 'currency']);
 
         return new ItemResource($item);
     }

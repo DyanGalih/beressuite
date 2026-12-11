@@ -1,6 +1,6 @@
 import { handleError } from '@/scripts/customer/helpers/error-handling'
 import { useUserStore } from './user'
-const { defineStore } = window.pinia
+import { defineStore } from 'pinia'
 import axios from 'axios'
 export const useGlobalStore = defineStore('CustomerPortalGlobalStore', {
   state: () => ({

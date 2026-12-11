@@ -183,25 +183,29 @@ export const useExpenseStore = (useWindow = false) => {
         formData.append('_method', 'PUT')
         formData.append('is_attachment_receipt_removed', isAttachmentReceiptRemoved)
 
-        return new Promise((resolve) => {
-          axios.post(`/api/v1/expenses/${id}`, formData).then((response) => {
-            let pos = this.expenses.findIndex(
-              (expense) => expense.id === response.data.id
+        return axios
+          .post(`/api/v1/expenses/${id}`, formData)
+          .then((response) => {
+            const updatedExpense = response.data.data || response.data
+            const pos = this.expenses.findIndex(
+              (expense) => expense.id === updatedExpense.id
             )
 
-            this.expenses[pos] = data.expense
+            if (pos !== -1) {
+              this.expenses[pos] = updatedExpense
+            }
 
             notificationStore.showNotification({
               type: 'success',
               message: global.t('expenses.updated_message'),
             })
 
-            resolve(response)
+            return response
           })
-        }).catch((err) => {
-          handleError(err)
-          reject(err)
-        })
+          .catch((err) => {
+            handleError(err)
+            throw err
+          })
       },
 
       setSelectAllState(data) {
@@ -230,15 +234,17 @@ export const useExpenseStore = (useWindow = false) => {
 
       deleteExpense(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/expenses/delete`, id)
+            .post(`/api/v1/expenses/delete`, { ids })
             .then((response) => {
-              let index = this.expenses.findIndex(
-                (expense) => expense.id === id
+              this.expenses = this.expenses.filter(
+                (expense) => !ids.includes(expense.id)
               )
-              this.expenses.splice(index, 1)
 
               notificationStore.showNotification({
                 type: 'success',
@@ -255,17 +261,17 @@ export const useExpenseStore = (useWindow = false) => {
 
       deleteMultipleExpenses() {
         const notificationStore = useNotificationStore()
+        const ids = this.selectedExpenses.map((expense) =>
+          typeof expense === 'object' ? expense.id : expense
+        )
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/expenses/delete`, { ids: this.selectedExpenses })
+            .post(`/api/v1/expenses/delete`, { ids })
             .then((response) => {
-              this.selectedExpenses.forEach((expense) => {
-                let index = this.expenses.findIndex(
-                  (_expense) => _expense.id === expense.id
-                )
-                this.expenses.splice(index, 1)
-              })
+              this.expenses = this.expenses.filter(
+                (expense) => !ids.includes(expense.id)
+              )
               notificationStore.showNotification({
                 type: 'success',
                 message: global.t('expenses.deleted_message', 2),

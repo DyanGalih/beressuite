@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\EmailLog;
 use App\Models\Estimate;
 use App\Models\Invoice;
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\Sanctum;
@@ -73,8 +74,10 @@ test('rejects an invoice token on the estimate endpoint', function () {
 });
 
 test('get estimate via token loads custom fields and taxes without lazy loading violation under strict mode', function () {
+    $creator = User::find(1);
     $estimate = Estimate::factory()->create([
         'customer_id' => Auth::guard('customer')->id(),
+        'creator_id' => $creator->id,
     ]);
 
     $item = \App\Models\EstimateItem::factory()->create([
@@ -105,6 +108,7 @@ test('get estimate via token loads custom fields and taxes without lazy loading 
     $response = getJson("/customer/estimates/{$emailLog->token}");
     $response->assertOk();
     expect($response->json('data.items.0.fields'))->not->toBeNull();
+    expect($response->json('data.creator.id'))->toBe($creator->id);
 });
 
 test('customer estimate mark as accepted', function () {

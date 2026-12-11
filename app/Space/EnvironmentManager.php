@@ -39,7 +39,7 @@ class EnvironmentManager
             'DB_CONNECTION='.$request->database_connection."\n";
 
         if ($request->has('database_username') && $request->has('database_password')) {
-            if (env('DB_USERNAME') && env('DB_HOST')) {
+            if (config('database.connections.'.config('database.default').'.username') && config('database.connections.'.config('database.default').'.host')) {
                 $oldDatabaseData = $oldDatabaseData.
                     'DB_HOST='.config('database.connections.'.config('database.default').'.host')."\n".
                     'DB_PORT='.config('database.connections.'.config('database.default').'.port')."\n".
@@ -58,7 +58,7 @@ class EnvironmentManager
                 'DB_USERNAME='.$request->database_username."\n".
                 'DB_PASSWORD="'.$request->database_password."\"\n\n";
         } else {
-            if (env('DB_USERNAME') && env('DB_HOST')) {
+            if (config('database.connections.'.config('database.default').'.username') && config('database.connections.'.config('database.default').'.host')) {
                 $oldDatabaseData = $oldDatabaseData.
                     'DB_HOST='.config('database.connections.'.config('database.default').'.host')."\n".
                     'DB_PORT='.config('database.connections.'.config('database.default').'.port')."\n".
@@ -102,7 +102,7 @@ class EnvironmentManager
             ));
 
             file_put_contents($this->envPath, str_replace(
-                'SANCTUM_STATEFUL_DOMAINS='.env('SANCTUM_STATEFUL_DOMAINS'),
+                'SANCTUM_STATEFUL_DOMAINS='.config('sanctum.stateful_domains'),
                 'SANCTUM_STATEFUL_DOMAINS='.$request->app_domain,
                 file_get_contents($this->envPath)
             ));
@@ -260,7 +260,7 @@ class EnvironmentManager
         $oldMailData = "";
         $newMailData = "";
 
-        if (env('MAIL_FROM_ADDRESS') !== null && env('MAIL_FROM_NAME') !== null) {
+        if (config('mail.from.configured')) {
             $mailFromCredential =
                 'MAIL_FROM_ADDRESS='.config('mail.from.address')."\n".
                 'MAIL_FROM_NAME="'.config('mail.from.name')."\"\n\n";
@@ -315,7 +315,7 @@ class EnvironmentManager
                     'MAILGUN_SECRET='.$request->mail_mailgun_secret."\n".
                     'MAILGUN_ENDPOINT='.$request->mail_mailgun_endpoint."\n";
 
-                if (env('MAILGUN_DOMAIN') !== null && env('MAILGUN_SECRET') !== null && env('MAILGUN_ENDPOINT') !== null) {
+                if (config('services.mailgun.domain') !== null && config('services.mailgun.secret') !== null && config('services.mailgun.endpoint') !== null) {
                     $extraOldMailData =
                         'MAILGUN_DOMAIN='.config('services.mailgun.domain')."\n".
                         'MAILGUN_SECRET='.config('services.mailgun.secret')."\n".
@@ -348,7 +348,7 @@ class EnvironmentManager
                     'SES_KEY='.$request->mail_ses_key."\n".
                     'SES_SECRET='.$request->mail_ses_secret."\n";
 
-                if (env('SES_KEY') !== null && env('SES_SECRET') !== null) {
+                if (config('services.ses.key') !== null && config('services.ses.secret') !== null) {
                     $extraOldMailData =
                         'SES_KEY='.config('services.ses.key')."\n".
                         'SES_SECRET='.config('services.ses.secret')."\n";
@@ -433,11 +433,14 @@ class EnvironmentManager
             if (! $diskData['old_disk_data']) {
                 file_put_contents($this->envPath, $diskData['new_disk_data'], FILE_APPEND);
             } else {
-                file_put_contents($this->envPath, str_replace(
-                    $diskData['old_disk_data'],
-                    $diskData['new_disk_data'],
-                    file_get_contents($this->envPath)
-                ));
+                $contents = file_get_contents($this->envPath);
+                $updated = str_replace($diskData['old_disk_data'], $diskData['new_disk_data'], $contents);
+
+                if ($updated === $contents && ! empty($diskData['old_disk_data_legacy'])) {
+                    $updated = str_replace($diskData['old_disk_data_legacy'], $diskData['new_disk_data'], $contents);
+                }
+
+                file_put_contents($this->envPath, $updated);
             }
         } catch (Exception $e) {
             return [
@@ -455,10 +458,11 @@ class EnvironmentManager
         $oldDefaultDriver = "";
         $defaultDriver = "";
         $oldDiskData = "";
+        $oldDiskDataLegacy = "";
         $newDiskData = "";
 
         if ($request->default_driver) {
-            if (env('FILESYSTEM_DRIVER') !== null) {
+            if (config('filesystems.default') !== null) {
                 $defaultDriver = "\n".'FILESYSTEM_DRIVER='.$request->default_driver."\n";
 
                 $oldDefaultDriver =
@@ -471,7 +475,7 @@ class EnvironmentManager
 
         switch ($request->selected_driver) {
             case 's3':
-                if (env('AWS_KEY') !== null) {
+                if (config('filesystems.disks.s3.key') !== null) {
                     $oldDiskData = "\n".
                         'AWS_KEY='.config('filesystems.disks.s3.key')."\n".
                         'AWS_SECRET="'.config('filesystems.disks.s3.secret')."\"\n".
@@ -490,14 +494,22 @@ class EnvironmentManager
                 break;
 
             case 'doSpaces':
-                if (env('DO_SPACES_KEY') !== null) {
+                if (config('filesystems.disks.doSpaces.key') !== null) {
                     $oldDiskData = "\n".
                         'DO_SPACES_KEY='.config('filesystems.disks.doSpaces.key')."\n".
                         'DO_SPACES_SECRET="'.config('filesystems.disks.doSpaces.secret')."\"\n".
                         'DO_SPACES_REGION='.config('filesystems.disks.doSpaces.region')."\n".
                         'DO_SPACES_BUCKET='.config('filesystems.disks.doSpaces.bucket')."\n".
-                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n";
+                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n".
                     'DO_SPACES_ROOT='.config('filesystems.disks.doSpaces.root')."\n";
+
+                    // Blocks written before the root-line fix end at the endpoint.
+                    $oldDiskDataLegacy = "\n".
+                        'DO_SPACES_KEY='.config('filesystems.disks.doSpaces.key')."\n".
+                        'DO_SPACES_SECRET="'.config('filesystems.disks.doSpaces.secret')."\"\n".
+                        'DO_SPACES_REGION='.config('filesystems.disks.doSpaces.region')."\n".
+                        'DO_SPACES_BUCKET='.config('filesystems.disks.doSpaces.bucket')."\n".
+                        'DO_SPACES_ENDPOINT='.config('filesystems.disks.doSpaces.endpoint')."\n";
                 }
 
                 $newDiskData = "\n".
@@ -505,13 +517,13 @@ class EnvironmentManager
                     'DO_SPACES_SECRET="'.$request->do_spaces_secret."\"\n".
                     'DO_SPACES_REGION='.$request->do_spaces_region."\n".
                     'DO_SPACES_BUCKET='.$request->do_spaces_bucket."\n".
-                    'DO_SPACES_ENDPOINT='.$request->do_spaces_endpoint."\n";
+                    'DO_SPACES_ENDPOINT='.$request->do_spaces_endpoint."\n".
                 'DO_SPACES_ROOT='.$request->do_spaces_root."\n\n";
 
                 break;
 
             case 'dropbox':
-                if (env('DROPBOX_TOKEN') !== null) {
+                if (config('filesystems.disks.dropbox.token') !== null) {
                     $oldDiskData = "\n".
                         'DROPBOX_TOKEN='.config('filesystems.disks.dropbox.token')."\n".
                         'DROPBOX_KEY='.config('filesystems.disks.dropbox.key')."\n".
@@ -532,6 +544,7 @@ class EnvironmentManager
 
         return [
             'old_disk_data' => $oldDiskData,
+            'old_disk_data_legacy' => $oldDiskDataLegacy,
             'new_disk_data' => $newDiskData,
             'default_driver' => $defaultDriver,
             'old_default_driver' => $oldDefaultDriver,
@@ -547,7 +560,7 @@ class EnvironmentManager
     {
         try {
             file_put_contents($this->envPath, str_replace(
-                'SANCTUM_STATEFUL_DOMAINS='.env('SANCTUM_STATEFUL_DOMAINS'),
+                'SANCTUM_STATEFUL_DOMAINS='.config('sanctum.stateful_domains'),
                 'SANCTUM_STATEFUL_DOMAINS='.$request->app_domain,
                 file_get_contents($this->envPath)
             ));

@@ -318,7 +318,7 @@ test('send invoice to customer', function () {
     $data = [
         'from' => 'john@example.com',
         'to' => 'doe@example.com',
-        'subject' => 'email subject',
+        'subject' => 'A & B',
         'body' => 'email body',
     ];
 
@@ -333,7 +333,10 @@ test('send invoice to customer', function () {
     $invoice2 = Invoice::find($invoices->id);
 
     $this->assertEquals($invoice2->status, Invoice::STATUS_SENT);
-    Mail::assertSent(SendInvoiceMail::class);
+    Mail::assertSent(
+        SendInvoiceMail::class,
+        fn (SendInvoiceMail $mail): bool => $mail->data['subject'] === 'A & B'
+    );
 });
 
 test('invoice mark as paid', function () {

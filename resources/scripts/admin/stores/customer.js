@@ -180,14 +180,16 @@ export const useCustomerStore = (useWindow = false) => {
 
       deleteCustomer(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/customers/delete`, id)
+            .post(`/api/v1/customers/delete`, { ids })
             .then((response) => {
-              let index = this.customers.findIndex(
-                (customer) => customer.id === id
+              this.customers = this.customers.filter(
+                (customer) => !ids.includes(customer.id)
               )
-              this.customers.splice(index, 1)
               notificationStore.showNotification({
                 type: 'success',
                 message: global.t('customers.deleted_message', 1),
@@ -203,17 +205,17 @@ export const useCustomerStore = (useWindow = false) => {
 
       deleteMultipleCustomers() {
         const notificationStore = useNotificationStore()
+        const ids = this.selectedCustomers.map((customer) =>
+          typeof customer === 'object' ? customer.id : customer
+        )
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/customers/delete`, { ids: this.selectedCustomers })
+            .post(`/api/v1/customers/delete`, { ids })
             .then((response) => {
-              this.selectedCustomers.forEach((customer) => {
-                let index = this.customers.findIndex(
-                  (_customer) => _customer.id === customer.id
-                )
-                this.customers.splice(index, 1)
-              })
+              this.customers = this.customers.filter(
+                (customer) => !ids.includes(customer.id)
+              )
 
               notificationStore.showNotification({
                 type: 'success',
