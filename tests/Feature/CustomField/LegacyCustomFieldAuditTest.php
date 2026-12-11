@@ -1,0 +1,107 @@
+<?php
+
+use App\Models\Company;
+use App\Models\Customer;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
+use App\Models\Invoice;
+use Illuminate\Support\Facades\Artisan;
+use Laravel\Sanctum\Sanctum;
+
+beforeEach(function () {
+    Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
+    Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
+
+    $user = \App\Models\User::find(1);
+    $this->company = $user->companies()->first();
+    $this->withHeaders(['company' => $this->company->id]);
+    Sanctum::actingAs($user, ['*']);
+});
+
+function poisonedFixture(object $test): array
+{
+    $otherCompany = Company::create(['name' => 'Legacy Other Company']);
+    $customer = Customer::factory()->create(['company_id' => $otherCompany->id]);
+    $invoice = Invoice::factory()->create([
+        'company_id' => $otherCompany->id,
+        'customer_id' => $customer->id,
+    ]);
+
+    $foreignField = CustomField::factory()->create([
+        'company_id' => $test->company->id,
+        'model_type' => 'Invoice',
+        'type' => 'Text',
+        'name' => 'PO Number',
+        'label' => 'PO Number',
+    ]);
+    $cleanField = CustomField::factory()->create([
+        'company_id' => $otherCompany->id,
+        'model_type' => 'Invoice',
+        'type' => 'Text',
+        'name' => 'Reference',
+        'label' => 'Reference',
+    ]);
+
+    $poisoned = CustomFieldValue::create([
+        'custom_field_valuable_type' => $invoice->getMorphClass(),
+        'custom_field_valuable_id' => $invoice->id,
+        'type' => 'Text',
+        'custom_field_id' => $foreignField->id,
+        'company_id' => $foreignField->company_id,
+        'string_answer' => 'legacy value',
+    ]);
+    $clean = CustomFieldValue::create([
+        'custom_field_valuable_type' => $invoice->getMorphClass(),
+        'custom_field_valuable_id' => $invoice->id,
+        'type' => 'Text',
+        'custom_field_id' => $cleanField->id,
+        'company_id' => $cleanField->company_id,
+        'string_answer' => 'clean value',
+    ]);
+
+    return [$otherCompany, $invoice, $foreignField, $cleanField, $poisoned, $clean];
+}
+
+test('audit reports only poisoned values and makes no changes', function () {
+    [, , , , $poisoned, $clean] = poisonedFixture($this);
+
+    Artisan::call('custom-fields:audit-legacy');
+    $output = Artisan::output();
+
+    expect($output)->toContain((string) $poisoned->id)
+        ->toContain('1 poisoned row')
+        ->not->toContain('Value '.$clean->id)
+        ->and(CustomFieldValue::find($poisoned->id))->not->toBeNull();
+});
+
+test('repair remaps a poisoned row to the owning company field and unblocks the guard', function () {
+    [$otherCompany, $invoice, , , $poisoned] = poisonedFixture($this);
+    $replacement = CustomField::factory()->create([
+        'company_id' => $otherCompany->id,
+        'model_type' => 'Invoice',
+        'type' => 'Text',
+        'name' => 'PO Number',
+        'label' => 'PO Number',
+    ]);
+
+    Artisan::call('custom-fields:audit-legacy', ['--repair' => true, '--force' => true]);
+
+    $poisoned->refresh();
+
+    expect((int) $poisoned->custom_field_id)->toBe((int) $replacement->id)
+        ->and((int) $poisoned->company_id)->toBe((int) $otherCompany->id)
+        ->and(CustomField::whereCompany($otherCompany->id)->find($poisoned->custom_field_id))->not->toBeNull();
+
+    $invoice->addCustomFields([['id' => $poisoned->custom_field_id, 'value' => 'replayed']]);
+
+    expect($invoice->fresh()->fields()->where('custom_field_id', $replacement->id)->exists())->toBeTrue();
+});
+
+test('delete removes only reported rows', function () {
+    [, , , , $poisoned, $clean] = poisonedFixture($this);
+
+    Artisan::call('custom-fields:audit-legacy', ['--delete' => true, '--force' => true]);
+
+    expect(CustomFieldValue::find($poisoned->id))->toBeNull()
+        ->and(CustomFieldValue::find($clean->id))->not->toBeNull();
+});
