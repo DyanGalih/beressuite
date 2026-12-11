@@ -41,7 +41,7 @@ class AddNewCompanySettings extends Migration
                     'payment_number_format' => "{{SERIES:{$oldSettings['payment_prefix']}}}{{DELIMITER:-}}{{SEQUENCE:{$oldSettings['payment_number_length']}}}",
                 ];
 
-                CompanySetting::whereIn('option', $settingsToRemove)->delete();
+                CompanySetting::where('company_id', $company->id)->whereIn('option', $settingsToRemove)->delete();
 
                 CompanySetting::setSettings($settings, $company->id);
             });

@@ -118,7 +118,7 @@ class FileDisk extends Model
         }
 
         $disks = config('filesystems.disks');
-        $name = env('DYNAMIC_DISK_PREFIX', 'temp_').$this->driver;
+        $name = config('filesystems.dynamic_disk_prefix', 'temp_').$this->driver;
         Storage::forgetDisk($name);
         config(['filesystems.disks.'.$name => $options]);
 
