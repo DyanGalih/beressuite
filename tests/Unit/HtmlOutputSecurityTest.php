@@ -52,6 +52,15 @@ test('html sanitizer preserves h1 and h2 headings without attributes', function 
         ->not->toContain('class=');
 });
 
+test('html sanitizer preserves code block structure and whitespace', function () {
+    $html = HtmlSanitizer::sanitize('<pre class="x"><code>Account: 123'."\n".'Reference: 456</code></pre>');
+
+    expect($html)
+        ->toContain('<pre><code>')
+        ->toContain("Account: 123\nReference: 456")
+        ->not->toContain('class=');
+});
+
 test('base64 mime validates decoded bytes rather than encoded length', function () {
     $rule = new Base64Mime(['gif']);
     $valid = json_encode([
