@@ -137,3 +137,12 @@ test('updated category response keeps its expense total', function () {
 
     expect((float) $response->json('data.amount'))->toBe(100.0);
 });
+
+test('user detail keeps company roles for the role selector', function () {
+    $user = User::find(1);
+    $response = getJson("api/v1/users/{$user->id}")->assertOk();
+    $companies = $response->json('data.companies');
+
+    expect($companies)->not->toBeEmpty()
+        ->and($companies[0]['roles'])->not->toBeEmpty();
+});

@@ -28,7 +28,7 @@ class UsersController extends Controller
         $users = User::whereCompany($companyId)
             ->applyFilters($request->all())
             ->where('id', '<>', $user->id)
-            ->with('companies.address.country')
+            ->with(['companies.address.country', 'companies.roles'])
             ->latest()
             ->paginate($limit);
 
@@ -51,7 +51,7 @@ class UsersController extends Controller
             $request->header('company')
         );
 
-        $user->load('companies.address.country');
+        $user->load(['companies.address.country', 'companies.roles']);
 
         return new UserResource($user);
     }
@@ -63,7 +63,7 @@ class UsersController extends Controller
     {
         $this->authorize('view', $user);
 
-        $user->load('companies.address.country');
+        $user->load(['companies.address.country', 'companies.roles']);
 
         return new UserResource($user);
     }
@@ -77,7 +77,7 @@ class UsersController extends Controller
 
         $user->updateFromPayload($request->getUserPayload(), $request->getCompaniesPayload());
 
-        $user->load('companies.address.country');
+        $user->load(['companies.address.country', 'companies.roles']);
 
         return new UserResource($user);
     }
