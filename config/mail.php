@@ -58,6 +58,7 @@ return [
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'dyan.galih@gmail.com'),
         'name' => env('MAIL_FROM_NAME', 'BeresSuite'),
+        'configured' => env('MAIL_FROM_ADDRESS') !== null && env('MAIL_FROM_NAME') !== null,
     ],
 
     /*
