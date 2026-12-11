@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\EmailLog;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PaymentMethod;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\Sanctum;
@@ -104,6 +105,27 @@ test('get customer payment methods with multiple methods loads without lazy load
     if (count($response->json('data')) > 0) {
         expect($response->json('data.0.company'))->not->toBeNull();
     }
+});
+
+test('customer payment method search reaches methods beyond the first page', function () {
+    $customer = Auth::guard('customer')->user();
+    PaymentMethod::factory()->count(100)->create([
+        'company_id' => $customer->company_id,
+        'type' => PaymentMethod::TYPE_GENERAL,
+    ]);
+    $target = PaymentMethod::factory()->create([
+        'company_id' => $customer->company_id,
+        'type' => PaymentMethod::TYPE_GENERAL,
+        'name' => 'Older payment method',
+    ]);
+
+    $response = getJson(
+        "api/v1/{$customer->company->slug}/customer/payment-method?search=Older%20payment&limit=100"
+    );
+
+    $response->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $target->id);
 });
 
 test('get customer payment', function () {

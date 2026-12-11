@@ -16,6 +16,8 @@ class SearchController extends Controller
      */
     public function __invoke(Request $request)
     {
+        $this->authorize('viewAny', Customer::class);
+
         $user = $request->user();
 
         $customers = Customer::applyFilters($request->only(['search']))

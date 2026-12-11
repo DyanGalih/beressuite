@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import Ls from '@/scripts/services/ls.js'
 
 export const useExchangeRateStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -175,23 +176,49 @@ export const useExchangeRateStore = (useWindow = false) => {
             })
         })
       },
-      fetchBulkCurrencies() {
-        return new Promise((resolve, reject) => {
-          axios
-            .get('/api/v1/currencies/used')
-            .then((response) => {
-              this.bulkCurrencies = response.data.currencies.map((_m) => {
-                _m.exchange_rate = null
-                return _m
-              })
+      async fetchBulkCurrencies() {
+        try {
+          const initialCompany = Ls.get('selectedCompany')
+          const ensureSameCompany = () => {
+            if (Ls.get('selectedCompany') !== initialCompany) {
+              const error = new Error('Selected company changed during pagination')
+              error.isCompanyChanged = true
+              throw error
+            }
+          }
 
-              resolve(response)
+          const firstResponse = await axios.get('/api/v1/currencies/used', {
+            params: { page: 1 },
+          })
+          ensureSameCompany()
+          const currencies = [...(firstResponse.data?.currencies ?? [])]
+          const lastPage = firstResponse.data?.meta?.last_page ?? 1
+
+          for (let page = 2; page <= lastPage; page += 1) {
+            ensureSameCompany()
+            const pageResponse = await axios.get('/api/v1/currencies/used', {
+              params: { page },
             })
-            .catch((err) => {
-              handleError(err)
-              reject(err)
-            })
-        })
+            ensureSameCompany()
+            currencies.push(...(pageResponse.data?.currencies ?? []))
+          }
+
+          this.bulkCurrencies = currencies.map((_m) => ({
+            ..._m,
+            exchange_rate: null,
+          }))
+
+          return {
+            ...firstResponse,
+            data: {
+              ...firstResponse.data,
+              currencies,
+            },
+          }
+        } catch (err) {
+          handleError(err)
+          throw err
+        }
       },
       updateBulkExchangeRate(data) {
         return new Promise((resolve, reject) => {

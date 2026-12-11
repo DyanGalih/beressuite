@@ -77,9 +77,8 @@ class CustomField extends Model
 
     public function scopePaginateData($query, $limit)
     {
-        if ($limit == 'all') {
-            return $query->get();
-        }
+        $limit = $limit === 'all' ? 100 : filter_var($limit, FILTER_VALIDATE_INT);
+        $limit = $limit !== false && $limit > 0 ? min($limit, 100) : 10;
 
         return $query->paginate($limit);
     }

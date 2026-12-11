@@ -22,11 +22,12 @@
         <template #actions>
           <BaseButton
             v-if="isEdit && expenseStore.currentExpense.attachment_receipt_url"
-            :href="receiptDownloadUrl"
-            tag="a"
             variant="primary-outline"
             type="button"
             class="mr-2"
+            :loading="isDownloadingReceipt"
+            :disabled="isDownloadingReceipt"
+            @click="downloadReceipt"
           >
             <template #left="slotProps">
               <BaseIcon name="DownloadIcon" :class="slotProps.class" />
@@ -344,6 +345,7 @@ const notificationStore = useNotificationStore()
 
 let isSaving = ref(false)
 let isFetchingInitialData = ref(false)
+let isDownloadingReceipt = ref(false)
 const expenseValidationScope = 'newExpense'
 const isAttachmentReceiptRemoved = ref(false)
 
@@ -412,6 +414,39 @@ const pageTitle = computed(() =>
 const receiptDownloadUrl = computed(() =>
   isEdit.value ? `/reports/expenses/${route.params.id}/download-receipt` : ''
 )
+
+async function downloadReceipt() {
+  if (!receiptDownloadUrl.value || isDownloadingReceipt.value) {
+    return
+  }
+
+  isDownloadingReceipt.value = true
+
+  try {
+    const response = await window.axios.get(receiptDownloadUrl.value, {
+      responseType: 'blob',
+    })
+    const url = window.URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    const filename = response.headers['content-disposition']?.match(
+      /filename="?([^"]+)"?/
+    )?.[1]
+
+    link.href = url
+    link.download = filename || `receipt-${route.params.id}`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+  } catch {
+    notificationStore.showNotification({
+      type: 'error',
+      message: t('validation.something_went_wrong'),
+    })
+  } finally {
+    isDownloadingReceipt.value = false
+  }
+}
 
 expenseStore.resetCurrentExpenseData()
 customFieldStore.resetCustomFields()

@@ -32,6 +32,109 @@ async function sourceFiles(directory) {
 const scripts = await sourceFiles('resources/scripts')
 const source = (await Promise.all(scripts.map(read))).join('\n')
 
+const rolesSettings = await read(
+  'resources/scripts/admin/views/settings/RolesSettings.vue'
+)
+assert.match(
+  rolesSettings,
+  /orderBy: sort\.order \|\| 'desc',\s*page,\s*company_id:/s,
+  'roles settings must pass the current page to the roles endpoint'
+)
+assert.match(
+  rolesSettings,
+  /pagination:\s*\{\s*totalPages:/s,
+  'roles settings must expose API pagination metadata to BaseTable'
+)
+
+const usersStore = await read('resources/scripts/admin/stores/users.js')
+assert.match(
+  usersStore,
+  /get\(`\/api\/v1\/roles`,\s*\{\s*params:\s*\{\s*limit:\s*100\s*\}\s*\}\)/s,
+  'user role selection must request the bounded role set'
+)
+
+const expenseCreate = await read(
+  'resources/scripts/admin/views/expenses/Create.vue'
+)
+assert.doesNotMatch(
+  expenseCreate,
+  /:href="receiptDownloadUrl"/,
+  'receipt downloads must not bypass authenticated request headers'
+)
+assert.match(
+  expenseCreate,
+  /window\.axios\.get\(receiptDownloadUrl\.value,\s*\{\s*responseType: 'blob'/s,
+  'receipt downloads must use the authenticated Axios client'
+)
+assert.match(
+  expenseCreate,
+  /catch\s*\{\s*notificationStore\.showNotification/s,
+  'receipt download failures must notify the user'
+)
+
+const expenseStore = await read('resources/scripts/admin/stores/expense.js')
+assert.doesNotMatch(
+  expenseStore,
+  /\{\s*image:\s*`\/reports\/expenses\/\$\{id\}\/receipt/,
+  'receipt previews must not bypass authenticated request headers'
+)
+assert.match(
+  expenseStore,
+  /get\([\s\S]*\/reports\/expenses\/\$\{id\}\/receipt[\s\S]*responseType: 'blob'/s,
+  'receipt previews must use authenticated blob requests'
+)
+assert.match(
+  rolesSettings,
+  /const currentPage = Math\.min\(page, response\.data\.meta\.last_page/s,
+  'roles settings must reload the last valid page after deletion'
+)
+
+const fetchAllPages = await read(
+  'resources/scripts/helpers/fetch-all-pages.js'
+)
+assert.match(
+  fetchAllPages,
+  /limit: 100[\s\S]*page: 1[\s\S]*last_page/s,
+  'complete-list requests must use bounded pages until the API is exhausted'
+)
+assert.match(
+  fetchAllPages,
+  /isCompanyChanged = true/,
+  'company-switch cancellation must be distinguishable from a network failure'
+)
+assert.match(
+  await read('resources/scripts/admin/stores/exchange-rate.js'),
+  /isCompanyChanged = true/,
+  'bulk currency pagination must mark company-switch cancellation'
+)
+assert.match(
+  await read('resources/scripts/helpers/error-handling.js'),
+  /err\?\.isCompanyChanged\)\s*return/,
+  'company-switch cancellation must not show the offline notification'
+)
+assert.match(
+  await read('resources/scripts/admin/stores/expense.js'),
+  /receiptUnchanged\(\)/,
+  'receipt preview loading must not overwrite an edit made while it was pending'
+)
+for (const file of [
+  'resources/scripts/admin/stores/category.js',
+  'resources/scripts/admin/stores/custom-field.js',
+  'resources/scripts/admin/stores/customer.js',
+  'resources/scripts/admin/stores/disk.js',
+  'resources/scripts/admin/stores/expense.js',
+  'resources/scripts/admin/stores/item.js',
+  'resources/scripts/admin/stores/payment.js',
+  'resources/scripts/admin/stores/tax-type.js',
+  'resources/scripts/admin/stores/invoice.js',
+]) {
+  assert.match(
+    await read(file),
+    /fetchAllPages/,
+    `${file} must preserve complete-list consumers across bounded pages`
+  )
+}
+
 const invoiceInformationCard = await read(
   'resources/scripts/components/InvoiceInformationCard.vue',
 )

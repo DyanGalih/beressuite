@@ -35,7 +35,7 @@ class PaymentMethodPolicy
      */
     public function create(User $user): bool
     {
-        return (bool) BouncerFacade::can('view-payment', Payment::class);
+        return (bool) BouncerFacade::can('create-payment', Payment::class);
     }
 
     /**
@@ -43,7 +43,7 @@ class PaymentMethodPolicy
      */
     public function update(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
+        return BouncerFacade::can('edit-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -51,7 +51,7 @@ class PaymentMethodPolicy
      */
     public function delete(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
+        return BouncerFacade::can('delete-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -59,7 +59,7 @@ class PaymentMethodPolicy
      */
     public function restore(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
+        return BouncerFacade::can('delete-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 
     /**
@@ -67,6 +67,6 @@ class PaymentMethodPolicy
      */
     public function forceDelete(User $user, PaymentMethod $paymentMethod): bool
     {
-        return BouncerFacade::can('view-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
+        return BouncerFacade::can('delete-payment', Payment::class) && $this->withinActiveCompany($user, $paymentMethod);
     }
 }

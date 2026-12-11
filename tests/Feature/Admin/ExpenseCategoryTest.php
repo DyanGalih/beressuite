@@ -4,6 +4,7 @@ use App\Http\Controllers\V1\Admin\Expense\ExpenseCategoriesController;
 use App\Http\Requests\ExpenseCategoryRequest;
 use App\Models\ExpenseCategory;
 use App\Models\User;
+use App\Policies\ExpenseCategoryPolicy;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
 
@@ -91,4 +92,36 @@ test('delete category', function () {
         ]);
 
     $this->assertModelMissing($category);
+});
+
+test('view-only users cannot create expense categories', function () {
+    $owner = User::find(1);
+    $company = $owner->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+
+    Sanctum::actingAs($user, ['*']);
+
+    postJson('api/v1/categories', [
+        'name' => 'Read-only category',
+        'description' => 'must be rejected',
+    ])->assertForbidden();
+});
+
+test('view-only users cannot mutate expense categories through any policy write method', function () {
+    $owner = User::find(1);
+    $company = $owner->companies()->first();
+    $user = User::factory()->create(['role' => 'user']);
+    $user->companies()->attach($company->id);
+    $category = ExpenseCategory::factory()->create(['company_id' => $company->id]);
+
+    Sanctum::actingAs($user, ['*']);
+    $this->withHeaders(['company' => $company->id]);
+    $policy = new ExpenseCategoryPolicy();
+
+    expect($policy->create($user))->toBeFalse()
+        ->and($policy->update($user, $category))->toBeFalse()
+        ->and($policy->delete($user, $category))->toBeFalse()
+        ->and($policy->restore($user, $category))->toBeFalse()
+        ->and($policy->forceDelete($user, $category))->toBeFalse();
 });

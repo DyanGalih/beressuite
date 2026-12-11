@@ -31,9 +31,19 @@ class GetAllUsedCurrenciesController extends Controller
         $payments = Payment::whereCompany($companyId)->whereNull('exchange_rate')->pluck('currency_id')->toArray();
 
         $currencies = array_merge($invoices, $taxes, $estimates, $payments);
+        $limit = max(1, min((int) $request->input('limit', 100), 100));
+        $paginator = Currency::whereIn('id', $currencies)
+            ->orderBy('id')
+            ->paginate($limit);
 
         return response()->json([
-            'currencies' => Currency::whereIn('id', $currencies)->get()
+            'currencies' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
         ]);
     }
 }

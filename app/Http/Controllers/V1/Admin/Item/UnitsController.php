@@ -24,6 +24,7 @@ class UnitsController extends Controller
         $units = Unit::applyFilters($request->all())
             ->whereCompany($request->header('company'))
             ->latest()
+            ->orderByDesc('id')
             ->paginateData($limit);
 
         return UnitResource::collection($units);

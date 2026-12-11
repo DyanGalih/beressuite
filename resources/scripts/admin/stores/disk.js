@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useDiskStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -73,8 +74,12 @@ export const useDiskStore = (useWindow = false) => {
 
       fetchDisks(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/disks`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/disks`, params)
+              : axios.get(`/api/v1/disks`, { params })
+
+          request
             .then((response) => {
               this.disks = response.data.data
               resolve(response)

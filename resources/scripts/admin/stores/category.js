@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useCategoryStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -26,8 +27,12 @@ export const useCategoryStore = (useWindow = false) => {
     actions: {
       fetchCategories(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/categories`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/categories`, params)
+              : axios.get(`/api/v1/categories`, { params })
+
+          request
             .then((response) => {
               this.categories = response.data.data
               resolve(response)

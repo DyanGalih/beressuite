@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useItemStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -275,8 +276,12 @@ export const useItemStore = (useWindow = false) => {
 
       fetchItemUnits(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/units`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/units`, params)
+              : axios.get(`/api/v1/units`, { params })
+
+          request
             .then((response) => {
               this.itemUnits = response.data.data
               resolve(response)

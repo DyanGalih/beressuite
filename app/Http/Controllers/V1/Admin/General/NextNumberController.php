@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\SerialNumberFormatter;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,6 +21,7 @@ class NextNumberController extends Controller
     {
         $key = $request->key;
         $nextNumber = null;
+
         $serial = (new SerialNumberFormatter())
             ->setCompany($request->header('company'))
             ->setCustomer($request->userId);
@@ -27,6 +29,7 @@ class NextNumberController extends Controller
         try {
             switch ($key) {
                 case 'invoice':
+                    $this->authorize('create', Invoice::class);
                     $nextNumber = $serial->setModel($invoice)
                         ->setModelObject($request->model_id)
                         ->getNextNumber($request->input('format'));
@@ -34,6 +37,7 @@ class NextNumberController extends Controller
                     break;
 
                 case 'estimate':
+                    $this->authorize('create', Estimate::class);
                     $nextNumber = $serial->setModel($estimate)
                         ->setModelObject($request->model_id)
                         ->getNextNumber($request->input('format'));
@@ -41,6 +45,7 @@ class NextNumberController extends Controller
                     break;
 
                 case 'payment':
+                    $this->authorize('create', Payment::class);
                     $nextNumber = $serial->setModel($payment)
                         ->setModelObject($request->model_id)
                         ->getNextNumber($request->input('format'));
@@ -50,6 +55,8 @@ class NextNumberController extends Controller
                 default:
                     return null;
             }
+        } catch (AuthorizationException $exception) {
+            throw $exception;
         } catch (Exception $exception) {
             return response()->json([
                 'success' => false,

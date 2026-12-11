@@ -6,6 +6,7 @@ import { useCompanyStore } from './company'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import paymentStub from '../stub/payment'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const usePaymentStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -327,8 +328,12 @@ export const usePaymentStore = (useWindow = false) => {
 
       fetchPaymentModes(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/payment-methods`, { params })
+          const request =
+            params?.limit === 'all'
+              ? fetchAllPages(`/api/v1/payment-methods`, params)
+              : axios.get(`/api/v1/payment-methods`, { params })
+
+          request
             .then((response) => {
               this.paymentModes = response.data.data
               resolve(response)

@@ -203,7 +203,7 @@ debouncedWatch(
 
 async function searchPayment(search) {
   let res = await paymentStore.fetchPaymentModes(
-    search,
+    { search, limit: 100 },
     globalStore.companySlug
   )
   return res.data.data

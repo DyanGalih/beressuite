@@ -81,7 +81,7 @@ export const useUsersStore = (useWindow = false) => {
       fetchRoles(state) {
         return new Promise((resolve, reject) => {
           axios
-            .get(`/api/v1/roles`)
+            .get(`/api/v1/roles`, { params: { limit: 100 } })
             .then((response) => {
               this.roles = response.data.data
               resolve(response)
