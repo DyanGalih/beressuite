@@ -14,7 +14,7 @@ class DeleteExpenses implements Action
     public function __invoke(array $ids, int|string $companyId): bool
     {
         return DB::transaction(function () use ($ids, $companyId): bool {
-            Expense::whereCompany($companyId)->whereIn('id', $ids)->delete();
+            Expense::whereCompany($companyId)->whereIn('id', $ids)->get()->each->delete();
 
             return true;
         });

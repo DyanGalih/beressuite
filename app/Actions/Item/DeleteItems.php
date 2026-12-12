@@ -14,7 +14,7 @@ class DeleteItems implements Action
     public function __invoke(array $ids, int|string $companyId): bool
     {
         return DB::transaction(function () use ($ids, $companyId): bool {
-            Item::whereCompany($companyId)->whereIn('id', $ids)->delete();
+            Item::whereCompany($companyId)->whereIn('id', $ids)->get()->each->delete();
 
             return true;
         });

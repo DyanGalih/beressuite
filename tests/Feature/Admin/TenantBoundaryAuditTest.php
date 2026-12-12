@@ -71,3 +71,30 @@ test('a company-pinned token cannot reach another company settings or roles', fu
     expect((new SettingsPolicy())->manageSettings($this->user))->toBeFalse()
         ->and((new RolePolicy())->viewAny($this->user))->toBeFalse();
 });
+
+test('scoped expense deletion still runs custom-field cleanup', function () {
+    $category = \App\Models\ExpenseCategory::factory()->create(['company_id' => $this->company->id]);
+    $expense = Expense::factory()->create([
+        'company_id' => $this->company->id,
+        'expense_category_id' => $category->id,
+    ]);
+    $field = \App\Models\CustomField::factory()->create([
+        'company_id' => $this->company->id,
+        'model_type' => 'Expense',
+        'type' => 'Text',
+        'name' => 'Expense Note',
+    ]);
+    $value = \App\Models\CustomFieldValue::create([
+        'custom_field_valuable_type' => $expense->getMorphClass(),
+        'custom_field_valuable_id' => $expense->id,
+        'type' => 'Text',
+        'custom_field_id' => $field->id,
+        'company_id' => $field->company_id,
+        'string_answer' => 'poisoned',
+    ]);
+
+    (new DeleteExpenses())([$expense->id], $this->company->id);
+
+    expect(Expense::find($expense->id))->toBeNull()
+        ->and(\App\Models\CustomFieldValue::find($value->id))->toBeNull();
+});
