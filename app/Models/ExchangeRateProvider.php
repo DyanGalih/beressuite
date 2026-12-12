@@ -22,7 +22,7 @@ class ExchangeRateProvider extends Model
         ];
     }
 
-    public function company()
+    public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Company::class);
     }

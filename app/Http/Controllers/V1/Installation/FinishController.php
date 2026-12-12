@@ -12,7 +12,7 @@ class FinishController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
         \Storage::disk('local')->put('database_created', 'database_created');
 

@@ -131,7 +131,7 @@ class ExpensesController extends Controller
     {
         $this->authorize('delete multiple expenses');
 
-        (new DeleteExpenses())($request->ids);
+        (new DeleteExpenses())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

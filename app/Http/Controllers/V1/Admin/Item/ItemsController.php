@@ -114,7 +114,7 @@ class ItemsController extends Controller
     {
         $this->authorize('delete multiple items');
 
-        (new DeleteItems())($request->ids);
+        (new DeleteItems())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

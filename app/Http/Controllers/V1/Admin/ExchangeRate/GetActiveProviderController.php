@@ -14,7 +14,7 @@ class GetActiveProviderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request, Currency $currency)
+    public function __invoke(Request $request, Currency $currency): \Illuminate\Http\JsonResponse
     {
         $this->authorize('viewAny', ExchangeRateProvider::class);
 

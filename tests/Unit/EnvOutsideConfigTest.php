@@ -10,7 +10,7 @@ test('no env() calls remain outside config files', function () {
             preg_match_all('/\benv\s*\(\s*[\'"]/', $file->getContents(), $matches, PREG_OFFSET_CAPTURE);
 
             return collect($matches[0])->map(function (array $match) use ($file) {
-                $line = substr_count(substr($file->getContents(), 0, $match[1]), "\n") + 1;
+                $line = substr_count(mb_strcut($file->getContents(), 0, $match[1]), "\n") + 1;
 
                 return $file->getRelativePathname().':'.$line;
             });
