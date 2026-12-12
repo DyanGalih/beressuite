@@ -12,7 +12,7 @@ class ShowReceiptController extends Controller
      *
      * @return  \Illuminate\Http\JsonResponse
      */
-    public function __invoke(Expense $expense): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function __invoke(Expense $expense): \Symfony\Component\HttpFoundation\BinaryFileResponse|\Illuminate\Http\JsonResponse
     {
         $this->authorize('view', $expense);
 

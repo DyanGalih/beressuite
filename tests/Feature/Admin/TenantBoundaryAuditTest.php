@@ -57,6 +57,11 @@ test('document DTOs do not read company id from request input', function () {
 
 test('a company-pinned token cannot reach another company settings or roles', function () {
     $other = Company::create(['name' => 'Pinned Token Other Co']);
+    $other->owner_id = $this->user->id;
+    $other->save();
+    $this->user->companies()->attach($other->id);
+    $this->user->unsetRelation('companies');
+
     $token = PersonalAccessToken::forceCreate([
         'name' => 'pinned',
         'tokenable_type' => User::class,
@@ -66,10 +71,14 @@ test('a company-pinned token cannot reach another company settings or roles', fu
         'company_id' => $this->company->id,
     ]);
     $this->user->withAccessToken($token);
-    request()->headers->set('company', $other->id);
 
+    request()->headers->set('company', $other->id);
     expect((new SettingsPolicy())->manageSettings($this->user))->toBeFalse()
         ->and((new RolePolicy())->viewAny($this->user))->toBeFalse();
+
+    request()->headers->set('company', $this->company->id);
+    expect((new SettingsPolicy())->manageSettings($this->user))->toBeTrue()
+        ->and((new RolePolicy())->viewAny($this->user))->toBeTrue();
 });
 
 test('scoped expense deletion still runs custom-field cleanup', function () {
