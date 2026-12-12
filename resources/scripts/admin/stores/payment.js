@@ -69,7 +69,7 @@ export const usePaymentStore = (useWindow = false) => {
           actions = [this.fetchPayment(recordId)]
         }
         Promise.all([
-          this.fetchPaymentModes({ limit: 'all' }),
+          this.fetchPaymentModes({ all: true }),
           ...actions,
         ])
           .then(async ([res1, res2]) => {
@@ -329,7 +329,7 @@ export const usePaymentStore = (useWindow = false) => {
       fetchPaymentModes(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/payment-methods`, params)
               : axios.get(`/api/v1/payment-methods`, { params })
 

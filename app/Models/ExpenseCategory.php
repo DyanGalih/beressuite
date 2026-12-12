@@ -20,7 +20,7 @@ class ExpenseCategory extends Model
      *
      * @var array
      */
-    protected $appends = ['amount', 'formattedCreatedAt'];
+    protected $appends = ['formattedCreatedAt'];
 
     public function expenses(): HasMany
     {
@@ -45,7 +45,7 @@ class ExpenseCategory extends Model
 
     public function getAmountAttribute()
     {
-        return $this->expenses()->sum('amount');
+        return (float) ($this->attributes['expenses_sum_amount'] ?? 0);
     }
 
     public function scopeWhereCompany(Builder $query, int|string $company): Builder

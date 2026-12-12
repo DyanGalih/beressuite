@@ -175,19 +175,28 @@ function scrollToInvoice() {
   }
 }
 
-function addScrollListener() {
-  invoiceListSection.value.addEventListener('scroll', (ev) => {
-    if (
-      ev.target.scrollTop > 0 &&
-      ev.target.scrollTop + ev.target.clientHeight >
-        ev.target.scrollHeight - 200
-    ) {
-      if (currentPageNumber.value < lastPageNumber.value) {
-        loadInvoices(++currentPageNumber.value, true)
-      }
-    }
-  })
+const handleScroll = (ev) => {
+        if (
+          ev.target.scrollTop > 0 &&
+          ev.target.scrollTop + ev.target.clientHeight >
+            ev.target.scrollHeight - 200
+        ) {
+          if (currentPageNumber.value < lastPageNumber.value) {
+            loadInvoices(++currentPageNumber.value, true)
+          }
+        }
 }
+
+function addScrollListener() {
+  const el = invoiceListSection.value
+  if (! el) return
+  el.removeEventListener('scroll', handleScroll)
+  el.addEventListener('scroll', handleScroll)
+}
+
+onUnmounted(() => {
+  invoiceListSection.value?.removeEventListener('scroll', handleScroll)
+})
 
 async function loadInvoice() {
   let response = await invoiceStore.fetchInvoice(route.params.id)

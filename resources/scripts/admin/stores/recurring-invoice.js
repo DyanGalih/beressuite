@@ -386,7 +386,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           invoiceStore.fetchInvoiceTemplates(),
-          taxTypeStore.fetchTaxTypes({ limit: 'all' }),
+          taxTypeStore.fetchTaxTypes({ all: true }),
           ...editActions,
         ])
           .then(async ([res1, res2, res3, res4, res5]) => {

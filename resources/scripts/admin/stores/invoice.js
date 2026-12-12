@@ -203,7 +203,7 @@ export const useInvoiceStore = (useWindow = false) => {
       fetchInvoices(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/invoices`, params)
               : axios.get(`/api/v1/invoices`, { params })
 
@@ -598,7 +598,7 @@ export const useInvoiceStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchInvoiceTemplates(),
-          taxTypeStore.fetchTaxTypes({ limit: 'all' }),
+          taxTypeStore.fetchTaxTypes({ all: true }),
           ...editActions,
         ])
           .then(async ([res1, res2, res3, res4, res5]) => {

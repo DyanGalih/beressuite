@@ -85,7 +85,7 @@ class CompaniesController extends Controller
 
     public function getUserCompanies(Request $request): AnonymousResourceCollection
     {
-        $companies = $request->user()->companies()->with('address.country')->get();
+        $companies = $request->user()->companies()->with(['address.country', 'roles'])->get();
 
         return CompanyResource::collection($companies);
     }

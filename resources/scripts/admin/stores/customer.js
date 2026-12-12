@@ -76,7 +76,7 @@ export const useCustomerStore = (useWindow = false) => {
       fetchCustomers(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/customers`, params)
               : axios.get(`/api/v1/customers`, { params })
 

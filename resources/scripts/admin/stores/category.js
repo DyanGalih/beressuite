@@ -28,7 +28,7 @@ export const useCategoryStore = (useWindow = false) => {
       fetchCategories(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/categories`, params)
               : axios.get(`/api/v1/categories`, { params })
 

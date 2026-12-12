@@ -11,6 +11,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CustomerStatsController extends Controller
 {
@@ -21,101 +22,73 @@ class CustomerStatsController extends Controller
     {
         $this->authorize('view', $customer);
 
-        $i = 0;
-        $months = [];
-        $invoiceTotals = [];
-        $expenseTotals = [];
-        $receiptTotals = [];
-        $netProfits = [];
-        $monthCounter = 0;
         $fiscalYear = CompanySetting::getSetting('fiscal_year', $request->header('company'));
         $startDate = Carbon::now();
-        $start = Carbon::now();
-        $end = Carbon::now();
         $terms = explode('-', $fiscalYear);
         $fiscalYearStartMonth = (int) $terms[0];
 
-        if ($fiscalYearStartMonth <= $start->month) {
+        if ($fiscalYearStartMonth <= $startDate->month) {
             $startDate->month($fiscalYearStartMonth)->startOfMonth();
-            $start->month($fiscalYearStartMonth)->startOfMonth();
-            $end->month($fiscalYearStartMonth)->endOfMonth();
         } else {
             $startDate->subYear()->month($fiscalYearStartMonth)->startOfMonth();
-            $start->subYear()->month($fiscalYearStartMonth)->startOfMonth();
-            $end->subYear()->month($fiscalYearStartMonth)->endOfMonth();
         }
 
         if ($request->has('previous_year')) {
             $startDate->subYear()->startOfMonth();
-            $start->subYear()->startOfMonth();
-            $end->subYear()->endOfMonth();
-        }
-        while ($monthCounter < 12) {
-            array_push(
-                $invoiceTotals,
-                Invoice::whereBetween(
-                    'invoice_date',
-                    [$start->format('Y-m-d'), $end->format('Y-m-d')]
-                )
-                    ->whereCompany($request->header('company'))
-                    ->whereCustomer($customer->id)
-                    ->sum('total') ?? 0
-            );
-            array_push(
-                $expenseTotals,
-                Expense::whereBetween(
-                    'expense_date',
-                    [$start->format('Y-m-d'), $end->format('Y-m-d')]
-                )
-                    ->whereCompany($request->header('company'))
-                    ->whereUser($customer->id)
-                    ->sum('amount') ?? 0
-            );
-            array_push(
-                $receiptTotals,
-                Payment::whereBetween(
-                    'payment_date',
-                    [$start->format('Y-m-d'), $end->format('Y-m-d')]
-                )
-                    ->whereCompany($request->header('company'))
-                    ->whereCustomer($customer->id)
-                    ->sum('amount') ?? 0
-            );
-            array_push(
-                $netProfits,
-                ($receiptTotals[$i] - $expenseTotals[$i])
-            );
-            $i++;
-            array_push($months, $start->format('M'));
-            $monthCounter++;
-            $end->startOfMonth();
-            $start->addMonth()->startOfMonth();
-            $end->addMonth()->endOfMonth();
         }
 
-        $start->subMonth()->endOfMonth();
+        $rangeStart = $startDate->copy()->startOfMonth();
+        $rangeEnd = $rangeStart->copy()->addMonths(11)->endOfMonth();
 
-        $salesTotal = Invoice::whereBetween(
-            'invoice_date',
-            [$startDate->format('Y-m-d'), $start->format('Y-m-d')]
-        )
+        $monthKeys = [];
+        $months = [];
+        $cursor = $rangeStart->copy();
+
+        for ($monthCounter = 0; $monthCounter < 12; $monthCounter++) {
+            $monthKeys[] = $cursor->format('Y-m');
+            $months[] = $cursor->format('M');
+            $cursor->addMonth();
+        }
+
+        $monthExpression = match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', %s)",
+            'pgsql' => "to_char(%s, 'YYYY-MM')",
+            default => "DATE_FORMAT(%s, '%Y-%m')",
+        };
+
+        $invoiceByMonth = Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
             ->whereCompany($request->header('company'))
             ->whereCustomer($customer->id)
-            ->sum('total');
-        $totalReceipts = Payment::whereBetween(
-            'payment_date',
-            [$startDate->format('Y-m-d'), $start->format('Y-m-d')]
-        )
-            ->whereCompany($request->header('company'))
-            ->whereCustomer($customer->id)
-            ->sum('amount');
-        $totalExpenses = Expense::whereBetween(
-            'expense_date',
-            [$startDate->format('Y-m-d'), $start->format('Y-m-d')]
-        )
+            ->selectRaw(str_replace('%s', 'invoice_date', $monthExpression).' as month, SUM(total) as total')
+            ->groupBy('month')
+            ->pluck('total', 'month');
+
+        $expenseByMonth = Expense::whereBetween('expense_date', [$rangeStart, $rangeEnd])
             ->whereCompany($request->header('company'))
             ->whereUser($customer->id)
-            ->sum('amount');
+            ->selectRaw(str_replace('%s', 'expense_date', $monthExpression).' as month, SUM(amount) as total')
+            ->groupBy('month')
+            ->pluck('total', 'month');
+
+        $receiptByMonth = Payment::whereBetween('payment_date', [$rangeStart, $rangeEnd])
+            ->whereCompany($request->header('company'))
+            ->whereCustomer($customer->id)
+            ->selectRaw(str_replace('%s', 'payment_date', $monthExpression).' as month, SUM(amount) as total')
+            ->groupBy('month')
+            ->pluck('total', 'month');
+
+        $invoiceTotals = array_map(static fn (string $key): float => (float) ($invoiceByMonth[$key] ?? 0), $monthKeys);
+        $expenseTotals = array_map(static fn (string $key): float => (float) ($expenseByMonth[$key] ?? 0), $monthKeys);
+        $receiptTotals = array_map(static fn (string $key): float => (float) ($receiptByMonth[$key] ?? 0), $monthKeys);
+
+        $netProfits = [];
+        foreach ($receiptTotals as $index => $receiptTotal) {
+            $netProfits[] = $receiptTotal - $expenseTotals[$index];
+        }
+
+        $salesTotal = array_sum($invoiceTotals);
+        $totalReceipts = array_sum($receiptTotals);
+        $totalExpenses = array_sum($expenseTotals);
         $netProfit = (int) $totalReceipts - (int) $totalExpenses;
 
         $chartData = [

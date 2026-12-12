@@ -165,7 +165,7 @@ async function createNewBackup() {
 
 async function loadData() {
   isFetchingInitialData.value = true
-  let res = await diskStore.fetchDisks({ limit: 'all' })
+  let res = await diskStore.fetchDisks({ all: true })
   backupStore.currentBackupData.selected_disk = res.data.data[0]
   isFetchingInitialData.value = false
 }

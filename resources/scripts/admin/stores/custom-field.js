@@ -42,7 +42,7 @@ export const useCustomFieldStore = (useWindow = false) => {
       fetchCustomFields(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/custom-fields`, params)
               : axios.get(`/api/v1/custom-fields`, { params })
 

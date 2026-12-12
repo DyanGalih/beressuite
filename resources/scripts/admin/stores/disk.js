@@ -75,7 +75,7 @@ export const useDiskStore = (useWindow = false) => {
       fetchDisks(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.all === true
               ? fetchAllPages(`/api/v1/disks`, params)
               : axios.get(`/api/v1/disks`, { params })
 

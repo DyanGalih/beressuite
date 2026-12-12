@@ -1311,4 +1311,41 @@ assert.equal(
   'draft keys must match the company segment positionally rather than by substring',
 )
 
+assert.equal(
+  source.includes("limit: 'all'"),
+  false,
+  'option lists must request bounded pages instead of limit=all',
+)
+assert.equal(
+  source.includes('limit: "all"'),
+  false,
+  'option lists must request bounded pages instead of limit=all',
+)
+for (const file of [
+  'resources/scripts/admin/views/invoices/View.vue',
+  'resources/scripts/admin/views/estimates/View.vue',
+  'resources/scripts/admin/views/payments/View.vue',
+  'resources/scripts/admin/views/customers/partials/CustomerViewSidebar.vue',
+  'resources/scripts/admin/views/recurring-invoices/partials/RecurringInvoiceViewSidebar.vue',
+]) {
+  const component = await read(file)
+  assert.match(
+    component,
+    /removeEventListener\(['"]scroll['"]/,
+    `${file} must remove its scroll listener on unmount`,
+  )
+  assert.match(component, /onUnmounted\(/, `${file} must clean up scroll listeners`)
+}
+
+assert.equal(
+  source.includes("params?.limit === 'all'"),
+  false,
+  'complete-list fetches must use the explicit all flag, not a limit sentinel',
+)
+assert.equal(
+  source.includes('all: true'),
+  true,
+  'complete-list callers must opt into bounded all-page fetching explicitly',
+)
+
 console.log('Frontend regression checks passed')

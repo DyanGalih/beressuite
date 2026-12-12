@@ -33,7 +33,7 @@ class BootstrapController extends Controller
 
         $setting_menu = $this->generateMenu('setting_menu', $current_user, $request->header('company'));
 
-        $companies = $current_user->companies()->with('address.country')->get();
+        $companies = $current_user->companies()->with(['address.country', 'roles'])->get();
 
         $current_company = Company::with('address.country')->find($request->header('company'));
 

@@ -242,6 +242,10 @@ trait GeneratesPdfTrait
 
         if (str_contains($format, '{')) {
             $this->loadMissing(['fields.customField', 'customer.fields.customField']);
+
+            if (method_exists($this, 'items')) {
+                $this->loadMissing('items.fields.customField');
+            }
         }
 
         $values = array_merge($this->getFieldsArray(), $this->getExtraFields());

@@ -295,19 +295,28 @@ function scrollToCustomer() {
   }
 }
 
-function addScrollListener() {
-  customerListSection.value.addEventListener('scroll', (ev) => {
-    if (
-      ev.target.scrollTop > 0 &&
-      ev.target.scrollTop + ev.target.clientHeight >
-        ev.target.scrollHeight - 200
-    ) {
-      if (currentPageNumber.value < lastPageNumber.value) {
-        loadCustomers(++currentPageNumber.value, true)
-      }
-    }
-  })
+const handleScroll = (ev) => {
+        if (
+          ev.target.scrollTop > 0 &&
+          ev.target.scrollTop + ev.target.clientHeight >
+            ev.target.scrollHeight - 200
+        ) {
+          if (currentPageNumber.value < lastPageNumber.value) {
+            loadCustomers(++currentPageNumber.value, true)
+          }
+        }
 }
+
+function addScrollListener() {
+  const el = customerListSection.value
+  if (! el) return
+  el.removeEventListener('scroll', handleScroll)
+  el.addEventListener('scroll', handleScroll)
+}
+
+onUnmounted(() => {
+  customerListSection.value?.removeEventListener('scroll', handleScroll)
+})
 
 async function onSearch() {
   customerList.value = []
