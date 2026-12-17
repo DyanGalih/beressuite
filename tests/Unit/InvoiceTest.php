@@ -2,10 +2,15 @@
 
 use App\Actions\Invoice\CreateInvoice;
 use App\Actions\Invoice\UpdateInvoice;
+use App\Models\CompanySetting;
+use App\Models\FileDisk;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Tax;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -228,4 +233,48 @@ test('generate pdf deletes existing file within configured storage context', fun
     $this->assertCount(1, $media);
     $this->assertEquals($disk2->id, $media->first()->getCustomProperty('file_disk_id'));
     $this->assertFalse($disk1->withStorage(fn ($disk) => Storage::disk($disk)->exists($firstPath)));
+});
+
+test('failed pdf replacement keeps the previous media file', function () {
+    $invoice = Invoice::factory()->create();
+    $company = $invoice->company;
+
+    CompanySetting::setSettings(['save_pdf_to_disk' => 'YES'], $company->id);
+
+    $fileDisk = FileDisk::factory()->create([
+        'company_id' => $company->id,
+        'set_as_default' => true,
+        'driver' => 'local',
+        'type' => FileDisk::DISK_TYPE_SYSTEM,
+        'credentials' => [
+            'root' => storage_path('framework/testing/disks/test-pdf-replacement'),
+        ],
+    ]);
+
+    $oldPdf = UploadedFile::fake()->createWithContent('old-invoice.pdf', 'OLD-PDF');
+    $fileDisk->withStorage(fn ($disk) => $invoice->addMedia($oldPdf->getPathname())
+        ->withCustomProperties(['file_disk_id' => $fileDisk->id])
+        ->usingFileName('old-invoice.pdf')
+        ->toMediaCollection('invoice', $disk));
+
+    $oldMedia = $invoice->fresh()->getMedia('invoice')->first();
+    $oldPath = $oldMedia->getPathRelativeToRoot();
+    $shouldFail = true;
+
+    DB::listen(function ($query) use (&$shouldFail): void {
+        $sql = strtolower($query->sql);
+        if ($shouldFail && str_contains($sql, 'insert') && str_contains($sql, 'media')) {
+            $shouldFail = false;
+
+            throw new QueryException($query->connection->getName(), $query->sql, $query->bindings, new RuntimeException('forced media replacement failure'));
+        }
+    });
+
+    $result = $invoice->fresh()->generatePDF('invoice', 'INV-001', true);
+    $media = $invoice->fresh()->getMedia('invoice');
+
+    expect($result)->toBeString()
+        ->and($media)->toHaveCount(1)
+        ->and($media->first()->id)->toBe($oldMedia->id)
+        ->and($fileDisk->withStorage(fn ($disk) => Storage::disk($disk)->exists($oldPath)))->toBeTrue();
 });

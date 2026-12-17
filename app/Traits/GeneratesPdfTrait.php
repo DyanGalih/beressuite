@@ -120,21 +120,32 @@ trait GeneratesPdfTrait
             : null;
         $pdf = $renderModel->getPDFData();
 
-        $temporaryPath = 'temp/'.$collection_name.'/'.$this->id.'/temp.pdf';
+        $temporaryDirectory = 'temp/'.$collection_name.'/'.$this->id.'/'.bin2hex(random_bytes(16));
+        $temporaryPath = $temporaryDirectory.'/temp.pdf';
 
         try {
             Storage::disk('local')->put($temporaryPath, $pdf->output());
 
             $media = Storage::disk('local')->path($temporaryPath);
-            $publish = function ($model) use ($collection_name, $deleteExistingFile, $file_disk, $media, $file_name): void {
-                if ($deleteExistingFile) {
-                    $model->deleteGeneratedPDFMedia($collection_name);
-                }
+            $publish = function ($model) use ($collection_name, $deleteExistingFile, $file_disk, $media, $file_name, $guardPublication): void {
+                $existingMedia = $deleteExistingFile ? $model->getMedia($collection_name) : collect();
 
                 $file_disk->withStorage(fn ($disk) => $model->addMedia($media)
                     ->withCustomProperties(['file_disk_id' => $file_disk->id])
                     ->usingFileName($file_name.'.pdf')
                     ->toMediaCollection($collection_name, $disk));
+
+                if ($deleteExistingFile) {
+                    $model->deleteGeneratedPDFMediaRecords($existingMedia);
+
+                    $cleanup = fn () => $model->deleteGeneratedPDFMediaFiles($existingMedia);
+
+                    if ($guardPublication) {
+                        DB::afterCommit($cleanup);
+                    } else {
+                        $cleanup();
+                    }
+                }
             };
 
             if ($guardPublication) {
@@ -159,7 +170,7 @@ trait GeneratesPdfTrait
         } catch (\Throwable $e) {
             return $e->getMessage();
         } finally {
-            Storage::disk('local')->deleteDirectory('temp/'.$collection_name.'/'.$this->id);
+            Storage::disk('local')->deleteDirectory($temporaryDirectory);
         }
     }
 
@@ -201,13 +212,24 @@ trait GeneratesPdfTrait
 
     protected function deleteGeneratedPDFMedia(string $collection_name, bool $invalidatedOnly = false): void
     {
+        $media = $this->getMedia($collection_name)
+            ->filter(fn ($existingMedia) => ! $invalidatedOnly || $existingMedia->hasCustomProperty('pdf_invalidated_at'));
+
+        $this->deleteGeneratedPDFMediaFiles($media);
+    }
+
+    protected function deleteGeneratedPDFMediaRecords(Collection $media): void
+    {
+        foreach ($media as $existingMedia) {
+            $existingMedia->newQuery()->whereKey($existingMedia->getKey())->delete();
+        }
+    }
+
+    protected function deleteGeneratedPDFMediaFiles(Collection $media): void
+    {
         $file_disk = FileDisk::whereCompany($this->company_id)->whereSetAsDefault(true)->first();
 
-        foreach ($this->getMedia($collection_name) as $existingMedia) {
-            if ($invalidatedOnly && ! $existingMedia->hasCustomProperty('pdf_invalidated_at')) {
-                continue;
-            }
-
+        foreach ($media as $existingMedia) {
             $mediaDiskId = $existingMedia->getCustomProperty('file_disk_id') ?? ($existingMedia->custom_properties['file_disk_id'] ?? null);
             $mediaDisk = $mediaDiskId
                 ? FileDisk::whereCompany($this->company_id)->find($mediaDiskId)
