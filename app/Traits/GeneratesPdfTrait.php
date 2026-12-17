@@ -5,10 +5,13 @@ namespace App\Traits;
 use App\Models\Address;
 use App\Models\CompanySetting;
 use App\Models\FileDisk;
+use App\Models\Invoice;
 use Carbon\Carbon;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 trait GeneratesPdfTrait
@@ -38,7 +41,8 @@ trait GeneratesPdfTrait
     public function getGeneratedPDF(string $collection_name): Collection|false
     {
         try {
-            $media = $this->getMedia($collection_name)->first();
+            $media = $this->getMedia($collection_name)
+                ->first(fn ($media) => ! $media->hasCustomProperty('pdf_invalidated_at'));
 
             if ($media) {
                 $file_disk = FileDisk::whereCompany($this->company_id)->find($media->custom_properties['file_disk_id'] ?? null);
@@ -63,6 +67,26 @@ trait GeneratesPdfTrait
         return false;
     }
 
+    public function invalidateGeneratedPDF(string $collection_name): void
+    {
+        foreach ($this->getMedia($collection_name) as $media) {
+            $media->setCustomProperty('pdf_invalidated_at', Carbon::now())->save();
+        }
+
+        DB::afterCommit(function () use ($collection_name): void {
+            try {
+                $this->deleteGeneratedPDFMedia($collection_name, true);
+            } catch (\Throwable $e) {
+                Log::warning('Failed to delete invalidated PDF media.', [
+                    'company_id' => $this->company_id,
+                    'model_id' => $this->getKey(),
+                    'collection' => $collection_name,
+                    'exception' => $e,
+                ]);
+            }
+        });
+    }
+
     public function generatePDF(string $collection_name, string $file_name, bool $deleteExistingFile = false): bool|int|string
     {
         $save_pdf_to_disk = CompanySetting::getSetting('save_pdf_to_disk',  $this->company_id);
@@ -80,6 +104,10 @@ trait GeneratesPdfTrait
 
         App::setLocale($locale);
 
+        $guardPublication = $this instanceof Invoice && $collection_name === 'invoice';
+        $sourceRevision = $guardPublication
+            ? Invoice::whereCompany($this->company_id)->find($this->id)?->getPdfSourceRevision()
+            : null;
         $pdf = $this->getPDFData();
 
         $temporaryPath = 'temp/'.$collection_name.'/'.$this->id.'/temp.pdf';
@@ -87,32 +115,99 @@ trait GeneratesPdfTrait
         try {
             Storage::disk('local')->put($temporaryPath, $pdf->output());
 
-            if ($deleteExistingFile) {
-                foreach ($this->getMedia($collection_name) as $existingMedia) {
-                    $mediaDiskId = $existingMedia->getCustomProperty('file_disk_id') ?? ($existingMedia->custom_properties['file_disk_id'] ?? null);
-                    $mediaDisk = $mediaDiskId
-                        ? FileDisk::whereCompany($this->company_id)->find($mediaDiskId)
-                        : $file_disk;
-
-                    if ($mediaDisk) {
-                        $mediaDisk->withStorage(fn () => $existingMedia->delete());
-                    } else {
-                        $existingMedia->delete();
-                    }
+            $media = Storage::disk('local')->path($temporaryPath);
+            $publish = function ($model) use ($collection_name, $deleteExistingFile, $file_disk, $media, $file_name): void {
+                if ($deleteExistingFile) {
+                    $model->deleteGeneratedPDFMedia($collection_name);
                 }
+
+                $file_disk->withStorage(fn ($disk) => $model->addMedia($media)
+                    ->withCustomProperties(['file_disk_id' => $file_disk->id])
+                    ->usingFileName($file_name.'.pdf')
+                    ->toMediaCollection($collection_name, $disk));
+            };
+
+            if ($guardPublication) {
+                return DB::transaction(function () use ($sourceRevision, $publish): bool {
+                    $invoice = Invoice::whereCompany($this->company_id)
+                        ->lockForUpdate()
+                        ->find($this->id);
+
+                    if (! $invoice || $invoice->getPdfSourceRevision() !== $sourceRevision) {
+                        return false;
+                    }
+
+                    $publish($invoice);
+
+                    return true;
+                });
             }
 
-            $media = Storage::disk('local')->path($temporaryPath);
-            $file_disk->withStorage(fn ($disk) => $this->addMedia($media)
-                ->withCustomProperties(['file_disk_id' => $file_disk->id])
-                ->usingFileName($file_name.'.pdf')
-                ->toMediaCollection($collection_name, $disk));
+            $publish($this);
 
             return true;
         } catch (\Throwable $e) {
             return $e->getMessage();
         } finally {
             Storage::disk('local')->deleteDirectory('temp/'.$collection_name.'/'.$this->id);
+        }
+    }
+
+    protected function getPdfSourceRevision(): string
+    {
+        $this->load(['items.taxes', 'taxes', 'fields']);
+        $invoiceAttributes = [];
+        foreach ([
+            'company_id',
+            'customer_id',
+            'invoice_date',
+            'due_date',
+            'invoice_number',
+            'reference_number',
+            'template_name',
+            'tax_per_item',
+            'discount_per_item',
+            'notes',
+            'discount_type',
+            'discount',
+            'discount_val',
+            'sub_total',
+            'total',
+            'tax',
+        ] as $attribute) {
+            $invoiceAttributes[$attribute] = $this->getRawOriginal($attribute);
+        }
+
+        return hash('sha256', serialize([
+            'invoice' => $invoiceAttributes,
+            'items' => $this->items->map(fn ($item) => [
+                'item' => $item->getRawOriginal(),
+                'taxes' => $item->taxes->map(fn ($tax) => $tax->getRawOriginal())->all(),
+            ])->all(),
+            'taxes' => $this->taxes->map(fn ($tax) => $tax->getRawOriginal())->all(),
+            'fields' => $this->fields->map(fn ($field) => $field->getRawOriginal())->all(),
+        ]));
+    }
+
+    protected function deleteGeneratedPDFMedia(string $collection_name, bool $invalidatedOnly = false): void
+    {
+        $file_disk = FileDisk::whereCompany($this->company_id)->whereSetAsDefault(true)->first();
+
+        foreach ($this->getMedia($collection_name) as $existingMedia) {
+            if ($invalidatedOnly && ! $existingMedia->hasCustomProperty('pdf_invalidated_at')) {
+                continue;
+            }
+
+            $mediaDiskId = $existingMedia->getCustomProperty('file_disk_id') ?? ($existingMedia->custom_properties['file_disk_id'] ?? null);
+            $mediaDisk = $mediaDiskId
+                ? FileDisk::whereCompany($this->company_id)->find($mediaDiskId)
+                : $file_disk;
+
+            if ($mediaDisk) {
+                $mediaDisk->withStorage(fn () => $existingMedia->delete());
+            } else {
+                $existingMedia->delete();
+            }
         }
     }
 

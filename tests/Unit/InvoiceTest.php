@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Tax;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true]);
@@ -206,7 +207,9 @@ test('generate pdf deletes existing file within configured storage context', fun
 
     $firstResult = $invoice->generatePDF('invoice', 'INV-001', false);
     $this->assertTrue($firstResult === true, is_string($firstResult) ? $firstResult : 'Failed first PDF generation');
-    $this->assertCount(1, $invoice->getMedia('invoice'));
+    $firstMedia = $invoice->fresh()->getMedia('invoice')->first();
+    $firstPath = $firstMedia->getPathRelativeToRoot();
+    $this->assertTrue($disk1->withStorage(fn ($disk) => Storage::disk($disk)->exists($firstPath)));
 
     $disk2 = \App\Models\FileDisk::factory()->create([
         'company_id' => $company->id,
@@ -224,4 +227,5 @@ test('generate pdf deletes existing file within configured storage context', fun
     $media = $invoice->fresh()->getMedia('invoice');
     $this->assertCount(1, $media);
     $this->assertEquals($disk2->id, $media->first()->getCustomProperty('file_disk_id'));
+    $this->assertFalse($disk1->withStorage(fn ($disk) => Storage::disk($disk)->exists($firstPath)));
 });
