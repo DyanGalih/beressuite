@@ -151,10 +151,10 @@
           </div>
           <div class="ml-3">
             <div class="text-base font-medium text-gray-800">
-              {{ globalStore.currentUser.title }}
+              {{ globalStore.currentUser?.title }}
             </div>
             <div class="text-sm font-medium text-gray-500">
-              {{ globalStore.currentUser.email }}
+              {{ globalStore.currentUser?.email }}
             </div>
           </div>
           <button
@@ -175,18 +175,20 @@
           ></button>
         </div>
         <div class="mt-3 space-y-1">
-          <router-link
+          <button
             v-for="item in userNavigation"
             :key="item.title"
-            :to="item.link"
+            type="button"
             :class="[
               hasActiveUrl(item.link)
                 ? 'bg-primary-50 border-primary-500 text-primary-700'
                 : 'border-transparent text-gray-600 hover:bg-gray-50 hover:border-gray-300 hover:text-gray-800',
               'block pl-3 pr-4 py-2 border-l-4 text-base font-medium',
             ]"
-            >{{ item.title }}</router-link
+            @click="logout"
           >
+            {{ item.title }}
+          </button>
         </div>
       </div>
     </DisclosurePanel>

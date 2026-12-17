@@ -15,6 +15,7 @@ import { useCompanyStore } from './company'
 import { useItemStore } from './item'
 import { useUserStore } from './user'
 import createUuid from '@/scripts/helpers/uuid'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 const PAID_STATUS_VALUES = new Set(['PAID', 'UNPAID', 'PARTIALLY_PAID'])
 const EXPORT_POLL_INTERVAL_MS = 1000
@@ -201,8 +202,12 @@ export const useInvoiceStore = (useWindow = false) => {
 
       fetchInvoices(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/invoices`, { params })
+          const request =
+            params?.all === true
+              ? fetchAllPages(`/api/v1/invoices`, params)
+              : axios.get(`/api/v1/invoices`, { params })
+
+          request
             .then((response) => {
               this.invoices = response.data.data
               this.invoiceTotalCount = response.data.meta.invoice_total_count
@@ -293,14 +298,16 @@ export const useInvoiceStore = (useWindow = false) => {
       },
 
       deleteInvoice(id) {
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/invoices/delete`, id)
+            .post(`/api/v1/invoices/delete`, { ids })
             .then((response) => {
-              let index = this.invoices.findIndex(
-                (invoice) => invoice.id === id,
+              this.invoices = this.invoices.filter(
+                (invoice) => !ids.includes(invoice.id),
               )
-              this.invoices.splice(index, 1)
 
               notificationStore.showNotification({
                 type: 'success',
@@ -316,16 +323,16 @@ export const useInvoiceStore = (useWindow = false) => {
       },
 
       deleteMultipleInvoices(id) {
+        const ids = this.selectedInvoices.map((invoice) =>
+          typeof invoice === 'object' ? invoice.id : invoice,
+        )
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/invoices/delete`, { ids: this.selectedInvoices })
+            .post(`/api/v1/invoices/delete`, { ids })
             .then((response) => {
-              this.selectedInvoices.forEach((invoice) => {
-                let index = this.invoices.findIndex(
-                  (_inv) => _inv.id === invoice.id,
-                )
-                this.invoices.splice(index, 1)
-              })
+              this.invoices = this.invoices.filter(
+                (invoice) => !ids.includes(invoice.id),
+              )
               this.selectedInvoices = []
 
               notificationStore.showNotification({
@@ -591,7 +598,7 @@ export const useInvoiceStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchInvoiceTemplates(),
-          taxTypeStore.fetchTaxTypes({ limit: 'all' }),
+          taxTypeStore.fetchTaxTypes({ all: true }),
           ...editActions,
         ])
           .then(async ([res1, res2, res3, res4, res5]) => {

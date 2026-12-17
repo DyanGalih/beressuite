@@ -23,16 +23,18 @@ class UsersController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $user = $request->user();
+        $companyId = $request->header('company');
 
-        $users = User::applyFilters($request->all())
+        $users = User::whereCompany($companyId)
+            ->applyFilters($request->all())
             ->where('id', '<>', $user->id)
-            ->with('companies.address.country')
+            ->with(['companies.address.country', 'companies.roles'])
             ->latest()
             ->paginate($limit);
 
         return UserResource::collection($users)
             ->additional(['meta' => [
-                'user_total_count' => User::count(),
+                'user_total_count' => User::whereCompany($companyId)->count(),
             ]]);
     }
 
@@ -49,7 +51,7 @@ class UsersController extends Controller
             $request->header('company')
         );
 
-        $user->load('companies.address.country');
+        $user->load(['companies.address.country', 'companies.roles']);
 
         return new UserResource($user);
     }
@@ -61,7 +63,7 @@ class UsersController extends Controller
     {
         $this->authorize('view', $user);
 
-        $user->load('companies.address.country');
+        $user->load(['companies.address.country', 'companies.roles']);
 
         return new UserResource($user);
     }
@@ -73,9 +75,9 @@ class UsersController extends Controller
     {
         $this->authorize('update', $user);
 
-        $user->updateFromPayload($request->getUserPayload(), $request->companies);
+        $user->updateFromPayload($request->getUserPayload(), $request->getCompaniesPayload());
 
-        $user->load('companies.address.country');
+        $user->load(['companies.address.country', 'companies.roles']);
 
         return new UserResource($user);
     }

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\GeneratePaymentPdfJob;
 use App\Services\SerialNumberFormatter;
+use App\Support\HtmlSanitizer;
 use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
@@ -19,12 +20,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\App;
-use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
-use Vinkla\Hashids\Facades\Hashids;
 
 class Payment extends Model implements HasMedia, AuditableContract
 {
@@ -241,9 +240,8 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function scopePaginateData(Builder $query, int|string|null $limit = null): LengthAwarePaginator|Collection
     {
-        if ($limit == 'all') {
-            return $query->get();
-        }
+        $limit = $limit === 'all' ? 100 : filter_var($limit, FILTER_VALIDATE_INT);
+        $limit = $limit !== false && $limit > 0 ? min($limit, 100) : 10;
 
         return $query->paginate($limit);
     }
@@ -321,6 +319,8 @@ class Payment extends Model implements HasMedia, AuditableContract
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
             'company.address.country',
+            'paymentMethod',
+            'invoice',
         ]);
 
         $company = Company::find($this->company_id);
@@ -389,7 +389,7 @@ class Payment extends Model implements HasMedia, AuditableContract
 
         $body = strtr($body ?? '', $values);
 
-        return preg_replace('/{(.*?)}/', '', $body);
+        return HtmlSanitizer::sanitize(preg_replace('/{(.*?)}/', '', $body));
     }
 
     public function getExtraFields(): array
@@ -414,36 +414,6 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public static function generatePayment(Transaction $transaction, int|string|null $paymentMethodId = null): self
     {
-        return DB::transaction(function () use ($transaction, $paymentMethodId): self {
-            $invoice = Invoice::find($transaction->invoice_id);
-
-            $serial = (new SerialNumberFormatter())
-                ->setModel(new Payment())
-                ->setCompany($invoice->company_id)
-                ->setCustomer($invoice->customer_id)
-                ->setNextNumbers();
-
-            $data['payment_number'] = $serial->getNextNumber();
-            $data['payment_date'] = Carbon::now()->format('y-m-d');
-            $data['amount'] = $invoice->total;
-            $data['invoice_id'] = $invoice->id;
-            $data['payment_method_id'] = $paymentMethodId;
-            $data['customer_id'] = $invoice->customer_id;
-            $data['exchange_rate'] = $invoice->exchange_rate;
-            $data['base_amount'] = $data['amount'] * $data['exchange_rate'];
-            $data['currency_id'] = $invoice->currency_id;
-            $data['company_id'] = $invoice->company_id;
-            $data['transaction_id'] = $transaction->id;
-
-            $payment = Payment::create($data);
-            $payment->unique_hash = Hashids::connection(Payment::class)->encode($payment->id);
-            $payment->sequence_number = $serial->nextSequenceNumber;
-            $payment->customer_sequence_number = $serial->nextCustomerSequenceNumber;
-            $payment->save();
-
-            $invoice->subtractInvoicePayment($invoice->total);
-
-            return $payment;
-        });
+        return app(\App\Actions\Payment\GeneratePayment::class)($transaction, $paymentMethodId);
     }
 }

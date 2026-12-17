@@ -88,7 +88,7 @@ class ExportInvoicesJob implements ShouldQueue
             $invoicesQuery = Invoice::query()
                 ->whereCompany($companyId)
                 ->applyFilters($filters)
-                ->with(['customer', 'currency', 'items', 'payments.paymentMethod']);
+                ->with(['customer.currency', 'currency', 'items', 'payments.paymentMethod']);
 
             $rowCount = 0;
 
@@ -155,7 +155,7 @@ class ExportInvoicesJob implements ShouldQueue
             $itemsQuery = Invoice::query()
                 ->whereCompany($companyId)
                 ->applyFilters($filters)
-                ->with(['customer', 'currency', 'items']);
+                ->with(['customer.currency', 'currency', 'items']);
 
             foreach ($itemsQuery->lazyById(200) as $invoice) {
                 $currencyCode = $invoice->currency?->code ?? $invoice->customer?->currency?->code ?? 'USD';
@@ -196,7 +196,7 @@ class ExportInvoicesJob implements ShouldQueue
             $paymentsQuery = Invoice::query()
                 ->whereCompany($companyId)
                 ->applyFilters($filters)
-                ->with(['customer', 'currency', 'payments.paymentMethod']);
+                ->with(['customer.currency', 'currency', 'payments.paymentMethod']);
 
             foreach ($paymentsQuery->lazyById(200) as $invoice) {
                 $currencyCode = $invoice->currency?->code ?? $invoice->customer?->currency?->code ?? 'USD';

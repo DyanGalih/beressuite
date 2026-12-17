@@ -22,7 +22,7 @@ class UserPolicy
      */
     public function view(User $user, User $model): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $this->canAccessUser($user, $model);
     }
 
     /**
@@ -38,7 +38,7 @@ class UserPolicy
      */
     public function update(User $user, User $model): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $this->canAccessUser($user, $model);
     }
 
     /**
@@ -46,7 +46,7 @@ class UserPolicy
      */
     public function delete(User $user, User $model): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $this->canAccessUser($user, $model);
     }
 
     /**
@@ -54,7 +54,7 @@ class UserPolicy
      */
     public function restore(User $user, User $model): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $this->canAccessUser($user, $model);
     }
 
     /**
@@ -62,7 +62,7 @@ class UserPolicy
      */
     public function forceDelete(User $user, User $model): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $this->canAccessUser($user, $model);
     }
 
     /**
@@ -70,7 +70,7 @@ class UserPolicy
      */
     public function invite(User $user, User $model): bool
     {
-        return $user->isOwnerForCompany(request()->header('company'));
+        return $this->canAccessUser($user, $model);
     }
 
     /**
@@ -79,5 +79,12 @@ class UserPolicy
     public function deleteMultiple(User $user): bool
     {
         return $user->isOwnerForCompany(request()->header('company'));
+    }
+
+    private function canAccessUser(User $user, User $model): bool
+    {
+        $companyId = request()->header('company');
+
+        return $user->isOwnerForCompany($companyId) && $model->hasCompany($companyId);
     }
 }

@@ -18,6 +18,7 @@ beforeEach(function () {
     Artisan::call('db:seed', ['--class' => 'DemoSeeder', '--force' => true]);
 
     $user = User::find(1);
+    $user->update(['password' => 'test-password']);
     $this->withHeaders([
         'company' => $user->companies()->first()->id,
     ]);
@@ -45,7 +46,7 @@ test('update profile using a form request', function () {
 test('update profile', function () {
     $user = [
         'name' => 'John Doe',
-        'current_password' => 'beressuite@123',
+        'current_password' => 'test-password',
         'password' => 'admin@123',
         'email' => 'admin@crater.in',
     ];

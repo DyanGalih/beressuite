@@ -391,11 +391,8 @@ function sortData() {
 
 function payInvoice() {
   router.push({
-    name: 'invoice.portal.payment',
-    params: {
-      id: invoiceStore.selectedViewInvoice.id,
-      company: invoiceStore.selectedViewInvoice.company.slug,
-    },
+    name: 'payments.dashboard',
+    params: { company: globalStore.companySlug },
   })
 }
 </script>

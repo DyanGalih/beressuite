@@ -30,8 +30,13 @@ class RelationNotExist implements Rule
     public function passes($attribute, $value)
     {
         $relation = $this->relation;
+        $record = $this->class::find($value);
 
-        if ($this->class::find($value)->$relation()->exists()) {
+        if (! $record) {
+            return false;
+        }
+
+        if ($record->$relation()->exists()) {
             return false;
         }
 

@@ -105,7 +105,7 @@
         </template>
 
         <template #cell-amount="{ row }">
-          <div v-html="utils.formatMoney(row.data.amount, currency)" />
+          <div>{{ utils.formatMoney(row.data.amount, currency) }}</div>
         </template>
 
         <template #cell-actions="{ row }">
@@ -203,7 +203,7 @@ debouncedWatch(
 
 async function searchPayment(search) {
   let res = await paymentStore.fetchPaymentModes(
-    search,
+    { search, limit: 100 },
     globalStore.companySlug
   )
   return res.data.data

@@ -14,7 +14,7 @@ class LoginController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
         $user = User::where('role', 'super admin')->first();
         Auth::login($user);

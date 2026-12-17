@@ -120,7 +120,8 @@ Route::get('ping', function () {
 Route::prefix('/v1')->group(function () {
 
 
-    // App version
+    // Public by design: version metadata contains no tenant data and is needed by
+    // the unauthenticated application bootstrap.
     // ----------------------------------
 
     Route::get('/app/version', AppVersionController::class);
@@ -176,6 +177,9 @@ Route::prefix('/v1')->group(function () {
     });
 
 
+    // The company middleware resolves and validates the active company for every
+    // route in this group; token-ability and bouncer then preserve the existing
+    // API trust boundary for endpoints without a narrower policy.
     Route::middleware(['throttle:api-token', 'auth:sanctum', 'company', 'token-ability'])->withoutMiddleware('throttle:180,1')->group(function () {
         Route::middleware(['bouncer'])->group(function () {
 

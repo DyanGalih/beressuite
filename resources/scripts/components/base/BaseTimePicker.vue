@@ -57,7 +57,7 @@ const dpt = ref(null)
 const props = defineProps({
   modelValue: {
     type: [String, Date],
-    default: () => moment(new Date()),
+    default: () => new Date(),
   },
   contentLoading: {
     type: Boolean,

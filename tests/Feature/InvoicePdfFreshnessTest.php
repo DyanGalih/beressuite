@@ -198,6 +198,28 @@ test('an in-flight stale invoice generation is refused before replacing media', 
         ->and(file_get_contents($generated['path']))->toContain('OLD-STORED-INVOICE-PDF');
 });
 
+test('invoice generation renders from the same current instance used for its revision', function () {
+    [$invoice, $company] = createStoredInvoicePdf();
+    CompanySetting::setSettings(['save_pdf_to_disk' => 'YES'], $company->id);
+    $staleInvoice = $invoice->fresh();
+
+    Invoice::whereKey($invoice->id)->update([
+        'invoice_number' => 'INV-FRESH-CURRENT',
+    ]);
+    $staleInvoice->setAttribute('invoice_number', 'INV-FRESH-STALE');
+
+    $result = $staleInvoice->generatePDF('invoice', 'INV-FRESH-CURRENT', true);
+    $generated = $invoice->fresh()->getGeneratedPDF('invoice');
+    $pdfContent = file_get_contents($generated['path']);
+    $currentTitle = "\xFE\xFF".mb_convert_encoding('Invoice - INV-FRESH-CURRENT', 'UTF-16BE', 'UTF-8');
+    $staleTitle = "\xFE\xFF".mb_convert_encoding('Invoice - INV-FRESH-STALE', 'UTF-16BE', 'UTF-8');
+
+    expect($result)->toBeTrue()
+        ->and($generated)->not->toBeFalse()
+        ->and($pdfContent)->toContain($currentTitle);
+    expect($pdfContent)->not->toContain($staleTitle);
+});
+
 test('bookkeeping changes during rendering do not reject current PDF generation', function () {
     [$invoice, $company] = createStoredInvoicePdf();
     CompanySetting::setSettings(['save_pdf_to_disk' => 'YES'], $company->id);

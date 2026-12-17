@@ -24,16 +24,16 @@ class ItemResource extends JsonResource
             'updated_at' => $this->updated_at,
             'tax_per_item' => $this->tax_per_item,
             'formatted_created_at' => $this->formattedCreatedAt,
-            'unit' => $this->when($this->unit()->exists(), function () {
+            'unit' => $this->when($this->relationLoaded('unit') && $this->unit, function () {
                 return new UnitResource($this->unit);
             }),
-            'company' => $this->when($this->company()->exists(), function () {
+            'company' => $this->when($this->relationLoaded('company') && $this->company, function () {
                 return new CompanyResource($this->company);
             }),
-            'taxes' => $this->when($this->taxes()->exists(), function () {
+            'taxes' => $this->when($this->relationLoaded('taxes') && $this->taxes->isNotEmpty(), function () {
                 return TaxResource::collection($this->taxes);
             }),
-            'currency' => $this->when($this->currency()->exists(), function () {
+            'currency' => $this->when($this->relationLoaded('currency') && $this->currency, function () {
                 return new CurrencyResource($this->currency);
             }),
         ];

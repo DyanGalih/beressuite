@@ -164,7 +164,7 @@ function refreshTable() {
 
 async function loadDisksData() {
   isFetchingInitialData.value = true
-  let res = await diskStore.fetchDisks({ limit: 'all' })
+  let res = await diskStore.fetchDisks({ all: true })
   if (res.data.error) {
   }
   filters.selected_disk = res.data.data.find((disk) => disk.set_as_default == 0)

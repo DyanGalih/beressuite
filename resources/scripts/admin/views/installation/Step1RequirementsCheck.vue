@@ -90,8 +90,9 @@ const hasNext = computed(() => {
       if (!requirements.value[key]) {
         isRequired = false
       }
-      return requirements.value && phpSupportInfo.value.supported && isRequired
     }
+
+    return phpSupportInfo.value.supported && isRequired
   }
   return false
 })

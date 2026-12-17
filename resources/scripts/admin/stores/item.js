@@ -2,6 +2,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useItemStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -130,13 +131,15 @@ export const useItemStore = (useWindow = false) => {
 
       deleteItem(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/items/delete`, id)
+            .post(`/api/v1/items/delete`, { ids })
             .then((response) => {
-              let index = this.items.findIndex((item) => item.id === id)
-              this.items.splice(index, 1)
+              this.items = this.items.filter((item) => !ids.includes(item.id))
 
               notificationStore.showNotification({
                 type: 'success',
@@ -154,17 +157,17 @@ export const useItemStore = (useWindow = false) => {
 
       deleteMultipleItems() {
         const notificationStore = useNotificationStore()
+        const ids = this.selectedItems.map((item) =>
+          typeof item === 'object' ? item.id : item
+        )
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/items/delete`, { ids: this.selectedItems })
+            .post(`/api/v1/items/delete`, { ids })
             .then((response) => {
-              this.selectedItems.forEach((item) => {
-                let index = this.items.findIndex(
-                  (_item) => _item.id === item.id
-                )
-                this.items.splice(index, 1)
-              })
+              this.items = this.items.filter(
+                (item) => !ids.includes(item.id)
+              )
 
               notificationStore.showNotification({
                 type: 'success',
@@ -273,8 +276,12 @@ export const useItemStore = (useWindow = false) => {
 
       fetchItemUnits(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/units`, { params })
+          const request =
+            params?.all === true
+              ? fetchAllPages(`/api/v1/units`, params)
+              : axios.get(`/api/v1/units`, { params })
+
+          request
             .then((response) => {
               this.itemUnits = response.data.data
               resolve(response)

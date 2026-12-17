@@ -13,7 +13,7 @@ class OnboardingWizardController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function getStep(Request $request)
+    public function getStep(Request $request): \Illuminate\Http\JsonResponse
     {
         if (! \Storage::disk('local')->has('database_created')) {
             return response()->json([
@@ -26,7 +26,7 @@ class OnboardingWizardController extends Controller
         ]);
     }
 
-    public function updateStep(Request $request)
+    public function updateStep(Request $request): \Illuminate\Http\JsonResponse
     {
         $setting = Setting::getSetting('profile_complete');
 

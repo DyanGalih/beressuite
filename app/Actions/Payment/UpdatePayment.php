@@ -23,7 +23,14 @@ class UpdatePayment implements Action
         if ($data instanceof PaymentData) {
             $companyId ??= $payment->company_id;
             $customFields ??= $data->customFields;
-            $payload = Arr::except($data->rawPayload, ['customFields']);
+            $payload = Arr::except($data->rawPayload, [
+                'customFields',
+                'use_custom_number',
+                'subject',
+                'body',
+                'send',
+                'invoiceSend',
+            ]);
             $amount = $data->amount;
             $customerId = $data->customer_id;
             $invoiceId = array_key_exists('invoice_id', $payload)
@@ -43,7 +50,14 @@ class UpdatePayment implements Action
             }
         } else {
             $customFields ??= $data['customFields'] ?? null;
-            $payload = Arr::except($data, ['customFields', 'use_custom_number']);
+            $payload = Arr::except($data, [
+                'customFields',
+                'use_custom_number',
+                'subject',
+                'body',
+                'send',
+                'invoiceSend',
+            ]);
             $amount = $payload['amount'];
             $customerId = $payload['customer_id'] ?? $payment->customer_id;
             $invoiceId = array_key_exists('invoice_id', $payload) ? $payload['invoice_id'] : $payment->invoice_id;

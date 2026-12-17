@@ -262,6 +262,36 @@ test('table list endpoints handle limit=all collection mapping without exception
     getJson('/api/v1/items?limit=all')->assertOk()->assertJsonCount($expectedItems, 'data')->assertJsonStructure(['data' => ['*' => ['id', 'name']]]);
 });
 
+test('limit all is capped at the maximum page size', function () {
+    Customer::factory()->count(101)->create([
+        'company_id' => $this->company->id,
+    ]);
+
+    getJson('/api/v1/customers?limit=all')
+        ->assertOk()
+        ->assertJsonCount(100, 'data')
+        ->assertJsonPath('meta.per_page', 100);
+});
+
+test('customer pagination normalizes invalid and oversized limits', function () {
+    Customer::factory()->count(101)->create([
+        'company_id' => $this->company->id,
+    ]);
+
+    foreach ([
+        '' => 10,
+        'limit=0' => 10,
+        'limit=-1' => 10,
+        'limit=101' => 100,
+        'limit=all' => 100,
+        'limit=invalid' => 10,
+    ] as $query => $perPage) {
+        getJson('/api/v1/customers'.($query === '' ? '' : '?'.$query))
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', $perPage);
+    }
+});
+
 test('expenses index returns attachment_receipt_url when receipt media is attached', function () {
     \Illuminate\Support\Facades\Storage::fake('public');
 
@@ -376,6 +406,7 @@ test('items index executes constant queries and returns TableData schema', funct
             'meta' => [
                 'item_total_count',
                 'tax_types',
+                'tax_types_pagination',
             ],
         ]);
 
@@ -385,6 +416,18 @@ test('items index executes constant queries and returns TableData schema', funct
         ->and(count($data['taxes']))->toBe(1)
         ->and($data)->not->toHaveKey('company')
         ->and(count($queries))->toBeLessThanOrEqual(10);
+});
+
+test('items metadata exposes continuation for bounded tax types', function () {
+    TaxType::factory()->count(101)->create([
+        'company_id' => $this->company->id,
+    ]);
+
+    $response = getJson('/api/v1/items?limit=2')->assertOk();
+
+    expect($response->json('meta.tax_types'))->toHaveCount(100)
+        ->and($response->json('meta.tax_types_pagination.last_page'))->toBe(2)
+        ->and($response->json('meta.tax_types_pagination.endpoint'))->toBe('/api/v1/tax-types');
 });
 
 test('items index supports sorting by unit_name without sql error and bounds queries', function () {

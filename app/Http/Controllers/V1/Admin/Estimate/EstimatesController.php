@@ -75,6 +75,15 @@ class EstimatesController extends Controller
         }
 
         GenerateEstimatePdfJob::dispatch($estimate)->afterCommit();
+        $estimate->loadMissing([
+            'items.taxes.taxType',
+            'customer',
+            'creator',
+            'taxes.taxType',
+            'fields.customField',
+            'company',
+            'currency',
+        ]);
 
         return (new EstimateResource($estimate))
             ->response()
@@ -92,6 +101,9 @@ class EstimatesController extends Controller
             'items.fields.company',
             'fields.customField',
             'fields.company',
+            'creator',
+            'company',
+            'currency',
             'customer.billingAddress.country',
             'customer.shippingAddress.country',
             'customer.currency',
@@ -111,6 +123,15 @@ class EstimatesController extends Controller
         $estimate = (new UpdateEstimate())($estimate, $data, $request->header('company'));
 
         GenerateEstimatePdfJob::dispatch($estimate, true)->afterCommit();
+        $estimate->loadMissing([
+            'items.taxes.taxType',
+            'customer',
+            'creator',
+            'taxes.taxType',
+            'fields.customField',
+            'company',
+            'currency',
+        ]);
 
         return new EstimateResource($estimate);
     }
@@ -119,7 +140,7 @@ class EstimatesController extends Controller
     {
         $this->authorize('delete multiple estimates');
 
-        (new DeleteEstimates())($request->ids);
+        (new DeleteEstimates())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

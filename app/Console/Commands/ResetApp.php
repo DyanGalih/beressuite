@@ -41,6 +41,21 @@ class ResetApp extends Command
      */
     public function handle()
     {
+        if (! app()->environment(['local', 'testing'])) {
+            $this->error('reset:app is only available in local and testing environments.');
+
+            return Command::FAILURE;
+        }
+
+        if (
+            app()->environment('local')
+            && (! filled(config('services.seed_admin.email')) || ! filled(config('services.seed_admin.password')))
+        ) {
+            $this->error('SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD must be configured before resetting the app.');
+
+            return Command::FAILURE;
+        }
+
         if (! $this->confirmToProceed()) {
             return;
         }

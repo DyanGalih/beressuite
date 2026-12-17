@@ -13,11 +13,12 @@ class SearchUsersController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
         $this->authorize('create', User::class);
 
-        $users = User::whereEmail($request->email)
+        $users = User::whereCompany($request->header('company'))
+            ->whereEmail($request->email)
             ->latest()
             ->paginate(10);
 

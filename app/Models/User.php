@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Notifications\MailResetPasswordNotification;
 use App\Traits\HasCustomFieldsTrait;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -151,6 +152,13 @@ class User extends Authenticatable implements HasMedia
         return $this->belongsToMany(Company::class, 'user_company', 'user_id', 'company_id');
     }
 
+    public function scopeWhereCompany(Builder $query, int|string $company): Builder
+    {
+        return $query->whereHas('companies', function (Builder $query) use ($company) {
+            $query->whereKey($company);
+        });
+    }
+
     public function expenses(): HasMany
     {
         return $this->hasMany(Expense::class, 'creator_id');
@@ -237,9 +245,8 @@ class User extends Authenticatable implements HasMedia
 
     public function scopePaginateData($query, $limit)
     {
-        if ($limit == 'all') {
-            return $query->get();
-        }
+        $limit = $limit === 'all' ? 100 : filter_var($limit, FILTER_VALIDATE_INT);
+        $limit = $limit !== false && $limit > 0 ? min($limit, 100) : 10;
 
         return $query->paginate($limit);
     }

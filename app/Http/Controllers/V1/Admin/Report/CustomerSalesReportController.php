@@ -20,7 +20,7 @@ class CustomerSalesReportController extends Controller
      */
     public function __invoke(Request $request, string $hash): \Illuminate\View\View|\Illuminate\Http\Response
     {
-        $company = Company::where('unique_hash', $hash)->first();
+        $company = Company::where('unique_hash', $hash)->firstOrFail();
 
         $this->authorize('view report', $company);
 

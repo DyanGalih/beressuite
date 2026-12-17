@@ -50,10 +50,20 @@ class ItemsController extends Controller
         $items = $items instanceof LengthAwarePaginator
             ? $items->through(fn (Item $item) => ItemTableData::fromModel($item))
             : $items->map(fn (Item $item) => ItemTableData::fromModel($item));
+        $taxTypes = TaxType::whereCompany($request->header('company'))
+            ->latest()
+            ->paginate(100, ['*'], 'tax_types_page');
 
         return (JsonResource::collection($items))
             ->additional(['meta' => [
-                'tax_types' => TaxType::whereCompany($request->header('company'))->latest()->get(),
+                'tax_types' => $taxTypes->items(),
+                'tax_types_pagination' => [
+                    'endpoint' => '/api/v1/tax-types',
+                    'page' => 1,
+                    'limit' => 100,
+                    'last_page' => $taxTypes->lastPage(),
+                    'total' => $taxTypes->total(),
+                ],
                 'item_total_count' => Item::whereCompany($request->header('company'))->count(),
             ]]);
     }
@@ -67,6 +77,7 @@ class ItemsController extends Controller
 
         $data = ItemData::fromRequest($request);
         $item = (new CreateItem())($data, $request->header('company'), $request->user()->id);
+        $item->loadMissing(['unit', 'company', 'taxes.taxType', 'currency']);
 
         return new ItemResource($item);
     }
@@ -77,6 +88,7 @@ class ItemsController extends Controller
     public function show(Item $item): ItemResource
     {
         $this->authorize('view', $item);
+        $item->loadMissing(['unit', 'company', 'taxes.taxType', 'currency']);
 
         return new ItemResource($item);
     }
@@ -90,6 +102,7 @@ class ItemsController extends Controller
 
         $data = ItemData::fromRequest($request);
         $item = (new UpdateItem())($item, $data, $request->header('company'));
+        $item->loadMissing(['unit', 'company', 'taxes.taxType', 'currency']);
 
         return new ItemResource($item);
     }
@@ -101,7 +114,7 @@ class ItemsController extends Controller
     {
         $this->authorize('delete multiple items');
 
-        (new DeleteItems())($request->ids);
+        (new DeleteItems())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

@@ -14,8 +14,10 @@ class SearchController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
+        $this->authorize('viewAny', Customer::class);
+
         $user = $request->user();
 
         $customers = Customer::applyFilters($request->only(['search']))
@@ -25,6 +27,7 @@ class SearchController extends Controller
 
         if ($user->isOwnerForCompany($request->header('company'))) {
             $users = User::applyFilters($request->only(['search']))
+                ->whereCompany($request->header('company'))
                 ->latest()
                 ->paginate(10);
         }

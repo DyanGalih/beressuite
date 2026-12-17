@@ -24,7 +24,7 @@ class CompanyResource extends JsonResource
             'address' => $this->when($this->relationLoaded('address') && $this->address !== null, function () {
                 return new AddressResource($this->address);
             }),
-            'roles' => RoleResource::collection($this->roles),
+            'roles' => $this->relationLoaded('roles') ? RoleResource::collection($this->roles) : [],
         ];
     }
 }

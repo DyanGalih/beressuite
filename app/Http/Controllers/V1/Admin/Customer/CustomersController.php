@@ -108,7 +108,7 @@ class CustomersController extends Controller
     {
         $this->authorize('delete multiple customers');
 
-        (new DeleteCustomers())($request->ids);
+        (new DeleteCustomers())($request->ids, $request->header('company'));
 
         return response()->json([
             'success' => true,

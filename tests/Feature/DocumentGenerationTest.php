@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\Address;
+use App\Models\Company;
+use App\Models\CustomField;
 use App\Models\Estimate;
 use App\Models\EstimateItem;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Item;
 use App\Models\Payment;
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 
 beforeEach(function () {
@@ -107,8 +110,36 @@ test('estimate previews retain company, customer, line item, and total content',
         ->toContain('12.34');
 });
 
+test('invoice and estimate previews do not render foreign company item custom fields', function () {
+    $foreignCompany = Company::factory()->create([
+        'owner_id' => User::find(1)->id,
+    ]);
+    $foreignField = CustomField::factory()->create([
+        'company_id' => $foreignCompany->id,
+        'model_type' => 'Item',
+        'label' => 'Foreign-only PDF field',
+        'slug' => 'CUSTOM_ITEM_FOREIGN_ONLY_PDF_FIELD',
+        'type' => 'Input',
+    ]);
+
+    $invoice = Invoice::factory()->create();
+    $estimate = Estimate::factory()->create();
+
+    expect((string) $invoice->getPDFData(true))
+        ->not->toContain($foreignField->label)
+        ->and((string) $estimate->getPDFData(true))
+        ->not->toContain($foreignField->label);
+});
+
 test('payment previews retain company, customer, and total content', function () {
     $payment = Payment::factory()->create(['amount' => 1234]);
+    $invoice = Invoice::factory()->create([
+        'company_id' => $payment->company_id,
+        'customer_id' => $payment->customer_id,
+    ]);
+    $payment->update(['invoice_id' => $invoice->id]);
+    $payment->paymentMethod->update(['name' => 'PDF payment method']);
+    $invoice->update(['invoice_number' => 'PDF invoice number']);
     $payment->company->update(['name' => 'PDF Company']);
     $payment->customer->update(['name' => 'PDF Customer']);
     $payment->load('company', 'customer');
@@ -124,5 +155,7 @@ test('payment previews retain company, customer, and total content', function ()
     expect($html)
         ->toContain($payment->company->name)
         ->toContain($payment->customer->name)
+        ->toContain('PDF payment method')
+        ->toContain('PDF invoice number')
         ->toContain('12.34');
 });

@@ -83,7 +83,7 @@
                     hover:bg-gray-100 hover:cursor-pointer
                     last:border-b-0
                   "
-                  @click="selectNote(index, close)"
+                  @click="selectNote(note, close)"
                 >
                   <div class="flex justify-between px-2">
                     <label
@@ -194,8 +194,8 @@ async function fetchInitialData() {
   })
 }
 
-function selectNote(data, close) {
-  emit('select', { ...noteStore.notes[data] })
+function selectNote(note, close) {
+  emit('select', { ...note })
 
   textSearch.value = null
   close()

@@ -14,7 +14,7 @@ class SendPaymentPreviewController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function __invoke(Request $request, Payment $payment)
+    public function __invoke(Request $request, Payment $payment): string
     {
         $this->authorize('send payment', $payment);
 

@@ -133,10 +133,13 @@ async function onSubmit(e) {
       token: route.params.token,
     }
     isLoading.value = true
-    let res = authStore.resetPassword(data, route.params.company)
-    isLoading.value = false
-    if (res.data) {
-      router.push({ name: 'customer.login' })
+    try {
+      const res = await authStore.resetPassword(data, route.params.company)
+      if (res.data) {
+        router.push({ name: 'customer.login' })
+      }
+    } finally {
+      isLoading.value = false
     }
   }
 }

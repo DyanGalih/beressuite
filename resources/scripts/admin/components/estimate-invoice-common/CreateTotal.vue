@@ -178,7 +178,7 @@
 <script setup>
 import { computed, inject, ref } from 'vue'
 import Tax from './CreateTotalTaxes.vue'
-import TaxStub from '@/scripts/admin/stub/abilities'
+import TaxStub from '@/scripts/admin/stub/tax'
 import SelectTaxPopup from './SelectTaxPopup.vue'
 import { useCompanyStore } from '@/scripts/admin/stores/company'
 import createUuid from '@/scripts/helpers/uuid'
@@ -330,6 +330,10 @@ function removeTax(id) {
   const index = props.store[props.storeProp].taxes.findIndex(
     (tax) => tax.id === id,
   )
+
+  if (index === -1) {
+    return
+  }
 
   props.store.$patch((state) => {
     state[props.storeProp].taxes.splice(index, 1)

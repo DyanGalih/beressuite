@@ -214,7 +214,7 @@ const getTaxTypes = computed(() => {
 
 onMounted(() => {
   v$.value.$reset()
-  itemStore.fetchItemUnits({ limit: 'all' })
+  itemStore.fetchItemUnits({ all: true })
 })
 
 async function submitItemData() {
@@ -229,7 +229,9 @@ async function submitItemData() {
     taxes: itemStore.currentItem.taxes.map((tax) => {
       return {
         tax_type_id: tax.id,
-        amount: (price.value * tax.percent) / 100,
+        amount: Math.round(
+          (itemStore.currentItem.price * tax.percent) / 100
+        ),
         percent: tax.percent,
         name: tax.name,
         collective_tax: 0,

@@ -4,6 +4,7 @@ import { handleError } from '@/scripts/helpers/error-handling'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import expenseStub from '@/scripts/admin/stub/expense'
 import utils from '@/scripts/helpers/utilities'
+import fetchAllPages from '@/scripts/helpers/fetch-all-pages'
 
 export const useExpenseStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
@@ -30,6 +31,11 @@ export const useExpenseStore = (useWindow = false) => {
 
     actions: {
       resetCurrentExpenseData() {
+        const image = this.currentExpense.receiptFiles?.[0]?.image
+        if (image?.startsWith('blob:')) {
+          window.URL.revokeObjectURL(image)
+        }
+
         this.currentExpense = {
           ...expenseStub,
         }
@@ -52,24 +58,76 @@ export const useExpenseStore = (useWindow = false) => {
       },
 
       fetchExpense(id) {
+        const requestId = (this.latestReceiptRequestId || 0) + 1
+        this.latestReceiptRequestId = requestId
+
         return new Promise((resolve, reject) => {
           axios
             .get(`/api/v1/expenses/${id}`)
-            .then((response) => {
+            .then(async (response) => {
+              if (requestId !== this.latestReceiptRequestId) {
+                resolve(response)
+                return
+              }
+
               if (response.data) {
                 Object.assign(this.currentExpense, response.data.data)
                 this.currentExpense.selectedCurrency =
                   response.data.data.currency
                 this.currentExpense.attachment_receipt = null
+                const currentImage =
+                  this.currentExpense.receiptFiles?.[0]?.image
+                if (currentImage?.startsWith('blob:')) {
+                  window.URL.revokeObjectURL(currentImage)
+                }
+
                 if (response.data.data.attachment_receipt_url) {
                   if (
                     utils.isImageFile(
                       response.data.data.attachment_receipt_meta.mime_type
                     )
                   ) {
-                    this.currentExpense.receiptFiles = [
-                      { image: `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}` },
-                    ]
+                    const receiptAtRequest = this.currentExpense.attachment_receipt
+                    const previewAtRequest =
+                      this.currentExpense.receiptFiles?.[0]?.image
+                    const receiptUnchanged = () =>
+                      this.currentExpense.attachment_receipt === receiptAtRequest &&
+                      this.currentExpense.receiptFiles?.[0]?.image === previewAtRequest
+                    try {
+                      const receiptResponse = await axios.get(
+                        `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}`,
+                        { responseType: 'blob' }
+                      )
+                      if (
+                        requestId !== this.latestReceiptRequestId ||
+                        !receiptUnchanged()
+                      ) {
+                        resolve(response)
+                        return
+                      }
+                      this.currentExpense.receiptFiles = [
+                        {
+                          image: window.URL.createObjectURL(
+                            receiptResponse.data
+                          ),
+                        },
+                      ]
+                    } catch {
+                      if (
+                        requestId !== this.latestReceiptRequestId ||
+                        !receiptUnchanged()
+                      ) {
+                        resolve(response)
+                        return
+                      }
+                      this.currentExpense.receiptFiles = [
+                        {
+                          type: 'document',
+                          name: response.data.data.attachment_receipt_meta
+                            .file_name,
+                        },
+                      ]
+                    }
                   } else {
                     this.currentExpense.receiptFiles = [
                       {
@@ -125,25 +183,29 @@ export const useExpenseStore = (useWindow = false) => {
         formData.append('_method', 'PUT')
         formData.append('is_attachment_receipt_removed', isAttachmentReceiptRemoved)
 
-        return new Promise((resolve) => {
-          axios.post(`/api/v1/expenses/${id}`, formData).then((response) => {
-            let pos = this.expenses.findIndex(
-              (expense) => expense.id === response.data.id
+        return axios
+          .post(`/api/v1/expenses/${id}`, formData)
+          .then((response) => {
+            const updatedExpense = response.data.data || response.data
+            const pos = this.expenses.findIndex(
+              (expense) => expense.id === updatedExpense.id
             )
 
-            this.expenses[pos] = data.expense
+            if (pos !== -1) {
+              this.expenses[pos] = updatedExpense
+            }
 
             notificationStore.showNotification({
               type: 'success',
               message: global.t('expenses.updated_message'),
             })
 
-            resolve(response)
+            return response
           })
-        }).catch((err) => {
-          handleError(err)
-          reject(err)
-        })
+          .catch((err) => {
+            handleError(err)
+            throw err
+          })
       },
 
       setSelectAllState(data) {
@@ -172,15 +234,17 @@ export const useExpenseStore = (useWindow = false) => {
 
       deleteExpense(id) {
         const notificationStore = useNotificationStore()
+        const ids = Array.isArray(id)
+          ? id.map((item) => (typeof item === 'object' ? item.id : item))
+          : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/expenses/delete`, id)
+            .post(`/api/v1/expenses/delete`, { ids })
             .then((response) => {
-              let index = this.expenses.findIndex(
-                (expense) => expense.id === id
+              this.expenses = this.expenses.filter(
+                (expense) => !ids.includes(expense.id)
               )
-              this.expenses.splice(index, 1)
 
               notificationStore.showNotification({
                 type: 'success',
@@ -197,17 +261,17 @@ export const useExpenseStore = (useWindow = false) => {
 
       deleteMultipleExpenses() {
         const notificationStore = useNotificationStore()
+        const ids = this.selectedExpenses.map((expense) =>
+          typeof expense === 'object' ? expense.id : expense
+        )
 
         return new Promise((resolve, reject) => {
           axios
-            .post(`/api/v1/expenses/delete`, { ids: this.selectedExpenses })
+            .post(`/api/v1/expenses/delete`, { ids })
             .then((response) => {
-              this.selectedExpenses.forEach((expense) => {
-                let index = this.expenses.findIndex(
-                  (_expense) => _expense.id === expense.id
-                )
-                this.expenses.splice(index, 1)
-              })
+              this.expenses = this.expenses.filter(
+                (expense) => !ids.includes(expense.id)
+              )
               notificationStore.showNotification({
                 type: 'success',
                 message: global.t('expenses.deleted_message', 2),
@@ -222,8 +286,12 @@ export const useExpenseStore = (useWindow = false) => {
       },
       fetchPaymentModes(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/payment-methods`, { params })
+          const request =
+            params?.all === true
+              ? fetchAllPages(`/api/v1/payment-methods`, params)
+              : axios.get(`/api/v1/payment-methods`, { params })
+
+          request
             .then((response) => {
               this.paymentModes = response.data.data
               resolve(response)

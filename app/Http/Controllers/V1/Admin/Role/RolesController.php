@@ -21,6 +21,9 @@ class RolesController extends Controller
     {
         $this->authorize('viewAny', Role::class);
 
+        $limit = filter_var($request->input('limit', 10), FILTER_VALIDATE_INT);
+        $limit = $limit !== false && $limit > 0 ? min($limit, 100) : 10;
+
         $roles = Role::when($request->has('orderByField'), function ($query) use ($request) {
             return $query->orderBy($request['orderByField'], $request['orderBy']);
         })
@@ -29,7 +32,7 @@ class RolesController extends Controller
 
                 return $query->withoutGlobalScopes()->where('scope', (int) $request->company_id);
             })
-            ->get();
+            ->paginate($limit);
 
         return RoleResource::collection($roles);
     }

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\V1\Installation;
 
 use App\Http\Controllers\Controller;
 use App\Space\RequirementsChecker;
-use Illuminate\Http\JsonResponse;
 
 class RequirementsController extends Controller
 {
@@ -23,9 +22,8 @@ class RequirementsController extends Controller
     /**
      * Display the requirements page.
      *
-     * @return JsonResponse
      */
-    public function requirements()
+    public function requirements(): \Illuminate\Http\JsonResponse
     {
         $phpSupportInfo = $this->requirements->checkPHPVersion(
             config('installer.core.minPhpVersion')

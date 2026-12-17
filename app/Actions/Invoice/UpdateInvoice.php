@@ -28,6 +28,8 @@ class UpdateInvoice implements Action
             $payload = Arr::except($data->rawPayload, [
                 'customFields',
                 'invoiceSend',
+                'send',
+                'use_custom_number',
                 'subject',
                 'body',
             ]);
@@ -43,6 +45,7 @@ class UpdateInvoice implements Action
                 'taxes',
                 'customFields',
                 'invoiceSend',
+                'send',
                 'use_custom_number',
                 'subject',
                 'body',

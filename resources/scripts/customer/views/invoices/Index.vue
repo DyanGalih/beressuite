@@ -103,8 +103,8 @@
 
         <template #cell-due_amount="{ row }">
           <BaseFormatMoney
-            :amount="row.data.total"
-            :currency="row.data.customer.currency"
+            :amount="row.data.due_amount"
+            :currency="row.data.customer?.currency || globalStore.currency"
           />
         </template>
 

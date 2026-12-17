@@ -14,7 +14,14 @@ class CronJobMiddleware
      */
     public function handle(Request $request, Closure $next)
     {
-        if ($request->header('x-authorization-token') && $request->header('x-authorization-token') == config('services.cron_job.auth_token')) {
+        $providedToken = $request->header('x-authorization-token');
+        $configuredToken = config('services.cron_job.auth_token');
+
+        if (is_string($providedToken)
+            && $providedToken !== ''
+            && is_string($configuredToken)
+            && $configuredToken !== ''
+            && hash_equals($configuredToken, $providedToken)) {
             return $next($request);
         }
 

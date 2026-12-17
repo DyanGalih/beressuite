@@ -21,9 +21,8 @@ class BootstrapController extends Controller
     /**
      * Handle the incoming request.
      *
-     * @return \Illuminate\Http\JsonResponse
      */
-    public function __invoke(Request $request)
+    public function __invoke(Request $request): \Illuminate\Http\JsonResponse
     {
         $current_user = $request->user();
         $current_user->load('companies.address.country');
@@ -33,7 +32,7 @@ class BootstrapController extends Controller
 
         $setting_menu = $this->generateMenu('setting_menu', $current_user, $request->header('company'));
 
-        $companies = $current_user->companies()->with('address.country')->get();
+        $companies = $current_user->companies()->with(['address.country', 'roles'])->get();
 
         $current_company = Company::with('address.country')->find($request->header('company'));
 
@@ -50,7 +49,6 @@ class BootstrapController extends Controller
         BouncerFacade::refreshFor($current_user);
 
         $global_settings = Setting::getSettings([
-            'api_token',
             'admin_portal_theme',
             'admin_portal_logo',
             'login_page_logo',

@@ -11,22 +11,12 @@ use App\Http\Controllers\V1\Customer\Auth\LoginController as CustomerLoginContro
 use App\Http\Controllers\V1\Customer\EstimatePdfController as CustomerEstimatePdfController;
 use App\Http\Controllers\V1\Customer\InvoicePdfController as CustomerInvoicePdfController;
 use App\Http\Controllers\V1\Customer\PaymentPdfController as CustomerPaymentPdfController;
-use App\Http\Controllers\V1\Modules\ScriptController;
-use App\Http\Controllers\V1\Modules\StyleController;
 use App\Http\Controllers\V1\PDF\DownloadReceiptController;
 use App\Http\Controllers\V1\PDF\EstimatePdfController;
 use App\Http\Controllers\V1\PDF\InvoicePdfController;
 use App\Http\Controllers\V1\PDF\PaymentPdfController;
 use App\Models\Company;
 use Illuminate\Support\Facades\Route;
-
-// Module Asset Includes
-// ----------------------------------------------
-
-Route::get('/modules/styles/{style}', StyleController::class);
-
-Route::get('/modules/scripts/{script}', ScriptController::class);
-
 
 // Admin Auth
 // ----------------------------------------------
@@ -51,6 +41,9 @@ Route::post('/{company:slug}/customer/logout', function () {
 // Report PDF & Expense Endpoints
 // ----------------------------------------------
 
+// Hash report routes authorize the hash-resolved company in ReportPolicy and
+// intentionally have no company header; receipt routes use the active-company
+// middleware chain because they resolve an expense directly.
 Route::middleware('auth:sanctum')->prefix('reports')->group(function () {
 
     // sales report by customer
@@ -76,8 +69,10 @@ Route::middleware('auth:sanctum')->prefix('reports')->group(function () {
 
     // download expense receipt
     // -------------------------------------------------
-    Route::get('/expenses/{expense}/download-receipt', DownloadReceiptController::class);
-    Route::get('/expenses/{expense}/receipt', ShowReceiptController::class);
+    Route::middleware(['company', 'bouncer', 'token-ability'])->group(function () {
+        Route::get('/expenses/{expense}/download-receipt', DownloadReceiptController::class);
+        Route::get('/expenses/{expense}/receipt', ShowReceiptController::class);
+    });
 });
 
 

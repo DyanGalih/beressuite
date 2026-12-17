@@ -6,6 +6,7 @@ use App\Models\Address;
 use App\Models\CompanySetting;
 use App\Models\FileDisk;
 use App\Models\Invoice;
+use App\Support\HtmlSanitizer;
 use Carbon\Carbon;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
@@ -105,10 +106,19 @@ trait GeneratesPdfTrait
         App::setLocale($locale);
 
         $guardPublication = $this instanceof Invoice && $collection_name === 'invoice';
+        $renderModel = $this;
+
+        if ($guardPublication) {
+            $renderModel = Invoice::whereCompany($this->company_id)->find($this->id);
+            if (! $renderModel) {
+                return false;
+            }
+        }
+
         $sourceRevision = $guardPublication
-            ? Invoice::whereCompany($this->company_id)->find($this->id)?->getPdfSourceRevision()
+            ? $renderModel->getPdfSourceRevision()
             : null;
-        $pdf = $this->getPDFData();
+        $pdf = $renderModel->getPDFData();
 
         $temporaryPath = 'temp/'.$collection_name.'/'.$this->id.'/temp.pdf';
 
@@ -336,6 +346,10 @@ trait GeneratesPdfTrait
 
         if (str_contains($format, '{')) {
             $this->loadMissing(['fields.customField', 'customer.fields.customField']);
+
+            if (method_exists($this, 'items')) {
+                $this->loadMissing('items.fields.customField');
+            }
         }
 
         $values = array_merge($this->getFieldsArray(), $this->getExtraFields());
@@ -350,6 +364,6 @@ trait GeneratesPdfTrait
 
         $str = str_replace('</p>', '</br>', $str);
 
-        return $str;
+        return HtmlSanitizer::sanitize($str);
     }
 }

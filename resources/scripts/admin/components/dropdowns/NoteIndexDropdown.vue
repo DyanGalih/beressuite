@@ -90,7 +90,11 @@ function removeNote(id) {
       hideNoButton: false,
       size: 'lg',
     })
-    .then(async () => {
+    .then(async (confirmed) => {
+      if (!confirmed) {
+        return
+      }
+
       let response = await noteStore.deleteNote(id)
       if (response.data.success) {
         notificationStore.showNotification({

@@ -2,6 +2,8 @@ import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleUnauthorizedRedirect } from '@/scripts/helpers/auth-redirect'
 
 export const handleError = (err) => {
+  if (err?.isCompanyChanged) return
+
   const notificationStore = useNotificationStore()
 
   if (!err.response) {

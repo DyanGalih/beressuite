@@ -126,7 +126,7 @@ import { useEstimateStore } from '@/scripts/admin/stores/estimate'
 import { useInvoiceStore } from '@/scripts/admin/stores/invoice'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import TaxStub from '@/scripts/admin/stub/abilities'
+import TaxStub from '@/scripts/admin/stub/tax'
 import {
   required,
   minLength,

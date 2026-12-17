@@ -63,6 +63,11 @@ return [
     ],
 
     'cron_job' => [
-        'auth_token' => env('CRON_JOB_AUTH_TOKEN', 0)
+        'auth_token' => env('CRON_JOB_AUTH_TOKEN'),
+    ],
+
+    'seed_admin' => [
+        'email' => env('SEED_ADMIN_EMAIL'),
+        'password' => env('SEED_ADMIN_PASSWORD'),
     ],
 ];

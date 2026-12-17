@@ -18,7 +18,7 @@ class ExpensesController extends Controller
         $limit = $request->has('limit') ? $request->limit : 10;
 
         $expenses = Expense::with([
-                'category',
+                'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
                 'customer.currency',
                 'creator',
                 'paymentMethod',
@@ -39,7 +39,9 @@ class ExpensesController extends Controller
 
         return (ExpenseResource::collection($expenses))
             ->additional(['meta' => [
-                'expenseTotalCount' => Expense::whereCustomer(Auth::guard('customer')->id())->count(),
+                'expenseTotalCount' => Expense::whereCompany(Auth::guard('customer')->user()->company_id)
+                    ->whereUser(Auth::guard('customer')->id())
+                    ->count(),
             ]]);
     }
 
@@ -55,7 +57,7 @@ class ExpensesController extends Controller
         }
 
         $expense->load([
-            'category',
+            'category' => static fn ($query) => $query->withSum('expenses', 'amount'),
             'customer.currency',
             'company',
             'currency',

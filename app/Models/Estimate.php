@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\HtmlSanitizer;
 use App\Traits\FinancialAuditable;
 use App\Traits\GeneratesPdfTrait;
 use App\Traits\HasCustomFieldsTrait;
@@ -234,9 +235,8 @@ class Estimate extends Model implements HasMedia, AuditableContract
 
     public function scopePaginateData(Builder $query, int|string|null $limit = null): LengthAwarePaginator|Collection
     {
-        if ($limit == 'all') {
-            return $query->get();
-        }
+        $limit = $limit === 'all' ? 100 : filter_var($limit, FILTER_VALIDATE_INT);
+        $limit = $limit !== false && $limit > 0 ? min($limit, 100) : 10;
 
         return $query->paginate($limit);
     }
@@ -262,6 +262,7 @@ class Estimate extends Model implements HasMedia, AuditableContract
     {
         $this->loadMissing([
             'items.taxes',
+            'taxes',
             'customer.company',
             'customer.currency',
             'customer.billingAddress.country',
@@ -291,7 +292,9 @@ class Estimate extends Model implements HasMedia, AuditableContract
 
         $company = Company::find($this->company_id);
         $locale = CompanySetting::getSetting('language', $company->id);
-        $customFields = CustomField::where('model_type', 'Item')->get();
+        $customFields = CustomField::whereCompany($this->company_id)
+            ->where('model_type', 'Item')
+            ->get();
 
         App::setLocale($locale);
 
@@ -370,7 +373,7 @@ class Estimate extends Model implements HasMedia, AuditableContract
 
         $body = strtr($body ?? '', $values);
 
-        return preg_replace('/{(.*?)}/', '', $body);
+        return HtmlSanitizer::sanitize(preg_replace('/{(.*?)}/', '', $body));
     }
 
     public function getExtraFields(): array

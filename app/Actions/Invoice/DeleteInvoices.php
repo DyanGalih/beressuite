@@ -8,17 +8,11 @@ use Illuminate\Support\Facades\DB;
 
 class DeleteInvoices implements Action
 {
-    public function __invoke(iterable $ids, int|string|null $companyId = null): void
+    public function __invoke(iterable $ids, int|string $companyId): void
     {
         DB::transaction(function () use ($ids, $companyId): void {
             foreach ($ids as $id) {
-                $query = Invoice::query();
-
-                if ($companyId !== null) {
-                    $query->where('company_id', $companyId);
-                }
-
-                $invoice = $query->find($id);
+                $invoice = Invoice::whereCompany($companyId)->find($id);
 
                 if ($invoice) {
                     if ($invoice->transactions()->exists()) {

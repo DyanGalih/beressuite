@@ -30,14 +30,14 @@
               :to="{ path: `invoices/${row.data.id}/view` }"
               class="font-medium text-primary-500"
             >
-              {{ row.data.customer.name }}
+              {{ row.data.customer?.name || '-' }}
             </router-link>
           </template>
 
           <template #cell-due_amount="{ row }">
             <BaseFormatMoney
               :amount="row.data.due_amount"
-              :currency="row.data.customer.currency"
+              :currency="row.data.customer?.currency"
             />
           </template>
 
@@ -80,14 +80,14 @@
               :to="{ path: `estimates/${row.data.id}/view` }"
               class="font-medium text-primary-500"
             >
-              {{ row.data.customer.name }}
+              {{ row.data.customer?.name || '-' }}
             </router-link>
           </template>
 
           <template #cell-total="{ row }">
             <BaseFormatMoney
               :amount="row.data.total"
-              :currency="row.data.customer.currency"
+              :currency="row.data.customer?.currency"
             />
           </template>
 

@@ -9,7 +9,7 @@ class Country extends Model
 {
     use HasFactory;
 
-    public function address()
+    public function address(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(Address::class);
     }

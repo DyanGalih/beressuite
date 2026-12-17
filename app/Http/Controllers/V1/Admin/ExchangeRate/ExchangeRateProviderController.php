@@ -19,7 +19,7 @@ class ExchangeRateProviderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function index(Request $request)
+    public function index(Request $request): \Illuminate\Http\Resources\Json\AnonymousResourceCollection
     {
         $this->authorize('viewAny', ExchangeRateProvider::class);
 
@@ -36,7 +36,7 @@ class ExchangeRateProviderController extends Controller
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
-    public function store(ExchangeRateProviderRequest $request)
+    public function store(ExchangeRateProviderRequest $request): \Illuminate\Http\JsonResponse|\App\Http\Resources\ExchangeRateProviderResource
     {
         $this->authorize('create', ExchangeRateProvider::class);
 
@@ -68,7 +68,7 @@ class ExchangeRateProviderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function show(ExchangeRateProvider $exchangeRateProvider)
+    public function show(ExchangeRateProvider $exchangeRateProvider): \App\Http\Resources\ExchangeRateProviderResource
     {
         $this->authorize('view', $exchangeRateProvider);
 
@@ -83,7 +83,7 @@ class ExchangeRateProviderController extends Controller
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
-    public function update(ExchangeRateProviderRequest $request, ExchangeRateProvider $exchangeRateProvider)
+    public function update(ExchangeRateProviderRequest $request, ExchangeRateProvider $exchangeRateProvider): \Illuminate\Http\JsonResponse|\App\Http\Resources\ExchangeRateProviderResource
     {
         $this->authorize('update', $exchangeRateProvider);
 
@@ -182,7 +182,7 @@ class ExchangeRateProviderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function destroy(ExchangeRateProvider $exchangeRateProvider)
+    public function destroy(ExchangeRateProvider $exchangeRateProvider): \Illuminate\Http\JsonResponse
     {
         $this->authorize('delete', $exchangeRateProvider);
 

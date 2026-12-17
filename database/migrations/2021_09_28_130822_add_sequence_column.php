@@ -15,34 +15,42 @@ class AddSequenceColumn extends Migration
      */
     public function up()
     {
-        Schema::table('customers', function (Blueprint $table) {
-            $table->string('prefix')->nullable()->after('id');
-        });
+        if (! Schema::hasColumn('customers', 'prefix')) {
+            Schema::table('customers', function (Blueprint $table) {
+                $table->string('prefix')->nullable()->after('id');
+            });
+        }
 
-        Schema::table('invoices', function (Blueprint $table) {
-            $table->mediumInteger('sequence_number')->unsigned()->nullable()->after('id');
-            $table->mediumInteger('customer_sequence_number')->unsigned()->nullable()->after('sequence_number');
-        });
+        if (! Schema::hasColumn('invoices', 'sequence_number')) {
+            Schema::table('invoices', function (Blueprint $table) {
+                $table->mediumInteger('sequence_number')->unsigned()->nullable()->after('id');
+                $table->mediumInteger('customer_sequence_number')->unsigned()->nullable()->after('sequence_number');
+            });
+        }
 
-        Schema::table('estimates', function (Blueprint $table) {
-            $table->mediumInteger('sequence_number')->unsigned()->nullable()->after('id');
-            $table->mediumInteger('customer_sequence_number')->unsigned()->nullable()->after('sequence_number');
-        });
+        if (! Schema::hasColumn('estimates', 'sequence_number')) {
+            Schema::table('estimates', function (Blueprint $table) {
+                $table->mediumInteger('sequence_number')->unsigned()->nullable()->after('id');
+                $table->mediumInteger('customer_sequence_number')->unsigned()->nullable()->after('sequence_number');
+            });
+        }
 
-        Schema::table('payments', function (Blueprint $table) {
-            $table->mediumInteger('sequence_number')->unsigned()->nullable()->after('id');
-            $table->mediumInteger('customer_sequence_number')->unsigned()->nullable()->after('sequence_number');
-        });
+        if (! Schema::hasColumn('payments', 'sequence_number')) {
+            Schema::table('payments', function (Blueprint $table) {
+                $table->mediumInteger('sequence_number')->unsigned()->nullable()->after('id');
+                $table->mediumInteger('customer_sequence_number')->unsigned()->nullable()->after('sequence_number');
+            });
+        }
 
         $user = User::where('role', 'super admin')->first();
 
         if ($user && $user->role == 'super admin') {
-            $customers = Customer::all();
+            $customers = Customer::with(['invoices', 'estimates', 'payments'])->get();
             foreach ($customers as $customer) {
                 $invoices = $customer->invoices;
                 if ($invoices) {
                     $customerSequence = 1;
-                    $invoices->map(function ($invoice) use ($customerSequence) {
+                    $invoices->map(function ($invoice) use (&$customerSequence) {
                         $invoiceNumber = explode("-", $invoice->invoice_number);
                         $invoice->sequence_number = intval(end($invoiceNumber));
                         $invoice->customer_sequence_number = $customerSequence;
@@ -54,7 +62,7 @@ class AddSequenceColumn extends Migration
                 $estimates = $customer->estimates;
                 if ($estimates) {
                     $customerSequence = 1;
-                    $estimates->map(function ($estimate) use ($customerSequence) {
+                    $estimates->map(function ($estimate) use (&$customerSequence) {
                         $estimateNumber = explode("-", $estimate->estimate_number);
                         $estimate->sequence_number = intval(end($estimateNumber));
                         $estimate->customer_sequence_number = $customerSequence;
@@ -64,9 +72,9 @@ class AddSequenceColumn extends Migration
                 }
 
                 $payments = $customer->payments;
-                if ($estimates) {
+                if ($payments) {
                     $customerSequence = 1;
-                    $payments->map(function ($payment) use ($customerSequence) {
+                    $payments->map(function ($payment) use (&$customerSequence) {
                         $paymentNumber = explode("-", $payment->payment_number);
                         $payment->sequence_number = intval(end($paymentNumber));
                         $payment->customer_sequence_number = $customerSequence;

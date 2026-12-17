@@ -9,7 +9,7 @@ class OwnerPolicy
 {
     use HandlesAuthorization;
 
-    public function managedByOwner(User $user)
+    public function managedByOwner(User $user): bool
     {
         if ($user->isOwnerForCompany(request()->header('company'))) {
             return true;
