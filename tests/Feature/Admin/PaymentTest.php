@@ -495,6 +495,30 @@ test('payment and invoice detail caches flush bidirectionally across create, gen
     expect(\Illuminate\Support\Facades\Cache::get($cascadePayAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($cascadePayCustKey))->toBeNull();
 
+    // 6b. Updating a PaymentMethod flushes associated payment detail caches.
+    $methodCustomer = \App\Models\Customer::factory()->create(['company_id' => $company->id]);
+    $method = \App\Models\PaymentMethod::factory()->create([
+        'company_id' => $company->id,
+        'name' => 'Original Method',
+    ]);
+    $methodPayment = Payment::factory()->create([
+        'company_id' => $company->id,
+        'customer_id' => $methodCustomer->id,
+        'payment_method_id' => $method->id,
+        'invoice_id' => null,
+    ]);
+    $methodPayAdminKey = Payment::detailCacheKey('admin', $company->id, $methodPayment->id);
+    $methodPayCustKey = Payment::detailCacheKey('customer', $company->id, $methodPayment->id);
+    getJson("api/v1/payments/{$methodPayment->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($methodPayCustKey, ['id' => $methodPayment->id], 900);
+    expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeArray();
+
+    putJson("api/v1/payment-methods/{$method->id}", [
+        'name' => 'Renamed Method',
+    ])->assertOk();
+    expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($methodPayCustKey))->toBeNull();
+
     // 7. Company::deleteCompany flushes company payments.
     $ephemeralCompany = \App\Models\Company::create([
         'name' => 'Ephemeral Pay Co',
