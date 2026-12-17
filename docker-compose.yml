@@ -13,12 +13,13 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?APP_KEY is required}
       DB_CONNECTION: mysql
       DB_HOST: beressuite-db
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-beressuite}
       DB_USERNAME: ${DB_USERNAME:-beressuite}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       CACHE_DRIVER: ${CACHE_DRIVER:-redis}
       CACHE_DETAIL_STORE: ${CACHE_DETAIL_STORE:-redis}
       CACHE_DETAIL_TTL: ${CACHE_DETAIL_TTL:-900}
@@ -54,8 +55,8 @@ services:
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-beressuite}
       MYSQL_USER: ${DB_USERNAME:-beressuite}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_secret}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}
     volumes:
       - beressuite-db-data:/var/lib/mysql
     networks:
@@ -70,12 +71,13 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?APP_KEY is required}
       DB_CONNECTION: mysql
       DB_HOST: beressuite-db
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-beressuite}
       DB_USERNAME: ${DB_USERNAME:-beressuite}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       CACHE_DRIVER: ${CACHE_DRIVER:-redis}
       CACHE_DETAIL_STORE: ${CACHE_DETAIL_STORE:-redis}
       CACHE_DETAIL_TTL: ${CACHE_DETAIL_TTL:-900}
