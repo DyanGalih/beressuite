@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Jobs\GeneratePaymentPdfJob;
-use App\Services\SerialNumberFormatter;
 use App\Support\HtmlSanitizer;
 use App\Traits\CachesDetailPayload;
 use App\Traits\FinancialAuditable;
@@ -347,7 +346,7 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function getCompanyAddress(): string|false
     {
-        if ($this->company && (! $this->company->address()->exists())) {
+        if ($this->company && ! $this->company->address()->exists()) {
             return false;
         }
 
@@ -358,7 +357,7 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function getCustomerBillingAddress(): string|false
     {
-        if ($this->customer && (! $this->customer->billingAddress()->exists())) {
+        if ($this->customer && ! $this->customer->billingAddress()->exists()) {
             return false;
         }
 
