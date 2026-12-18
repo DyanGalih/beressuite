@@ -19,6 +19,17 @@ class PaymentMethod extends Model
     public const TYPE_GENERAL = 'GENERAL';
     public const TYPE_MODULE = 'MODULE';
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $paymentMethod): void {
+            if ($paymentMethod->company_id === null) {
+                return;
+            }
+
+            Payment::flushPaymentMethodDetailCachesAfterCommit($paymentMethod);
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
