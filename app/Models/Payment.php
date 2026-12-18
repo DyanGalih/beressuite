@@ -346,7 +346,7 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function getCompanyAddress(): string|false
     {
-        if ($this->company && (! $this->company->address()->exists())) {
+        if ($this->company && ! $this->company->address()->exists()) {
             return false;
         }
 
@@ -357,7 +357,7 @@ class Payment extends Model implements HasMedia, AuditableContract
 
     public function getCustomerBillingAddress(): string|false
     {
-        if ($this->customer && (! $this->customer->billingAddress()->exists())) {
+        if ($this->customer && ! $this->customer->billingAddress()->exists()) {
             return false;
         }
 

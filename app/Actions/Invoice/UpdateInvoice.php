@@ -68,6 +68,8 @@ class UpdateInvoice implements Action
                 return 'total_invoice_amount_must_be_more_than_paid_amount';
             }
 
+            $invoice->invalidateGeneratedPDF('invoice');
+
             $serial = (new SerialNumberFormatter())
                 ->setModel($invoice)
                 ->setCompany($invoice->company_id)
