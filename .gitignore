@@ -12,6 +12,7 @@
 Homestead.json
 Homestead.yaml
 .env
+.env.e2e
 .phpunit.result.cache
 .php-cs-fixer.cache
 .rnd
