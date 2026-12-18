@@ -77,7 +77,17 @@ trait GeneratesPdfTrait
 
         DB::afterCommit(function () use ($collection_name): void {
             try {
-                $this->deleteGeneratedPDFMedia($collection_name, true);
+                DB::transaction(function () use ($collection_name): void {
+                    $locked = $this->newQuery()
+                        ->whereKey($this->getKey())
+                        ->where('company_id', $this->company_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($locked) {
+                        $locked->deleteGeneratedPDFMedia($collection_name, true);
+                    }
+                });
             } catch (\Throwable $e) {
                 Log::warning('Failed to delete invalidated PDF media.', [
                     'company_id' => $this->company_id,
@@ -254,19 +264,34 @@ trait GeneratesPdfTrait
 
     protected function deleteGeneratedPDFMedia(string $collection_name, bool $invalidatedOnly = false): void
     {
-        $allMedia = $this->media()->where('collection_name', $collection_name)->get();
-        $media = $allMedia->filter(fn ($existingMedia) => ! $invalidatedOnly || $existingMedia->hasCustomProperty('pdf_invalidated_at'));
+        $delete = function ($model) use ($collection_name, $invalidatedOnly): void {
+            $allMedia = $model->media()->where('collection_name', $collection_name)->get();
+            $media = $allMedia->filter(fn ($existingMedia) => ! $invalidatedOnly || $existingMedia->hasCustomProperty('pdf_invalidated_at'));
 
-        if ($media->isEmpty()) {
+            if ($media->isEmpty()) {
+                return;
+            }
+
+            $model->deleteGeneratedPDFMediaRecords($media);
+            $currentMedia = $model->media()->where('collection_name', $collection_name)->get();
+            $model->deleteGeneratedPDFMediaFiles($media, $currentMedia);
+        };
+
+        if ($this instanceof Invoice && $collection_name === 'invoice') {
+            DB::transaction(function () use ($delete): void {
+                $invoice = Invoice::whereCompany($this->company_id)
+                    ->lockForUpdate()
+                    ->find($this->getKey());
+
+                if ($invoice) {
+                    $delete($invoice);
+                }
+            });
+
             return;
         }
 
-        $remainingMedia = $allMedia->reject(
-            fn ($existingMedia) => $media->contains(fn ($removedMedia) => $removedMedia->getKey() === $existingMedia->getKey())
-        );
-
-        $this->deleteGeneratedPDFMediaRecords($media);
-        $this->deleteGeneratedPDFMediaFiles($media, $remainingMedia);
+        $delete($this);
     }
 
     protected function deleteGeneratedPDFMediaRecords(Collection $media): void

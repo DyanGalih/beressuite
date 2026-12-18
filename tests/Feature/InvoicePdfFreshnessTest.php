@@ -149,6 +149,39 @@ test('regeneration replaces invalidated media with current PDF content', functio
         ->and(file_get_contents($generated['path']))->not->toContain('OLD-STORED-INVOICE-PDF');
 });
 
+test('invalidated cleanup does not delete a replacement published after its media snapshot', function () {
+    [$invoice, $company, $fileDisk] = createStoredInvoicePdf('OLD-RACE-INVOICE-PDF');
+    $oldMedia = $invoice->fresh()->getMedia('invoice')->first();
+    $oldPath = $oldMedia->getPathRelativeToRoot();
+    $replacementInserted = false;
+
+    DB::listen(function ($query) use (&$replacementInserted, $invoice, $fileDisk, $oldPath): void {
+        $sql = strtolower($query->sql);
+        if ($replacementInserted || ! str_contains($sql, 'delete') || ! str_contains($sql, 'media')) {
+            return;
+        }
+
+        $replacementInserted = true;
+        $replacement = UploadedFile::fake()->createWithContent(basename($oldPath), 'NEW-RACE-INVOICE-PDF');
+
+        $fileDisk->withStorage(fn ($disk) => $invoice->addMedia($replacement->getPathname())
+            ->withCustomProperties(['file_disk_id' => $fileDisk->id])
+            ->usingFileName(basename($oldPath))
+            ->toMediaCollection('invoice', $disk));
+    });
+
+    DB::transaction(fn () => $invoice->invalidateGeneratedPDF('invoice'));
+
+    $media = $invoice->fresh()->getMedia('invoice');
+    $generated = $invoice->fresh()->getGeneratedPDF('invoice');
+
+    expect($replacementInserted)->toBeTrue()
+        ->and($media)->toHaveCount(1)
+        ->and($media->first()->getPathRelativeToRoot())->toBe($oldPath)
+        ->and($generated)->not->toBeFalse()
+        ->and(file_get_contents($generated['path']))->toContain('NEW-RACE-INVOICE-PDF');
+});
+
 test('a rolled-back invoice update leaves the previous PDF usable', function () {
     [$invoice] = createStoredInvoicePdf();
     $shouldFail = true;
@@ -175,6 +208,36 @@ test('a rolled-back invoice update leaves the previous PDF usable', function () 
     expect($storedMedia->hasCustomProperty('pdf_invalidated_at'))->toBeFalse()
         ->and($generated)->not->toBeFalse()
         ->and(file_get_contents($generated['path']))->toContain('OLD-STORED-INVOICE-PDF');
+});
+
+test('invalidated pdf cleanup runs inside a locked database transaction', function () {
+    [$invoice, $company] = createStoredInvoicePdf();
+    Sanctum::actingAs(User::findOrFail(1), ['*']);
+    Queue::fake();
+    $mediaDeleteTransactionLevels = [];
+
+    DB::listen(function ($query) use (&$mediaDeleteTransactionLevels): void {
+        $sql = strtolower($query->sql);
+        if (str_contains($sql, 'delete') && str_contains($sql, 'media')) {
+            $mediaDeleteTransactionLevels[] = DB::transactionLevel();
+        }
+    });
+
+    $updatedInvoice = Invoice::factory()->raw([
+        'company_id' => $company->id,
+        'customer_id' => $invoice->customer_id,
+        'invoice_number' => 'INV-FRESH-CLEANUP-LOCK',
+        'unique_hash' => $invoice->unique_hash,
+        'items' => [InvoiceItem::factory()->raw(['company_id' => $company->id])],
+        'taxes' => [],
+    ]);
+
+    $this->withHeaders(['company' => (string) $company->id])
+        ->putJson("/api/v1/invoices/{$invoice->id}", $updatedInvoice)
+        ->assertOk();
+
+    expect($mediaDeleteTransactionLevels)->not->toBeEmpty()
+        ->and(min($mediaDeleteTransactionLevels))->toBeGreaterThan(1);
 });
 
 test('an in-flight stale invoice generation is refused before replacing media', function () {
