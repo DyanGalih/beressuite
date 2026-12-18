@@ -26,17 +26,7 @@ class PaymentMethod extends Model
                 return;
             }
 
-            $targets = Payment::whereCompany($paymentMethod->company_id)
-                ->where('payment_method_id', $paymentMethod->id)
-                ->pluck('id')
-                ->map(static fn (int|string $paymentId): array => [
-                    'entity' => 'payment',
-                    'company_id' => $paymentMethod->company_id,
-                    'id' => $paymentId,
-                ])
-                ->all();
-
-            Payment::flushDetailCacheTargetsAfterCommit($targets);
+            Payment::flushPaymentMethodDetailCachesAfterCommit($paymentMethod);
         });
     }
 
