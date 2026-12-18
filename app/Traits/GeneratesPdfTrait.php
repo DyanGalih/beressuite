@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 trait GeneratesPdfTrait
 {
@@ -122,29 +123,61 @@ trait GeneratesPdfTrait
 
         $temporaryDirectory = 'temp/'.$collection_name.'/'.$this->id.'/'.bin2hex(random_bytes(16));
         $temporaryPath = $temporaryDirectory.'/temp.pdf';
+        $uploadedMedia = null;
+        $fileSnapshots = [];
+        $committed = false;
 
         try {
             Storage::disk('local')->put($temporaryPath, $pdf->output());
 
             $media = Storage::disk('local')->path($temporaryPath);
-            $publish = function ($model) use ($collection_name, $deleteExistingFile, $file_disk, $media, $file_name, $guardPublication): void {
-                $existingMedia = $deleteExistingFile ? $model->getMedia($collection_name) : collect();
+            $publish = function ($model) use (
+                $collection_name,
+                $deleteExistingFile,
+                $file_disk,
+                $media,
+                $file_name,
+                $guardPublication,
+                &$uploadedMedia,
+                &$fileSnapshots,
+                &$committed
+            ): void {
+                $existingMedia = $model->getMedia($collection_name);
+                $fileSnapshots = $guardPublication
+                    ? $model->snapshotGeneratedPDFMediaFiles($existingMedia)
+                    : [];
 
-                $file_disk->withStorage(fn ($disk) => $model->addMedia($media)
+                $uploadedMedia = $file_disk->withStorage(fn ($disk) => $model->addMedia($media)
                     ->withCustomProperties(['file_disk_id' => $file_disk->id])
                     ->usingFileName($file_name.'.pdf')
                     ->toMediaCollection($collection_name, $disk));
 
-                if ($deleteExistingFile) {
-                    $model->deleteGeneratedPDFMediaRecords($existingMedia);
+                if ($guardPublication) {
+                    DB::afterCommit(function () use (&$committed): void {
+                        $committed = true;
+                    });
+                }
 
-                    $cleanup = fn () => $model->deleteGeneratedPDFMediaFiles($existingMedia);
-
-                    if ($guardPublication) {
-                        DB::afterCommit($cleanup);
-                    } else {
-                        $cleanup();
+                if (! $deleteExistingFile) {
+                    if (! $guardPublication) {
+                        $committed = true;
                     }
+
+                    return;
+                }
+
+                $model->deleteGeneratedPDFMediaRecords($existingMedia);
+
+                $cleanup = fn () => $model->deleteGeneratedPDFMediaFiles(
+                    $existingMedia,
+                    $model->media()->where('collection_name', $collection_name)->get()
+                );
+
+                if ($guardPublication) {
+                    DB::afterCommit($cleanup);
+                } else {
+                    $cleanup();
+                    $committed = true;
                 }
             };
 
@@ -165,9 +198,18 @@ trait GeneratesPdfTrait
             }
 
             $publish($this);
+            $committed = true;
 
             return true;
         } catch (\Throwable $e) {
+            if ($guardPublication && ! $committed) {
+                if ($uploadedMedia instanceof Media) {
+                    $this->deleteGeneratedPDFMediaFile($uploadedMedia);
+                }
+
+                $this->restoreGeneratedPDFMediaFiles($fileSnapshots);
+            }
+
             return $e->getMessage();
         } finally {
             Storage::disk('local')->deleteDirectory($temporaryDirectory);
@@ -212,10 +254,19 @@ trait GeneratesPdfTrait
 
     protected function deleteGeneratedPDFMedia(string $collection_name, bool $invalidatedOnly = false): void
     {
-        $media = $this->getMedia($collection_name)
-            ->filter(fn ($existingMedia) => ! $invalidatedOnly || $existingMedia->hasCustomProperty('pdf_invalidated_at'));
+        $allMedia = $this->media()->where('collection_name', $collection_name)->get();
+        $media = $allMedia->filter(fn ($existingMedia) => ! $invalidatedOnly || $existingMedia->hasCustomProperty('pdf_invalidated_at'));
 
-        $this->deleteGeneratedPDFMediaFiles($media);
+        if ($media->isEmpty()) {
+            return;
+        }
+
+        $remainingMedia = $allMedia->reject(
+            fn ($existingMedia) => $media->contains(fn ($removedMedia) => $removedMedia->getKey() === $existingMedia->getKey())
+        );
+
+        $this->deleteGeneratedPDFMediaRecords($media);
+        $this->deleteGeneratedPDFMediaFiles($media, $remainingMedia);
     }
 
     protected function deleteGeneratedPDFMediaRecords(Collection $media): void
@@ -225,21 +276,92 @@ trait GeneratesPdfTrait
         }
     }
 
-    protected function deleteGeneratedPDFMediaFiles(Collection $media): void
+    protected function generatedPDFMediaDisk(Media $media): ?FileDisk
     {
-        $file_disk = FileDisk::whereCompany($this->company_id)->whereSetAsDefault(true)->first();
+        $mediaDiskId = $media->getCustomProperty('file_disk_id') ?? ($media->custom_properties['file_disk_id'] ?? null);
+
+        if ($mediaDiskId) {
+            return FileDisk::whereCompany($this->company_id)->find($mediaDiskId);
+        }
+
+        return FileDisk::whereCompany($this->company_id)->whereSetAsDefault(true)->first();
+    }
+
+    protected function snapshotGeneratedPDFMediaFiles(Collection $media): array
+    {
+        $snapshots = [];
 
         foreach ($media as $existingMedia) {
-            $mediaDiskId = $existingMedia->getCustomProperty('file_disk_id') ?? ($existingMedia->custom_properties['file_disk_id'] ?? null);
-            $mediaDisk = $mediaDiskId
-                ? FileDisk::whereCompany($this->company_id)->find($mediaDiskId)
-                : $file_disk;
-
-            if ($mediaDisk) {
-                $mediaDisk->withStorage(fn () => $existingMedia->delete());
-            } else {
-                $existingMedia->delete();
+            $mediaDisk = $this->generatedPDFMediaDisk($existingMedia);
+            if (! $mediaDisk) {
+                continue;
             }
+
+            $path = $existingMedia->getPathRelativeToRoot();
+            $contents = $mediaDisk->withStorage(
+                fn ($disk) => Storage::disk($disk)->exists($path) ? Storage::disk($disk)->get($path) : null
+            );
+
+            if ($contents !== null) {
+                $snapshots[] = [
+                    'disk_id' => $mediaDisk->id,
+                    'path' => $path,
+                    'contents' => $contents,
+                ];
+            }
+        }
+
+        return $snapshots;
+    }
+
+    protected function restoreGeneratedPDFMediaFiles(array $snapshots): void
+    {
+        foreach ($snapshots as $snapshot) {
+            $mediaDisk = FileDisk::whereCompany($this->company_id)->find($snapshot['disk_id']);
+            if (! $mediaDisk) {
+                continue;
+            }
+
+            $mediaDisk->withStorage(
+                fn ($disk) => Storage::disk($disk)->put($snapshot['path'], $snapshot['contents'])
+            );
+        }
+    }
+
+    protected function deleteGeneratedPDFMediaFile(Media $media): void
+    {
+        $mediaDisk = $this->generatedPDFMediaDisk($media);
+        if (! $mediaDisk) {
+            return;
+        }
+
+        $path = $media->getPathRelativeToRoot();
+        $mediaDisk->withStorage(fn ($disk) => Storage::disk($disk)->delete($path));
+    }
+
+    protected function deleteGeneratedPDFMediaFiles(Collection $media, ?Collection $currentMedia = null): void
+    {
+        $currentPaths = [];
+
+        foreach ($currentMedia ?? collect() as $current) {
+            $currentDisk = $this->generatedPDFMediaDisk($current);
+            if ($currentDisk) {
+                $currentPaths[$currentDisk->id.'|'.$current->getPathRelativeToRoot()] = true;
+            }
+        }
+
+        foreach ($media as $existingMedia) {
+            $mediaDisk = $this->generatedPDFMediaDisk($existingMedia);
+            if (! $mediaDisk) {
+                continue;
+            }
+
+            $path = $existingMedia->getPathRelativeToRoot();
+            if (isset($currentPaths[$mediaDisk->id.'|'.$path])) {
+                continue;
+            }
+
+            $mediaDisk->withStorage(fn ($disk) => Storage::disk($disk)->delete($path));
         }
     }
 
