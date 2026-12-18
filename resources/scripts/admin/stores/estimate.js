@@ -15,6 +15,61 @@ import taxStub from '../stub/tax'
 import { useUserStore } from './user'
 import createUuid from '@/scripts/helpers/uuid'
 
+const ESTIMATE_CREATE_FIELDS = [
+  'estimate_date',
+  'expiry_date',
+  'customer_id',
+  'exchange_rate',
+  'discount',
+  'discount_val',
+  'sub_total',
+  'total',
+  'tax',
+  'template_name',
+  'items',
+  'estimate_number',
+  'use_custom_number',
+  'discount_type',
+  'currency_id',
+  'reference_number',
+  'notes',
+  'sales_tax_type',
+  'sales_tax_address_type',
+  'taxes',
+  'customFields',
+  'estimateSend',
+  'subject',
+  'body',
+]
+
+function removeEmptyTaxPlaceholders(taxes) {
+  if (!Array.isArray(taxes)) {
+    return taxes
+  }
+
+  return taxes.filter(
+    (tax) => !(tax && tax.tax_type_id === 0 && tax.amount === null),
+  )
+}
+
+function buildEstimateCreatePayload(data) {
+  const payload = _.pick(data, ESTIMATE_CREATE_FIELDS)
+
+  if (Array.isArray(payload.taxes)) {
+    payload.taxes = removeEmptyTaxPlaceholders(payload.taxes)
+  }
+
+  if (Array.isArray(payload.items)) {
+    payload.items = payload.items.map((item) =>
+      item && Array.isArray(item.taxes)
+        ? { ...item, taxes: removeEmptyTaxPlaceholders(item.taxes) }
+        : item,
+    )
+  }
+
+  return payload
+}
+
 export const useEstimateStore = (useWindow = false) => {
   const defineStoreFunc = useWindow ? window.pinia.defineStore : defineStore
   const { global } = window.i18n
@@ -191,7 +246,16 @@ export const useEstimateStore = (useWindow = false) => {
       addEstimate(data) {
         return new Promise((resolve, reject) => {
           axios
-            .post('/api/v1/estimates', data)
+            .post(
+              '/api/v1/estimates',
+              JSON.stringify(buildEstimateCreatePayload(data)),
+              {
+                headers: {
+                  Accept: 'application/json',
+                  'Content-Type': 'application/json',
+                },
+              },
+            )
             .then((response) => {
               this.estimates = [...this.estimates, response.data.data]
               const notificationStore = useNotificationStore()
