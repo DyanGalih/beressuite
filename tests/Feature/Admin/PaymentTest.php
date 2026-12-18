@@ -519,6 +519,13 @@ test('payment and invoice detail caches flush bidirectionally across create, gen
     expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeNull()
         ->and(\Illuminate\Support\Facades\Cache::get($methodPayCustKey))->toBeNull();
 
+    getJson("api/v1/payments/{$methodPayment->id}")->assertOk();
+    \Illuminate\Support\Facades\Cache::put($methodPayCustKey, ['id' => $methodPayment->id], 900);
+    expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeArray();
+    $method->update(['name' => 'Directly Renamed Method']);
+    expect(\Illuminate\Support\Facades\Cache::get($methodPayAdminKey))->toBeNull()
+        ->and(\Illuminate\Support\Facades\Cache::get($methodPayCustKey))->toBeNull();
+
     // 7. Company::deleteCompany flushes company payments.
     $ephemeralCompany = \App\Models\Company::create([
         'name' => 'Ephemeral Pay Co',
