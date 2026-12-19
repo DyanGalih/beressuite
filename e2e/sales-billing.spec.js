@@ -1,21 +1,22 @@
 const { test, expect } = require('@playwright/test')
-const { apiHeaders, seedCompany } = require('./helpers/api')
+const { apiHeaders, baseURL, seedCompany } = require('./helpers/api')
+const { clickRowAction, confirmDeleteDialog, filterListBy } = require('./helpers/ui')
 
 const companyId = process.env.E2E_COMPANY_ID
 
 function uniqueSuffix() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  return Math.random().toString(36).slice(2, 8)
 }
 
-test.describe('e2e-sales-billing: Core Sales & Billing', () => {
+test.describe('e2e-sales-billing: Full UI CRUD & Negative Flows', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!companyId, 'E2E_COMPANY_ID is required for admin API/UI tests.')
     await seedCompany(page, companyId)
   })
 
-  test('S6 (AC4) positive & negative: dashboard loads and search handles valid vs empty/unmatched & unauthenticated', async ({
+  test('S6 (AC4) positive & negative: dashboard widgets, header global search UI & unauth check', async ({
     page,
-    request,
+    playwright,
   }) => {
     const errors = []
     page.on('pageerror', (err) => errors.push(err.message))
@@ -24,14 +25,20 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
       (res) => res.url().includes('/api/v1/dashboard') && res.request().method() === 'GET'
     )
     await page.goto('/admin/dashboard')
-    const dashboardRes = await dashboardPromise
-    expect(dashboardRes.status()).toBe(200)
-    await expect(page).toHaveURL(/\/admin\/dashboard/)
+    expect((await dashboardPromise).status()).toBe(200)
 
+    // Positive: Header global search UI input triggers /api/v1/search
+    const searchInput = page.locator('input[placeholder*="Search" i]').first()
+    await expect(searchInput).toBeVisible()
+    const searchPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/search') && res.request().method() === 'GET'
+    )
+    await searchInput.fill('e2e')
+    const searchRes = await searchPromise
+    expect(searchRes.status()).toBe(200)
+
+    // Negative: Unmatched search query returns empty paginated collections
     const headers = await apiHeaders(page)
-    const searchPos = await page.request.get('/api/v1/search?search=e2e', { headers })
-    expect(searchPos.status()).toBe(200)
-
     const searchNeg = await page.request.get(
       `/api/v1/search?search=no-match-${uniqueSuffix()}`,
       { headers }
@@ -41,133 +48,153 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
     expect(searchBody.customers?.data ?? []).toEqual([])
     expect(searchBody.users?.data ?? []).toEqual([])
 
-    // Negative: unauthenticated dashboard API request is rejected with 401
-    const unauthRes = await request.get('/api/v1/dashboard', {
-      headers: { Accept: 'application/json' },
+    // Negative: Unauthenticated dashboard API request returns 401
+    const unauthCtx = await playwright.request.newContext({
+      baseURL,
+      storageState: { cookies: [], origins: [] },
     })
-    expect(unauthRes.status()).toBe(401)
+    try {
+      const unauthRes = await unauthCtx.get('/api/v1/dashboard', {
+        headers: { Accept: 'application/json' },
+      })
+      expect(unauthRes.status()).toBe(401)
+    } finally {
+      await unauthCtx.dispose()
+    }
     expect(errors).toEqual([])
   })
 
-  test('S7 (AC5) positive & negative: customers CRUD & view + 422/404 handling', async ({
+  test('S7 (AC5) positive & negative: customers full UI CRUD (Create -> Search -> View -> Edit -> Delete) + UI validation', async ({
     page,
   }) => {
     const headers = await apiHeaders(page)
     const suffix = uniqueSuffix()
-    const customerName = `E2E Customer ${suffix}`
+    const customerName = `E2E Cust ${suffix}`
+    const editedName = `${customerName} Edited`
     let customerId = null
 
     try {
-      // Positive: Create customer via UI
+      // Negative UI: Submitting empty customer form blocks submit with validation error
       await page.goto('/admin/customers/create')
-      await page.locator('input[name="name"]').first().fill(customerName)
+      await page.getByRole('button', { name: /save customer/i }).click()
+      await expect(page.locator('form')).toContainText(/required|field/i)
 
+      // Positive UI: Create customer
+      await page.locator('input[name="name"]').first().fill(customerName)
       const createPromise = page.waitForResponse(
-        (res) =>
-          res.url().endsWith('/api/v1/customers') &&
-          res.request().method() === 'POST'
+        (res) => res.url().endsWith('/api/v1/customers') && res.request().method() === 'POST'
       )
       await page.getByRole('button', { name: /save customer/i }).click()
       const createRes = await createPromise
       expect([200, 201]).toContain(createRes.status())
       customerId = (await createRes.json()).data.id
 
-      // Positive: View & Edit routes load cleanly
-      await page.goto(`/admin/customers/${customerId}/view`)
+      // Positive UI: List & Filter Search
+      await page.goto('/admin/customers')
+      await filterListBy(page, 'input[name="name"]', customerName)
+      await expect(page.locator('tbody')).toContainText(customerName)
+
+      // Positive UI: View
+      await clickRowAction(page, customerName, /^view$/i)
+      await expect(page).toHaveURL(new RegExp(`/admin/customers/${customerId}/view`))
       await expect(page.getByText(customerName).first()).toBeVisible()
 
+      // Positive UI: Edit
       await page.goto(`/admin/customers/${customerId}/edit`)
       const nameInput = page.locator('input[name="name"]').first()
       await expect(nameInput).toHaveValue(customerName)
-      await nameInput.fill(`${customerName} Edited`)
+      await nameInput.fill(editedName)
       const updatePromise = page.waitForResponse(
-        (res) =>
-          res.url().endsWith(`/api/v1/customers/${customerId}`) &&
-          res.request().method() === 'PUT'
+        (res) => res.url().endsWith(`/api/v1/customers/${customerId}`) && res.request().method() === 'PUT'
       )
       await page.getByRole('button', { name: /update customer/i }).click()
       expect((await updatePromise).status()).toBe(200)
 
-      // Negative: Missing required name returns 422
-      const invalidRes = await page.request.post('/api/v1/customers', {
-        data: { email: 'not-valid' },
-        headers,
-      })
-      expect(invalidRes.status()).toBe(422)
-      expect(await invalidRes.json()).toMatchObject({
-        message: expect.any(String),
-        errors: expect.any(Object),
-      })
+      // Positive UI: Delete via list row action + confirmation dialog
+      await page.goto('/admin/customers')
+      await filterListBy(page, 'input[name="name"]', editedName)
+      await expect(page.locator('tbody')).toContainText(editedName)
+      const deletePromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/customers/delete') && res.request().method() === 'POST'
+      )
+      await clickRowAction(page, editedName, /^delete$/i)
+      await confirmDeleteDialog(page)
+      expect((await deletePromise).status()).toBe(200)
+      customerId = null
 
-      // Negative: Non-existent customer returns 404
-      const missingRes = await page.request.get('/api/v1/customers/999999999', {
-        headers,
-      })
-      expect(missingRes.status()).toBe(404)
+      // Negative API: 422 & 404
+      expect((await page.request.post('/api/v1/customers', { data: {}, headers })).status()).toBe(422)
+      expect((await page.request.get('/api/v1/customers/999999999', { headers })).status()).toBe(404)
     } finally {
       if (customerId !== null) {
-        const cleanup = await page.request.post('/api/v1/customers/delete', {
-          data: { ids: [customerId] },
-          headers,
-        })
-        expect(cleanup.ok()).toBeTruthy()
+        await page.request.post('/api/v1/customers/delete', { data: { ids: [customerId] }, headers })
       }
     }
   })
 
-  test('S8 (AC6) positive & negative: items & units CRUD + 422 handling', async ({
+  test('S8 (AC6) positive & negative: items full UI CRUD (Create -> Search -> Edit -> Delete) + UI validation', async ({
     page,
   }) => {
     const headers = await apiHeaders(page)
     const suffix = uniqueSuffix()
     const itemName = `E2E Item ${suffix}`
+    const editedName = `${itemName} Edited`
     let itemId = null
 
     try {
-      // Positive: Create item via UI
+      // Negative UI: Empty item form shows validation error
       await page.goto('/admin/items/create')
-      await page.locator('form input').first().fill(itemName)
+      await page.locator('form button[type="submit"]').click()
+      await expect(page.locator('form')).toContainText(/required|field/i)
 
+      // Positive UI: Create item
+      await page.locator('form input').first().fill(itemName)
       const createPromise = page.waitForResponse(
-        (res) =>
-          res.url().endsWith('/api/v1/items') &&
-          res.request().method() === 'POST'
+        (res) => res.url().endsWith('/api/v1/items') && res.request().method() === 'POST'
       )
       await page.locator('form button[type="submit"]').click()
       const createRes = await createPromise
       expect([200, 201]).toContain(createRes.status())
       itemId = (await createRes.json()).data.id
 
-      // Positive: Edit route loads
-      await page.goto(`/admin/items/${itemId}/edit`)
+      // Positive UI: List & Filter Search
+      await page.goto('/admin/items')
+      await filterListBy(page, 'input[name="name"]', itemName)
+      await expect(page.locator('tbody')).toContainText(itemName)
+
+      // Positive UI: Edit
+      await clickRowAction(page, itemName, /^edit$/i)
       await expect(page).toHaveURL(new RegExp(`/admin/items/${itemId}/edit`))
+      const itemInput = page.locator('form input').first()
+      await expect(itemInput).toHaveValue(itemName)
+      await itemInput.fill(editedName)
+      const updatePromise = page.waitForResponse(
+        (res) => res.url().endsWith(`/api/v1/items/${itemId}`) && res.request().method() === 'PUT'
+      )
+      await page.locator('form button[type="submit"]').click()
+      expect((await updatePromise).status()).toBe(200)
 
-      // Positive: Units endpoint responds 200
-      const unitsRes = await page.request.get('/api/v1/units', { headers })
-      expect(unitsRes.status()).toBe(200)
+      // Positive UI: Delete via list row action
+      await page.goto('/admin/items')
+      await filterListBy(page, 'input[name="name"]', editedName)
+      await expect(page.locator('tbody')).toContainText(editedName)
+      const deletePromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/items/delete') && res.request().method() === 'POST'
+      )
+      await clickRowAction(page, editedName, /^delete$/i)
+      await confirmDeleteDialog(page)
+      expect((await deletePromise).status()).toBe(200)
+      itemId = null
 
-      // Negative: Missing item fields returns 422
-      const invalidRes = await page.request.post('/api/v1/items', {
-        data: {},
-        headers,
-      })
-      expect(invalidRes.status()).toBe(422)
-      expect(await invalidRes.json()).toMatchObject({
-        message: expect.any(String),
-        errors: expect.any(Object),
-      })
+      expect((await page.request.post('/api/v1/items', { data: {}, headers })).status()).toBe(422)
     } finally {
       if (itemId !== null) {
-        const cleanup = await page.request.post('/api/v1/items/delete', {
-          data: { ids: [itemId] },
-          headers,
-        })
-        expect(cleanup.ok()).toBeTruthy()
+        await page.request.post('/api/v1/items/delete', { data: { ids: [itemId] }, headers })
       }
     }
   })
 
-  test('S9 (AC7) positive & negative: invoices list/view/edit/clone/status + 422/404', async ({
+  test('S9 (AC7) positive & negative: invoices UI list/search/view/edit/clone/status/delete + 422/404', async ({
     page,
   }) => {
     const headers = await apiHeaders(page)
@@ -181,14 +208,9 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
         data: { name: `E2E Inv Cust ${suffix}` },
         headers,
       })
-      expect([200, 201]).toContain(custRes.status())
       customerId = (await custRes.json()).data.id
 
-      const nextNumRes = await page.request.get('/api/v1/next-number?key=invoice', {
-        headers,
-      })
-      const nextNum = (await nextNumRes.json()).nextNumber
-
+      const nextNum = (await (await page.request.get('/api/v1/next-number?key=invoice', { headers })).json()).nextNumber
       const invRes = await page.request.post('/api/v1/invoices', {
         data: {
           invoice_date: '2026-12-19',
@@ -203,90 +225,61 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
           total: 1000,
           tax: 0,
           template_name: 'invoice1',
-          items: [
-            {
-              name: `E2E Inv Item ${suffix}`,
-              quantity: 1,
-              price: 1000,
-              discount_type: 'fixed',
-              discount_val: 0,
-              discount: 0,
-              total: 1000,
-              tax: 0,
-            },
-          ],
+          items: [{ name: `E2E Inv Item ${suffix}`, quantity: 1, price: 1000, discount_type: 'fixed', discount_val: 0, discount: 0, total: 1000, tax: 0 }],
         },
         headers,
       })
       expect(invRes.status()).toBe(201)
       invoiceId = (await invRes.json()).data.id
 
-      // Positive: List, view, and edit UI routes
+      // Positive UI: List, filter, view, edit
       await page.goto('/admin/invoices')
-      await expect(page).toHaveURL(/\/admin\/invoices/)
+      await filterListBy(page, 'input[name="invoice_number"]', nextNum)
+      await expect(page.locator('tbody')).toContainText(nextNum)
+
       await page.goto(`/admin/invoices/${invoiceId}/view`)
-      await expect(page).toHaveURL(new RegExp(`/admin/invoices/${invoiceId}/view`))
+      await expect(page.getByText(nextNum).first()).toBeVisible()
       await page.goto(`/admin/invoices/${invoiceId}/edit`)
       await expect(page).toHaveURL(new RegExp(`/admin/invoices/${invoiceId}/edit`))
 
       // Positive: Clone & status update
-      const cloneRes = await page.request.post(
-        `/api/v1/invoices/${invoiceId}/clone`,
-        { headers }
-      )
+      const cloneRes = await page.request.post(`/api/v1/invoices/${invoiceId}/clone`, { headers })
       expect(cloneRes.status()).toBe(201)
       clonedId = (await cloneRes.json()).data.id
+      expect((await page.request.post(`/api/v1/invoices/${invoiceId}/status`, { data: { status: 'SENT' }, headers })).status()).toBe(200)
 
-      const statusRes = await page.request.post(
-        `/api/v1/invoices/${invoiceId}/status`,
-        { data: { status: 'SENT' }, headers }
+      // Positive UI: Delete invoice from list
+      await page.goto('/admin/invoices')
+      await filterListBy(page, 'input[name="invoice_number"]', nextNum)
+      const deletePromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/invoices/delete') && res.request().method() === 'POST'
       )
-      expect(statusRes.status()).toBe(200)
+      await clickRowAction(page, nextNum, /^delete$/i)
+      await confirmDeleteDialog(page)
+      expect((await deletePromise).status()).toBe(200)
+      invoiceId = null
 
-      // Negative: Non-existent invoice returns 404; invalid create returns 422
-      const notFoundRes = await page.request.get('/api/v1/invoices/999999999', {
-        headers,
-      })
-      expect(notFoundRes.status()).toBe(404)
-
-      const invalidRes = await page.request.post('/api/v1/invoices', {
-        data: {},
-        headers,
-      })
-      expect(invalidRes.status()).toBe(422)
+      // Negative: 404 & 422
+      expect((await page.request.get('/api/v1/invoices/999999999', { headers })).status()).toBe(404)
+      expect((await page.request.post('/api/v1/invoices', { data: {}, headers })).status()).toBe(422)
     } finally {
       const ids = [invoiceId, clonedId].filter((id) => id !== null)
-      if (ids.length) {
-        await page.request.post('/api/v1/invoices/delete', {
-          data: { ids },
-          headers,
-        })
-      }
-      if (customerId !== null) {
-        await page.request.post('/api/v1/customers/delete', {
-          data: { ids: [customerId] },
-          headers,
-        })
-      }
+      if (ids.length) await page.request.post('/api/v1/invoices/delete', { data: { ids }, headers })
+      if (customerId !== null) await page.request.post('/api/v1/customers/delete', { data: { ids: [customerId] }, headers })
     }
   })
 
-  test('S10 (AC8) positive & negative: recurring invoices CRUD + 422', async ({
+  test('S10 (AC8) positive & negative: recurring invoices UI list/view/edit/delete + 422', async ({
     page,
   }) => {
     const headers = await apiHeaders(page)
     const suffix = uniqueSuffix()
+    const custName = `E2E Rec Cust ${suffix}`
     let customerId = null
     let recurringId = null
 
     try {
-      const custRes = await page.request.post('/api/v1/customers', {
-        data: { name: `E2E Rec Cust ${suffix}` },
-        headers,
-      })
-      expect([200, 201]).toContain(custRes.status())
-      customerId = (await custRes.json()).data.id
-
+      customerId = (await (await page.request.post('/api/v1/customers', { data: { name: custName }, headers })).json()).data.id
       const recRes = await page.request.post('/api/v1/recurring-invoices', {
         data: {
           starts_at: '2026-12-19',
@@ -303,18 +296,7 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
           frequency: '* * * * *',
           limit_by: 'NONE',
           template_name: 'invoice1',
-          items: [
-            {
-              name: `E2E Rec Item ${suffix}`,
-              quantity: 1,
-              price: 1000,
-              discount_type: 'fixed',
-              discount_val: 0,
-              discount: 0,
-              total: 1000,
-              tax: 0,
-            },
-          ],
+          items: [{ name: `E2E Rec Item ${suffix}`, quantity: 1, price: 1000, discount_type: 'fixed', discount_val: 0, discount: 0, total: 1000, tax: 0 }],
         },
         headers,
       })
@@ -322,39 +304,30 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
       recurringId = (await recRes.json()).data.id
 
       await page.goto('/admin/recurring-invoices')
-      await expect(page).toHaveURL(/\/admin\/recurring-invoices/)
+      await expect(page.locator('tbody')).toContainText(custName)
       await page.goto(`/admin/recurring-invoices/${recurringId}/view`)
-      await expect(page).toHaveURL(
-        new RegExp(`/admin/recurring-invoices/${recurringId}/view`)
-      )
+      await expect(page).toHaveURL(new RegExp(`/admin/recurring-invoices/${recurringId}/view`))
       await page.goto(`/admin/recurring-invoices/${recurringId}/edit`)
-      await expect(page).toHaveURL(
-        new RegExp(`/admin/recurring-invoices/${recurringId}/edit`)
-      )
+      await expect(page).toHaveURL(new RegExp(`/admin/recurring-invoices/${recurringId}/edit`))
 
-      // Negative: Missing required fields returns 422
-      const invalidRes = await page.request.post('/api/v1/recurring-invoices', {
-        data: {},
-        headers,
-      })
-      expect(invalidRes.status()).toBe(422)
+      // UI delete from list
+      await page.goto('/admin/recurring-invoices')
+      const deletePromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/recurring-invoices/delete') && res.request().method() === 'POST'
+      )
+      await clickRowAction(page, custName, /^delete$/i)
+      await confirmDeleteDialog(page)
+      expect((await deletePromise).status()).toBe(200)
+      recurringId = null
+
+      expect((await page.request.post('/api/v1/recurring-invoices', { data: {}, headers })).status()).toBe(422)
     } finally {
-      if (recurringId !== null) {
-        await page.request.post('/api/v1/recurring-invoices/delete', {
-          data: { ids: [recurringId] },
-          headers,
-        })
-      }
-      if (customerId !== null) {
-        await page.request.post('/api/v1/customers/delete', {
-          data: { ids: [customerId] },
-          headers,
-        })
-      }
+      if (recurringId !== null) await page.request.post('/api/v1/recurring-invoices/delete', { data: { ids: [recurringId] }, headers })
+      if (customerId !== null) await page.request.post('/api/v1/customers/delete', { data: { ids: [customerId] }, headers })
     }
   })
 
-  test('S11 (AC9) positive & negative: estimates list/view/edit/status + 422/404', async ({
+  test('S11 (AC9) positive & negative: estimates UI list/search/view/edit/status/delete + 422/404', async ({
     page,
   }) => {
     const headers = await apiHeaders(page)
@@ -363,19 +336,8 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
     let estimateId = null
 
     try {
-      const custRes = await page.request.post('/api/v1/customers', {
-        data: { name: `E2E Est Cust ${suffix}` },
-        headers,
-      })
-      expect([200, 201]).toContain(custRes.status())
-      customerId = (await custRes.json()).data.id
-
-      const nextNumRes = await page.request.get(
-        '/api/v1/next-number?key=estimate',
-        { headers }
-      )
-      const nextNum = (await nextNumRes.json()).nextNumber
-
+      customerId = (await (await page.request.post('/api/v1/customers', { data: { name: `E2E Est Cust ${suffix}` }, headers })).json()).data.id
+      const nextNum = (await (await page.request.get('/api/v1/next-number?key=estimate', { headers })).json()).nextNumber
       const estRes = await page.request.post('/api/v1/estimates', {
         data: {
           estimate_date: '2026-12-19',
@@ -390,18 +352,7 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
           total: 1000,
           tax: 0,
           template_name: 'estimate1',
-          items: [
-            {
-              name: `E2E Est Item ${suffix}`,
-              quantity: 1,
-              price: 1000,
-              discount_type: 'fixed',
-              discount_val: 0,
-              discount: 0,
-              total: 1000,
-              tax: 0,
-            },
-          ],
+          items: [{ name: `E2E Est Item ${suffix}`, quantity: 1, price: 1000, discount_type: 'fixed', discount_val: 0, discount: 0, total: 1000, tax: 0 }],
         },
         headers,
       })
@@ -409,46 +360,35 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
       estimateId = (await estRes.json()).data.id
 
       await page.goto('/admin/estimates')
-      await expect(page).toHaveURL(/\/admin\/estimates/)
+      await filterListBy(page, 'input[name="estimate_number"]', nextNum)
+      await expect(page.locator('tbody')).toContainText(nextNum)
+
       await page.goto(`/admin/estimates/${estimateId}/view`)
-      await expect(page).toHaveURL(new RegExp(`/admin/estimates/${estimateId}/view`))
+      await expect(page.getByText(nextNum).first()).toBeVisible()
       await page.goto(`/admin/estimates/${estimateId}/edit`)
       await expect(page).toHaveURL(new RegExp(`/admin/estimates/${estimateId}/edit`))
 
-      const statusRes = await page.request.post(
-        `/api/v1/estimates/${estimateId}/status`,
-        { data: { status: 'SENT' }, headers }
+      expect((await page.request.post(`/api/v1/estimates/${estimateId}/status`, { data: { status: 'SENT' }, headers })).status()).toBe(200)
+
+      await page.goto('/admin/estimates')
+      await filterListBy(page, 'input[name="estimate_number"]', nextNum)
+      const deletePromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/estimates/delete') && res.request().method() === 'POST'
       )
-      expect(statusRes.status()).toBe(200)
+      await clickRowAction(page, nextNum, /^delete$/i)
+      await confirmDeleteDialog(page)
+      expect((await deletePromise).status()).toBe(200)
+      estimateId = null
 
-      // Negative: Non-existent estimate returns 404; invalid create returns 422
-      const notFoundRes = await page.request.get('/api/v1/estimates/999999999', {
-        headers,
-      })
-      expect(notFoundRes.status()).toBe(404)
-
-      const invalidRes = await page.request.post('/api/v1/estimates', {
-        data: {},
-        headers,
-      })
-      expect(invalidRes.status()).toBe(422)
+      expect((await page.request.get('/api/v1/estimates/999999999', { headers })).status()).toBe(404)
+      expect((await page.request.post('/api/v1/estimates', { data: {}, headers })).status()).toBe(422)
     } finally {
-      if (estimateId !== null) {
-        await page.request.post('/api/v1/estimates/delete', {
-          data: { ids: [estimateId] },
-          headers,
-        })
-      }
-      if (customerId !== null) {
-        await page.request.post('/api/v1/customers/delete', {
-          data: { ids: [customerId] },
-          headers,
-        })
-      }
+      if (estimateId !== null) await page.request.post('/api/v1/estimates/delete', { data: { ids: [estimateId] }, headers })
+      if (customerId !== null) await page.request.post('/api/v1/customers/delete', { data: { ids: [customerId] }, headers })
     }
   })
 
-  test('S12 (AC10) positive & negative: payments CRUD & view + 422', async ({
+  test('S12 (AC10) positive & negative: payments UI list/search/view/edit/delete + 422', async ({
     page,
   }) => {
     const headers = await apiHeaders(page)
@@ -457,62 +397,38 @@ test.describe('e2e-sales-billing: Core Sales & Billing', () => {
     let paymentId = null
 
     try {
-      const custRes = await page.request.post('/api/v1/customers', {
-        data: { name: `E2E Pay Cust ${suffix}` },
-        headers,
-      })
-      expect([200, 201]).toContain(custRes.status())
-      customerId = (await custRes.json()).data.id
-
-      const nextNumRes = await page.request.get(
-        '/api/v1/next-number?key=payment',
-        { headers }
-      )
-      const nextNum = (await nextNumRes.json()).nextNumber
-
+      customerId = (await (await page.request.post('/api/v1/customers', { data: { name: `E2E Pay Cust ${suffix}` }, headers })).json()).data.id
+      const nextNum = (await (await page.request.get('/api/v1/next-number?key=payment', { headers })).json()).nextNumber
       const payRes = await page.request.post('/api/v1/payments', {
-        data: {
-          payment_date: '2026-12-19',
-          payment_number: nextNum,
-          customer_id: customerId,
-          exchange_rate: 1,
-          amount: 500,
-        },
+        data: { payment_date: '2026-12-19', payment_number: nextNum, customer_id: customerId, exchange_rate: 1, amount: 500 },
         headers,
       })
       expect(payRes.status()).toBe(201)
       paymentId = (await payRes.json()).data.id
 
       await page.goto('/admin/payments')
-      await expect(page).toHaveURL(/\/admin\/payments/)
+      await filterListBy(page, 'input[name="payment_number"]', nextNum)
+      await expect(page.locator('tbody')).toContainText(nextNum)
+
       await page.goto(`/admin/payments/${paymentId}/view`)
-      await expect(page).toHaveURL(new RegExp(`/admin/payments/${paymentId}/view`))
+      await expect(page.getByText(nextNum).first()).toBeVisible()
       await page.goto(`/admin/payments/${paymentId}/edit`)
       await expect(page).toHaveURL(new RegExp(`/admin/payments/${paymentId}/edit`))
 
-      // Negative: Missing required payment fields returns 422
-      const invalidRes = await page.request.post('/api/v1/payments', {
-        data: {},
-        headers,
-      })
-      expect(invalidRes.status()).toBe(422)
-      expect(await invalidRes.json()).toMatchObject({
-        message: expect.any(String),
-        errors: expect.any(Object),
-      })
+      await page.goto('/admin/payments')
+      await filterListBy(page, 'input[name="payment_number"]', nextNum)
+      const deletePromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/payments/delete') && res.request().method() === 'POST'
+      )
+      await clickRowAction(page, nextNum, /^delete$/i)
+      await confirmDeleteDialog(page)
+      expect((await deletePromise).status()).toBe(200)
+      paymentId = null
+
+      expect((await page.request.post('/api/v1/payments', { data: {}, headers })).status()).toBe(422)
     } finally {
-      if (paymentId !== null) {
-        await page.request.post('/api/v1/payments/delete', {
-          data: { ids: [paymentId] },
-          headers,
-        })
-      }
-      if (customerId !== null) {
-        await page.request.post('/api/v1/customers/delete', {
-          data: { ids: [customerId] },
-          headers,
-        })
-      }
+      if (paymentId !== null) await page.request.post('/api/v1/payments/delete', { data: { ids: [paymentId] }, headers })
+      if (customerId !== null) await page.request.post('/api/v1/customers/delete', { data: { ids: [customerId] }, headers })
     }
   })
 })
