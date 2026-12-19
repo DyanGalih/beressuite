@@ -692,7 +692,7 @@ export default function useDocumentDraft({
     // skip it for this cascade: the currency converter would otherwise fetch a
     // live rate over the drafted exchange_rate, and the custom-field list would
     // re-merge server answers over restored ones.
-    draftStore.isRestoring = true
+    draftStore.setRestoring(true)
 
     Object.assign(form, incoming)
     applyCustomFieldAnswers(form)
@@ -702,7 +702,7 @@ export default function useDocumentDraft({
     onRestored(stored)
 
     nextTick(() => {
-      draftStore.isRestoring = false
+      draftStore.setRestoring(false)
     })
 
     return true

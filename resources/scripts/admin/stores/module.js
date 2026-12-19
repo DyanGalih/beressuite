@@ -11,5 +11,11 @@ export const useModuleStore = (useWindow = false) => {
     getters: {
       salesTaxUSEnabled: (state) => state.enableModules.includes('SalesTaxUS'),
     },
+
+    actions: {
+      setEnabledModules(enabledModules) {
+        this.enableModules = enabledModules
+      },
+    },
   })
 }

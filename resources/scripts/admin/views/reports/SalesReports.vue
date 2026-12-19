@@ -110,7 +110,7 @@ import { useGlobalStore } from '@/scripts/admin/stores/global'
 const { t } = useI18n()
 const globalStore = useGlobalStore()
 
-globalStore.downloadReport = downloadReport
+  globalStore.setDownloadReport(downloadReport)
 
 const dateRange = reactive([
   {

@@ -124,10 +124,10 @@ function closePaymentModeModal() {
 
   setTimeout(() => {
     v$.value.$reset()
-    paymentStore.currentPaymentMode = {
+    paymentStore.setCurrentPaymentMode({
       id: '',
       name: null,
-    }
+    })
   })
 }
 </script>

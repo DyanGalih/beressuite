@@ -1,6 +1,6 @@
 const { defineStore } = window.pinia
 import { useGlobalStore } from '@/scripts/customer/stores/global'
-import axios from 'axios'
+import dashboardService from '@/scripts/services/customer-dashboard'
 import { handleError } from '@/scripts/customer/helpers/error-handling'
 
 export const useDashboardStore = defineStore('dashboard', {
@@ -15,10 +15,14 @@ export const useDashboardStore = defineStore('dashboard', {
   }),
 
   actions: {
+    setDashboardDataLoaded(isLoaded) {
+      useGlobalStore().setDashboardDataLoaded(isLoaded)
+    },
+
     loadData(data) {
       const globalStore = useGlobalStore()
       return new Promise((resolve, reject) => {
-        axios
+        dashboardService
           .get(`/api/v1/${globalStore.companySlug}/customer/dashboard`, {
             data,
           })
@@ -29,7 +33,7 @@ export const useDashboardStore = defineStore('dashboard', {
             this.paymentCount = response.data.payment_count
             this.recentInvoices = response.data.recentInvoices
             this.recentEstimates = response.data.recentEstimates
-            globalStore.getDashboardDataLoaded = true
+            this.setDashboardDataLoaded(true)
             resolve(response)
           })
           .catch((err) => {

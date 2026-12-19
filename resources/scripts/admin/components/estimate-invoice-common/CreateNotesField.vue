@@ -9,7 +9,7 @@
       {{ $t('invoices.notes') }}
     </label>
     <BaseCustomInput
-      v-model="store[storeProp].notes"
+      v-model="notes"
       :content-loading="store.isFetchingInitialSettings"
       :fields="fields"
       class="mt-1"
@@ -18,7 +18,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed } from 'vue'
 import SelectNotePopup from '../SelectNotePopup.vue'
 
 const props = defineProps({
@@ -40,7 +40,14 @@ const props = defineProps({
   },
 })
 
+const notes = computed({
+  get: () => props.store[props.storeProp].notes,
+  set: (value) => {
+    props.store.updateFormData(props.storeProp, { notes: value })
+  },
+})
+
 function onSelectNote(data) {
-  props.store[props.storeProp].notes = '' + data.notes
+  props.store.updateFormData(props.storeProp, { notes: '' + data.notes })
 }
 </script>

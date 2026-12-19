@@ -96,7 +96,7 @@ const globalStore = useGlobalStore()
 const companyStore = useCompanyStore()
 const { t } = useI18n()
 
-globalStore.downloadReport = downloadReport
+  globalStore.setDownloadReport(downloadReport)
 
 const dateRange = reactive([
   {

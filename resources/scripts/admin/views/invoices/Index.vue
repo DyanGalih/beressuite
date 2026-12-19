@@ -485,10 +485,7 @@ function setStatusFilter(val) {
 }
 
 function setFilters() {
-  invoiceStore.$patch((state) => {
-    state.selectedInvoices = []
-    state.selectAllField = false
-  })
+  invoiceStore.clearSelectedInvoices()
 
   refreshTable()
 }
@@ -520,10 +517,7 @@ async function removeMultipleInvoices() {
           if (res.data.success) {
             refreshTable()
 
-            invoiceStore.$patch((state) => {
-              state.selectedInvoices = []
-              state.selectAllField = false
-            })
+            invoiceStore.clearSelectedInvoices()
           }
         })
       }

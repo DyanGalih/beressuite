@@ -1,4 +1,4 @@
-import axios from 'axios'
+import customerService from '@/scripts/services/admin-customer'
 import { defineStore } from 'pinia'
 import { useRoute } from 'vue-router'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -33,6 +33,14 @@ export const useCustomerStore = (useWindow = false) => {
     },
 
     actions: {
+      setEditCustomer(editCustomer) {
+        this.editCustomer = editCustomer
+      },
+
+      updateCurrentCustomer(data) {
+        Object.assign(this.currentCustomer, data)
+      },
+
       resetCurrentCustomer() {
         this.currentCustomer = {
           ...customerStub(),
@@ -78,7 +86,7 @@ export const useCustomerStore = (useWindow = false) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/customers`, params)
-              : axios.get(`/api/v1/customers`, { params })
+              : customerService.get(`/api/v1/customers`, { params })
 
           request
             .then((response) => {
@@ -96,7 +104,7 @@ export const useCustomerStore = (useWindow = false) => {
       fetchViewCustomer(params) {
         return new Promise((resolve, reject) => {
           this.isFetchingViewData = true
-          axios
+          customerService
             .get(`/api/v1/customers/${params.id}/stats`, { params })
 
             .then((response) => {
@@ -116,7 +124,7 @@ export const useCustomerStore = (useWindow = false) => {
 
       fetchCustomer(id) {
         return new Promise((resolve, reject) => {
-          axios
+          customerService
             .get(`/api/v1/customers/${id}`)
             .then((response) => {
               Object.assign(this.currentCustomer, response.data.data)
@@ -133,7 +141,7 @@ export const useCustomerStore = (useWindow = false) => {
 
       addCustomer(data) {
         return new Promise((resolve, reject) => {
-          axios
+          customerService
             .post('/api/v1/customers', data)
             .then((response) => {
               this.customers.push(response.data.data)
@@ -155,7 +163,7 @@ export const useCustomerStore = (useWindow = false) => {
 
       updateCustomer(data) {
         return new Promise((resolve, reject) => {
-          axios
+          customerService
             .put(`/api/v1/customers/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -184,7 +192,7 @@ export const useCustomerStore = (useWindow = false) => {
           ? id.map((item) => (typeof item === 'object' ? item.id : item))
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
-          axios
+          customerService
             .post(`/api/v1/customers/delete`, { ids })
             .then((response) => {
               this.customers = this.customers.filter(
@@ -210,7 +218,7 @@ export const useCustomerStore = (useWindow = false) => {
         )
 
         return new Promise((resolve, reject) => {
-          axios
+          customerService
             .post(`/api/v1/customers/delete`, { ids })
             .then((response) => {
               this.customers = this.customers.filter(

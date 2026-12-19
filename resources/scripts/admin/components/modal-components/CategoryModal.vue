@@ -154,7 +154,7 @@ function closeCategoryModal() {
   modalStore.closeModal()
 
   setTimeout(() => {
-    categoryStore.$reset()
+    categoryStore.resetStore()
     v$.value.$reset()
   }, 300)
 }

@@ -1,4 +1,4 @@
-import axios from 'axios'
+import globalService from '@/scripts/services/admin-global'
 import { defineStore } from 'pinia'
 import { useCompanyStore } from './company'
 import { useUserStore } from './user'
@@ -44,9 +44,13 @@ export const useGlobalStore = (useWindow = false) => {
     },
 
     actions: {
+      setDownloadReport(downloadReport) {
+        this.downloadReport = downloadReport
+      },
+
       bootstrap() {
         return new Promise((resolve, reject) => {
-          axios
+          globalService
             .get('/api/v1/bootstrap')
             .then((response) => {
               const companyStore = useCompanyStore()
@@ -60,22 +64,26 @@ export const useGlobalStore = (useWindow = false) => {
               this.globalSettings = response.data.global_settings
 
               // user store
-              userStore.currentUser = response.data.current_user
-              userStore.currentUserSettings =
-                response.data.current_user_settings
-              userStore.currentAbilities = response.data.current_user_abilities
+              userStore.setCurrentUser(response.data.current_user)
+              userStore.setCurrentUserSettings(
+                response.data.current_user_settings,
+              )
+              userStore.setCurrentAbilities(
+                response.data.current_user_abilities,
+              )
 
               // Module store
-              moduleStore.enableModules = response.data.modules || []
+              moduleStore.setEnabledModules(response.data.modules || [])
 
-                // company store
-                companyStore.companies = response.data.companies
-              companyStore.selectedCompany = response.data.current_company
+              // company store
+              companyStore.setCompanies(response.data.companies)
               companyStore.setSelectedCompany(response.data.current_company)
-              companyStore.selectedCompanySettings =
+              companyStore.setSelectedCompanySettings(
                 response.data.current_company_settings
-              companyStore.selectedCompanyCurrency =
+              )
+              companyStore.setSelectedCompanyCurrency(
                 response.data.current_company_currency
+              )
 
               global.locale =
                 response.data.current_user_settings.language || 'en'
@@ -96,7 +104,7 @@ export const useGlobalStore = (useWindow = false) => {
             resolve(this.currencies)
           } else {
             this.areCurrenciesLoading = true
-            axios
+            globalService
               .get('/api/v1/currencies')
               .then((response) => {
                 this.currencies = response.data.data.filter((currency) => {
@@ -116,7 +124,7 @@ export const useGlobalStore = (useWindow = false) => {
 
       fetchConfig(params) {
         return new Promise((resolve, reject) => {
-          axios
+          globalService
             .get(`/api/v1/config`, { params })
             .then((response) => {
               if (response.data.languages) {
@@ -138,7 +146,7 @@ export const useGlobalStore = (useWindow = false) => {
           if (this.dateFormats.length) {
             resolve(this.dateFormats)
           } else {
-            axios
+            globalService
               .get('/api/v1/date/formats')
               .then((response) => {
                 this.dateFormats = response.data.date_formats
@@ -157,7 +165,7 @@ export const useGlobalStore = (useWindow = false) => {
           if (this.timeZones.length) {
             resolve(this.timeZones)
           } else {
-            axios
+            globalService
               .get('/api/v1/timezones')
               .then((response) => {
                 this.timeZones = response.data.time_zones
@@ -176,7 +184,7 @@ export const useGlobalStore = (useWindow = false) => {
           if (this.countries.length) {
             resolve(this.countries)
           } else {
-            axios
+            globalService
               .get('/api/v1/countries')
               .then((response) => {
                 this.countries = response.data.data
@@ -192,7 +200,7 @@ export const useGlobalStore = (useWindow = false) => {
 
       fetchPlaceholders(params) {
         return new Promise((resolve, reject) => {
-          axios
+          globalService
             .get(`/api/v1/number-placeholders`, { params })
             .then((response) => {
               resolve(response)
@@ -214,7 +222,7 @@ export const useGlobalStore = (useWindow = false) => {
 
       updateGlobalSettings({ data, message }) {
         return new Promise((resolve, reject) => {
-          axios
+          globalService
             .post('/api/v1/settings', data)
             .then((response) => {
               Object.assign(this.globalSettings, data.settings)

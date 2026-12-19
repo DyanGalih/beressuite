@@ -93,7 +93,7 @@ import { useI18n } from 'vue-i18n'
 import { useGlobalStore } from '@/scripts/admin/stores/global'
 const globalStore = useGlobalStore()
 
-globalStore.downloadReport = downloadReport
+  globalStore.setDownloadReport(downloadReport)
 
 const { t } = useI18n()
 

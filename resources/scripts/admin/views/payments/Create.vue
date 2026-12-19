@@ -359,7 +359,7 @@ const PaymentFields = reactive([
 const amount = computed({
   get: () => paymentStore.currentPayment.amount / 100,
   set: (value) => {
-    paymentStore.currentPayment.amount = Math.round(value * 100)
+    paymentStore.updateCurrentPayment({ amount: Math.round(value * 100) })
   },
 })
 
@@ -423,7 +423,7 @@ watchEffect(() => {
     ? onCustomerChange(paymentStore.currentPayment.customer_id)
     : ''
   if (route.query.customer) {
-    paymentStore.currentPayment.customer_id = route.query.customer
+    paymentStore.updateCurrentPayment({ customer_id: route.query.customer })
   }
 })
 
@@ -431,7 +431,7 @@ watchEffect(() => {
 paymentStore.resetCurrentPayment()
 
 if (route.query.customer) {
-  paymentStore.currentPayment.customer_id = route.query.customer
+  paymentStore.updateCurrentPayment({ customer_id: route.query.customer })
 }
 
 paymentStore.fetchPaymentInitialData(isEdit.value)
@@ -476,7 +476,7 @@ watch(
       if (!isEdit.value && route.params.id) {
         // Route parameters are strings while the invoice list holds numeric ids,
         // and the payable-amount lookup compares them with ===.
-        paymentStore.currentPayment.invoice_id = Number(route.params.id)
+        paymentStore.updateCurrentPayment({ invoice_id: Number(route.params.id) })
       }
 
       notificationStore.showNotification({
@@ -515,7 +515,7 @@ function discardDraft() {
         // resetting to the stub otherwise leaves a link-scoped payment without
         // its customer or invoice, forcing the user to pick them again.
         if (route.query.customer) {
-          paymentStore.currentPayment.customer_id = route.query.customer
+          paymentStore.updateCurrentPayment({ customer_id: route.query.customer })
         }
 
         paymentStore.fetchPaymentInitialData(isEdit.value, {
@@ -537,14 +537,16 @@ async function addPaymentMode() {
 }
 
 function onSelectNote(data) {
-  paymentStore.currentPayment.notes = '' + data.notes
+  paymentStore.updateCurrentPayment({ notes: '' + data.notes })
 }
 
 async function setInvoiceFromUrl() {
   let res = await invoiceStore.fetchInvoice(route?.params?.id)
 
-  paymentStore.currentPayment.customer_id = res.data.data.customer.id
-  paymentStore.currentPayment.invoice_id = res.data.data.id
+  paymentStore.updateCurrentPayment({
+    customer_id: res.data.data.customer.id,
+    invoice_id: res.data.data.id,
+  })
 }
 
 async function onSelectInvoice(id) {
@@ -552,8 +554,9 @@ async function onSelectInvoice(id) {
     selectedInvoice.value = invoiceList.value.find((inv) => inv.id === id)
 
     amount.value = selectedInvoice.value.due_amount / 100
-    paymentStore.currentPayment.maxPayableAmount =
-      selectedInvoice.value.due_amount
+    paymentStore.updateCurrentPayment({
+      maxPayableAmount: selectedInvoice.value.due_amount,
+    })
   }
 }
 
@@ -581,11 +584,13 @@ function onCustomerChange(customer_id) {
         }
 
         if (res2 && res2.data) {
-          paymentStore.currentPayment.selectedCustomer = res2.data.data
-          paymentStore.currentPayment.customer = res2.data.data
-          paymentStore.currentPayment.currency = res2.data.data.currency
+          paymentStore.updateCurrentPayment({
+            selectedCustomer: res2.data.data,
+            customer: res2.data.data,
+            currency: res2.data.data.currency,
+          })
           if(isEdit.value && !customerStore.editCustomer && paymentStore.currentPayment.customer_id) {
-            customerStore.editCustomer = res2.data.data
+            customerStore.setEditCustomer(res2.data.data)
           }
         }
 
@@ -598,9 +603,11 @@ function onCustomerChange(customer_id) {
           // a new payment the unsaved amount must not raise the payable limit,
           // and on an edit the figure has to be the saved one rather than a
           // restored draft value, which is not yet part of the balance.
-          paymentStore.currentPayment.maxPayableAmount = isEdit.value
-            ? selectedInvoice.value.due_amount + savedPaymentAmount.value
-            : selectedInvoice.value.due_amount
+          paymentStore.updateCurrentPayment({
+            maxPayableAmount: isEdit.value
+              ? selectedInvoice.value.due_amount + savedPaymentAmount.value
+              : selectedInvoice.value.due_amount,
+          })
 
           if (amount.value === 0) {
             amount.value = selectedInvoice.value.due_amount / 100
@@ -626,7 +633,7 @@ function onCustomerChange(customer_id) {
 onBeforeUnmount(() => {
   paymentStore.resetCurrentPayment()
   invoiceList.value = []
-  customerStore.editCustomer = null
+  customerStore.setEditCustomer(null)
 })
 
 async function submitPaymentData() {
@@ -659,8 +666,8 @@ async function submitPaymentData() {
 }
 
 function selectNewCustomer(id) {
-  paymentStore.currentPayment.invoice_id = selectedInvoice.value = null
-  paymentStore.currentPayment.amount = 0
+  selectedInvoice.value = null
+  paymentStore.updateCurrentPayment({ invoice_id: null, amount: 0 })
   invoiceList.value = []
 }
 </script>

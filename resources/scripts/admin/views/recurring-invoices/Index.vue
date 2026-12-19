@@ -413,10 +413,7 @@ function setStatusFilter(val) {
 }
 
 function setFilters() {
-  recurringInvoiceStore.$patch((state) => {
-    state.selectedRecurringInvoices = []
-    state.selectAllField = false
-  })
+  recurringInvoiceStore.clearSelectedRecurringInvoices()
 
   refreshTable()
 }
@@ -448,10 +445,7 @@ async function removeMultipleRecurringInvoices(id = null) {
           .then((res) => {
             if (res.data.success) {
               refreshTable()
-              recurringInvoiceStore.$patch((state) => {
-                state.selectedRecurringInvoices = []
-                state.selectAllField = false
-              })
+              recurringInvoiceStore.clearSelectedRecurringInvoices()
               notificationStore.showNotification({
                 type: 'success',
                 message: t('recurring_invoices.deleted_message', 2),

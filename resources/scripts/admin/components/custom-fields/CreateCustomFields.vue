@@ -64,32 +64,33 @@ getInitialCustomFields()
 
 function mergeExistingValues() {
   if (props.isEdit) {
-    props.store[props.storeProp].fields.forEach((field) => {
-      const existingIndex = props.store[props.storeProp].customFields.findIndex(
-        (f) => f.id === field.custom_field_id
-      )
+    const mergedFields = props.store[props.storeProp].customFields.map(
+      (customField) => {
+        const field = props.store[props.storeProp].fields.find(
+          (item) => item.custom_field_id === customField.id,
+        )
+        if (!field) return customField
 
-      if (existingIndex > -1) {
         let value = field.default_answer
-
         if (value && field.custom_field.type === 'DateTime') {
           value = moment(field.default_answer, 'YYYY-MM-DD HH:mm:ss').format(
-            'YYYY-MM-DD HH:mm'
+            'YYYY-MM-DD HH:mm',
           )
         }
 
-        props.store[props.storeProp].customFields[existingIndex] = {
+        return {
           ...field,
           id: field.custom_field_id,
-          value: value,
+          value,
           label: field.custom_field.label,
           options: field.custom_field.options,
           is_required: field.custom_field.is_required,
           placeholder: field.custom_field.placeholder,
           order: field.custom_field.order,
         }
-      }
-    })
+      },
+    )
+    props.store.updateFormData(props.storeProp, { customFields: mergedFields })
   }
 }
 
@@ -117,16 +118,16 @@ async function getInitialCustomFields() {
       .map((field) => [field.id, field.value])
   )
 
-  data.map((d) => {
-    d.value = existingValues.has(d.id)
+  data = data.map((d) => ({
+    ...d,
+    value: existingValues.has(d.id)
       ? existingValues.get(d.id)
-      : d.default_answer
-  })
+      : d.default_answer,
+  }))
 
-  props.store[props.storeProp].customFields = lodash.sortBy(
-    data,
-    (_cf) => _cf.order
-  )
+  props.store.updateFormData(props.storeProp, {
+    customFields: lodash.sortBy(data, (_cf) => _cf.order),
+  })
 
   mergeExistingValues()
 }

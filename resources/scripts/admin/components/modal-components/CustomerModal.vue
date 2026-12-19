@@ -597,8 +597,9 @@ function copyAddress() {
 
 async function setInitialData() {
   if (!customerStore.isEdit) {
-    customerStore.currentCustomer.currency_id =
-      companyStore.selectedCompanyCurrency.id
+    customerStore.updateCurrentCustomer({
+      currency_id: companyStore.selectedCompanyCurrency.id,
+    })
   }
 }
 

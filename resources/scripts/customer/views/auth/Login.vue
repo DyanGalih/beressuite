@@ -148,7 +148,7 @@ async function validateBeforeSubmit() {
     await authStore.login(data)
     isLoading.value = false
     return router.push({ name: 'customer.dashboard' })
-    authStore.$reset()
+    authStore.resetStore()
   } catch (error) {
     isLoading.value = false
   }

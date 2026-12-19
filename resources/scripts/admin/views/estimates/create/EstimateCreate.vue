@@ -262,10 +262,11 @@ watch(
     }
 
     if (newVal && newVal.currency) {
-      estimateStore.newEstimate.selectedCurrency = newVal.currency
+      estimateStore.updateNewEstimate({ selectedCurrency: newVal.currency })
     } else {
-      estimateStore.newEstimate.selectedCurrency =
-        companyStore.selectedCompanyCurrency
+      estimateStore.updateNewEstimate({
+        selectedCurrency: companyStore.selectedCompanyCurrency,
+      })
     }
   }
 )

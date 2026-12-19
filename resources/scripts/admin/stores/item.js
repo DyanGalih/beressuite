@@ -1,4 +1,4 @@
-import axios from 'axios'
+import itemService from '@/scripts/services/admin-item'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -33,6 +33,18 @@ export const useItemStore = (useWindow = false) => {
       isItemUnitEdit: (state) => (state.currentItemUnit.id ? true : false),
     },
     actions: {
+      resetStore() {
+        this.$reset()
+      },
+
+      updateCurrentItem(data) {
+        Object.assign(this.currentItem, data)
+      },
+
+      setCurrentItemUnit(data) {
+        this.currentItemUnit = data
+      },
+
       resetCurrentItem() {
         this.currentItem = {
           name: '',
@@ -45,7 +57,7 @@ export const useItemStore = (useWindow = false) => {
       },
       fetchItems(params) {
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .get(`/api/v1/items`, { params })
             .then((response) => {
               this.items = response.data.data
@@ -62,7 +74,7 @@ export const useItemStore = (useWindow = false) => {
 
       fetchItem(id, { setCurrentItem = true } = {}) {
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .get(`/api/v1/items/${id}`)
             .then((response) => {
               if (response.data && setCurrentItem) {
@@ -79,7 +91,7 @@ export const useItemStore = (useWindow = false) => {
 
       addItem(data) {
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .post('/api/v1/items', data)
             .then((response) => {
               const notificationStore = useNotificationStore()
@@ -102,7 +114,7 @@ export const useItemStore = (useWindow = false) => {
 
       updateItem(data) {
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .put(`/api/v1/items/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -136,7 +148,7 @@ export const useItemStore = (useWindow = false) => {
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .post(`/api/v1/items/delete`, { ids })
             .then((response) => {
               this.items = this.items.filter((item) => !ids.includes(item.id))
@@ -162,7 +174,7 @@ export const useItemStore = (useWindow = false) => {
         )
 
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .post(`/api/v1/items/delete`, { ids })
             .then((response) => {
               this.items = this.items.filter(
@@ -207,7 +219,7 @@ export const useItemStore = (useWindow = false) => {
         const notificationStore = useNotificationStore()
 
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .post(`/api/v1/units`, data)
             .then((response) => {
               this.itemUnits.push(response.data.data)
@@ -241,7 +253,7 @@ export const useItemStore = (useWindow = false) => {
         const notificationStore = useNotificationStore()
 
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .put(`/api/v1/units/${data.id}`, data)
             .then((response) => {
               let pos = this.itemUnits.findIndex(
@@ -279,7 +291,7 @@ export const useItemStore = (useWindow = false) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/units`, params)
-              : axios.get(`/api/v1/units`, { params })
+              : itemService.get(`/api/v1/units`, { params })
 
           request
             .then((response) => {
@@ -295,7 +307,7 @@ export const useItemStore = (useWindow = false) => {
 
       fetchItemUnit(id) {
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .get(`/api/v1/units/${id}`)
             .then((response) => {
               this.currentItemUnit = response.data.data
@@ -312,7 +324,7 @@ export const useItemStore = (useWindow = false) => {
         const notificationStore = useNotificationStore()
 
         return new Promise((resolve, reject) => {
-          axios
+          itemService
             .delete(`/api/v1/units/${id}`)
             .then((response) => {
               if (!response.data.error) {

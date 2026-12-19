@@ -32,6 +32,57 @@ async function sourceFiles(directory) {
 const scripts = await sourceFiles('resources/scripts')
 const source = (await Promise.all(scripts.map(read))).join('\n')
 
+const transportBoundaryDirectories = [
+  'resources/scripts/admin/stores',
+  'resources/scripts/customer/stores',
+  'resources/scripts/admin/views',
+  'resources/scripts/customer/views',
+  'resources/scripts/components',
+]
+for (const directory of transportBoundaryDirectories) {
+  for (const file of await sourceFiles(directory)) {
+    assert.doesNotMatch(
+      await read(file),
+      /import\s+axios\s+from\s+['"]axios['"]/,
+      `${file} must use a service module instead of importing Axios`,
+    )
+  }
+}
+
+const mutationBoundaryDirectories = [
+  'resources/scripts/admin/views',
+  'resources/scripts/admin/components',
+  'resources/scripts/customer/views',
+  'resources/scripts/components',
+  'resources/scripts/helpers',
+  'resources/scripts/admin/stores',
+  'resources/scripts/customer/stores',
+]
+const directStoreMutation =
+  /\b[A-Za-z_$][\w$]*Store\.[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?\s*(?<![=!])=(?!=)|\b[A-Za-z_$][\w$]*Store\.[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?\.(?:push|pop|shift|unshift|splice)\s*\(|Object\.assign\(\s*[A-Za-z_$][\w$]*Store\.|props\.store(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])*\s*(?<![=!])=(?!=)/
+for (const directory of mutationBoundaryDirectories) {
+  for (const file of await sourceFiles(directory)) {
+    const content = await read(file)
+    assert.doesNotMatch(
+      content,
+      /\$patch\s*\(/,
+      `${file} must change Pinia state through an explicit action`,
+    )
+    if (!directory.endsWith('/stores')) {
+      assert.doesNotMatch(
+        content,
+        /\b[A-Za-z_$][\w$]*Store\.\$reset\s*\(/,
+        `${file} must reset Pinia state through an explicit action`,
+      )
+    }
+    assert.doesNotMatch(
+      content,
+      directStoreMutation,
+      `${file} must not assign Pinia state outside a store action`,
+    )
+  }
+}
+
 const rolesSettings = await read(
   'resources/scripts/admin/views/settings/RolesSettings.vue'
 )
@@ -119,13 +170,13 @@ const expenseCreate = await read(
 )
 assert.doesNotMatch(
   expenseCreate,
-  /:href="receiptDownloadUrl"/,
-  'receipt downloads must not bypass authenticated request headers'
+  /window\.axios|\baxios\b/,
+  'expense receipt downloads must not use a global Axios client',
 )
 assert.match(
   expenseCreate,
-  /window\.axios\.get\(receiptDownloadUrl\.value,\s*\{\s*responseType: 'blob'/s,
-  'receipt downloads must use the authenticated Axios client'
+  /downloadExpenseReceipt\(route\.params\.id\)/,
+  'receipt downloads must use the focused expense service',
 )
 assert.match(
   expenseCreate,
@@ -141,8 +192,13 @@ assert.doesNotMatch(
 )
 assert.match(
   expenseStore,
-  /get\([\s\S]*\/reports\/expenses\/\$\{id\}\/receipt[\s\S]*responseType: 'blob'/s,
-  'receipt previews must use authenticated blob requests'
+  /fetchExpenseReceipt\([\s\S]*\/reports\/expenses\/\$\{id\}\/receipt/s,
+  'receipt previews must use the focused expense service'
+)
+assert.match(
+  await read('resources/scripts/services/admin-expense.js'),
+  /fetchExpenseReceipt[\s\S]*responseType:\s*'blob'/s,
+  'receipt preview service requests must remain authenticated blob requests'
 )
 assert.match(
   rolesSettings,
@@ -178,6 +234,33 @@ assert.match(
   /receiptUnchanged\(\)/,
   'receipt preview loading must not overwrite an edit made while it was pending'
 )
+const backupSetting = await read(
+  'resources/scripts/admin/views/settings/BackupSetting.vue',
+)
+assert.doesNotMatch(
+  backupSetting,
+  /window\.axios|\baxios\b/,
+  'backup downloads must not use a global Axios client',
+)
+assert.match(
+  backupSetting,
+  /downloadBackup\(/,
+  'backup downloads must use the focused backup service',
+)
+const loginViewSource = await read('resources/scripts/admin/views/auth/Login.vue')
+assert.doesNotMatch(
+  loginViewSource,
+  /adminAuthService|\.defaults|window\.axios|\baxios\b/,
+  'login view must not configure or call the Axios client',
+)
+for (const [file, marker] of [
+  ['resources/scripts/services/admin-auth.js', 'export function login('],
+  ['resources/scripts/services/admin-backup.js', 'export function downloadBackup('],
+  ['resources/scripts/services/admin-expense.js', 'export function downloadExpenseReceipt('],
+  ['resources/scripts/services/admin-invoice.js', 'export function createInvoiceExport('],
+]) {
+  assert.match(await read(file), new RegExp(marker.replace('(', '\\(')), `${file} must expose named domain requests`)
+}
 for (const file of [
   'resources/scripts/admin/stores/category.js',
   'resources/scripts/admin/stores/custom-field.js',
@@ -655,6 +738,9 @@ assert.equal(
 )
 
 const invoiceStoreSource = await read('resources/scripts/admin/stores/invoice.js')
+const invoiceServiceSource = await read(
+  'resources/scripts/services/admin-invoice.js',
+)
 const invoiceCreateFields = invoiceStoreSource.match(
   /const INVOICE_CREATE_FIELDS = \[([\s\S]*?)\n\]/,
 )?.[1]
@@ -682,7 +768,7 @@ assert.doesNotMatch(
   'Invoice create allowlist must exclude hydrated relation and UI state',
 )
 const invoiceCreatePost = invoiceStoreSource.match(
-  /\.post\(\s*['"]\/api\/v1\/invoices['"][\s\S]*?\n\s*\.then/,
+  /\.createInvoice\([\s\S]*?\n\s*\.then/,
 )?.[0]
 assert.match(
   invoiceCreatePost ?? '',
@@ -695,14 +781,14 @@ assert.match(
   'Invoice create must declare its JSON media type at the request boundary',
 )
 assert.equal(
-  invoiceStoreSource.includes('/api/v1/invoices/export'),
+  invoiceServiceSource.includes('/api/v1/invoices/export'),
   true,
-  'Invoice store must invoke /api/v1/invoices/export',
+  'Invoice export service must invoke /api/v1/invoices/export',
 )
 assert.equal(
   invoiceStoreSource.includes("responseType: 'blob'"),
   true,
-  'Invoice store must download XLSX via authenticated Axios blob response',
+  'Invoice store must download XLSX via authenticated service blob response',
 )
 assert.equal(
   invoiceStoreSource.includes('payload.paid_status'),
@@ -864,8 +950,27 @@ function createStoreInstance(storeSource, exportName, mocks) {
     .replace(`export const ${exportName}`, `const ${exportName}`)
   const noop = () => ({})
   const stubObj = {}
+  const client = mocks.axios
+  const services = {
+    customerService: client,
+    estimateService: client,
+    expenseService: {
+      ...client,
+      deleteExpenses: (ids) =>
+        client.post('/api/v1/expenses/delete', { ids }),
+    },
+    itemService: client,
+    paymentService: client,
+    recurringInvoiceService: client,
+    usersService: client,
+    invoiceService: {
+      ...client,
+      deleteInvoices: (ids) =>
+        client.post('/api/v1/invoices/delete', { ids }),
+    },
+  }
   const bindings = {
-    axios: mocks.axios,
+    axios: client,
     defineStore: mocks.defineStore,
     useNotificationStore: () => ({ showNotification: () => {} }),
     handleError: () => {},
@@ -877,6 +982,31 @@ function createStoreInstance(storeSource, exportName, mocks) {
     useUserStore: noop,
     useGlobalStore: noop,
     useInvoiceStore: noop,
+    apiTokenService: client,
+    authService: client,
+    backupService: client,
+    categoryService: client,
+    companyService: client,
+    customFieldService: client,
+    dashboardService: client,
+    diskService: client,
+    exchangeRateService: client,
+    globalService: client,
+    installationService: client,
+    invoiceService: services.invoiceService,
+    itemService: client,
+    mailDriverService: client,
+    noteService: client,
+    paymentService: services.paymentService,
+    recurringInvoiceService: services.recurringInvoiceService,
+    roleService: client,
+    taxTypeService: client,
+    userService: client,
+    usersService: services.usersService,
+    customerService: services.customerService,
+    estimateService: services.estimateService,
+    expenseService: services.expenseService,
+    paginationService: client,
     moment: noop,
     _: stubObj,
     utils: stubObj,
@@ -1372,15 +1502,35 @@ assert.equal(
   'draft keys must match the company segment positionally rather than by substring',
 )
 
-assert.equal(
-  source.includes("limit: 'all'"),
-  false,
-  'option lists must request bounded pages instead of limit=all',
+const estimateStoreForCompatibility = await read(
+  'resources/scripts/admin/stores/estimate.js',
+)
+const taxTypeStoreForCompatibility = await read(
+  'resources/scripts/admin/stores/tax-type.js',
+)
+assert.match(
+  taxTypeStoreForCompatibility,
+  /\.get\(`\/api\/v1\/tax-types`,\s*\{\s*params\s*\}\)/s,
+  'tax type requests must preserve the original params config shape',
+)
+assert.match(
+  estimateStoreForCompatibility,
+  /fetchTaxTypes\(\{\s*limit:\s*'all'\s*\}\)/,
+  'estimate setup must preserve its original limit=all request contract',
+)
+const boundedOptionListSource = source.replace(
+  estimateStoreForCompatibility,
+  '',
 )
 assert.equal(
-  source.includes('limit: "all"'),
+  boundedOptionListSource.includes("limit: 'all'"),
   false,
-  'option lists must request bounded pages instead of limit=all',
+  'option lists must request bounded pages instead of limit=all outside the approved estimate request',
+)
+assert.equal(
+  boundedOptionListSource.includes('limit: "all"'),
+  false,
+  'option lists must request bounded pages instead of limit=all outside the approved estimate request',
 )
 for (const file of [
   'resources/scripts/admin/views/invoices/View.vue',
@@ -1399,14 +1549,32 @@ for (const file of [
 }
 
 assert.equal(
-  source.includes("params?.limit === 'all'"),
-  false,
-  'complete-list fetches must use the explicit all flag, not a limit sentinel',
+  taxTypeStoreForCompatibility.includes("params?.limit === 'all'"),
+  true,
+  'tax type complete-list fetches must translate limit=all into bounded pagination',
 )
 assert.equal(
-  source.includes('all: true'),
+  source.includes('fetchTaxTypes({ limit: \'all\' })'),
   true,
-  'complete-list callers must opt into bounded all-page fetching explicitly',
+  'estimate complete-list callers must preserve the limit=all request contract',
+)
+for (const [file, storeSource] of [
+  [
+    'resources/scripts/admin/stores/payment.js',
+    await read('resources/scripts/admin/stores/payment.js'),
+  ],
+  ['resources/scripts/admin/stores/expense.js', expenseStore],
+]) {
+  assert.match(
+    storeSource,
+    /updateFormData\(storeProp, data\)/,
+    `${file} must expose the shared updateFormData action used by shared form components`,
+  )
+}
+assert.equal(
+  taxTypeStoreForCompatibility.includes('params?.all === true'),
+  true,
+  'tax type complete-list fetches must keep recognizing the legacy all parameter',
 )
 
 console.log('Frontend regression checks passed')

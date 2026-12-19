@@ -1,4 +1,4 @@
-import axios from 'axios'
+import installationService from '@/scripts/services/admin-installation'
 import { defineStore } from 'pinia'
 import { useCompanyStore } from './company'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -25,7 +25,7 @@ export const useInstallationStore = (useWindow = false) => {
     actions: {
       fetchInstallationRequirements() {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .get(`/api/v1/installation/requirements`)
             .then((response) => {
               resolve(response)
@@ -39,7 +39,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       fetchInstallationStep() {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .get(`/api/v1/installation/wizard-step`)
             .then((response) => {
               resolve(response)
@@ -53,7 +53,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       addInstallationStep(data) {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .post(`/api/v1/installation/wizard-step`, data)
             .then((response) => {
               resolve(response)
@@ -67,7 +67,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       fetchInstallationPermissions() {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .get(`/api/v1/installation/permissions`)
             .then((response) => {
               resolve(response)
@@ -81,7 +81,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       fetchInstallationDatabase(params) {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .get(`/api/v1/installation/database/config`, { params })
             .then((response) => {
               resolve(response)
@@ -95,7 +95,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       addInstallationDatabase(data) {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .post(`/api/v1/installation/database/config`, data)
             .then((response) => {
               resolve(response)
@@ -109,7 +109,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       addInstallationFinish() {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .post(`/api/v1/installation/finish`)
             .then((response) => {
               resolve(response)
@@ -123,7 +123,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       setInstallationDomain(data) {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .put(`/api/v1/installation/set-domain`, data)
             .then((response) => {
               resolve(response)
@@ -137,9 +137,9 @@ export const useInstallationStore = (useWindow = false) => {
 
       installationLogin() {
         return new Promise((resolve, reject) => {
-          axios.get('/sanctum/csrf-cookie').then((response) => {
+          installationService.get('/sanctum/csrf-cookie').then((response) => {
             if (response) {
-              axios
+              installationService
                 .post('/api/v1/installation/login')
                 .then((response) => {
                   companyStore.setSelectedCompany(response.data.company)
@@ -156,7 +156,7 @@ export const useInstallationStore = (useWindow = false) => {
 
       checkAutheticated() {
         return new Promise((resolve, reject) => {
-          axios
+          installationService
             .get(`/api/v1/auth/check`)
             .then((response) => {
               resolve(response)

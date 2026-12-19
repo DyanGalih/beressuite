@@ -1,6 +1,6 @@
 import { handleError } from '@/scripts/customer/helpers/error-handling'
 const { defineStore } = window.pinia
-import axios from 'axios'
+import invoiceService from '@/scripts/services/customer-invoice'
 export const useInvoiceStore = defineStore('customerInvoiceStore', {
   state: () => ({
     totalInvoices: 0,
@@ -11,7 +11,7 @@ export const useInvoiceStore = defineStore('customerInvoiceStore', {
   actions: {
     fetchInvoices(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        invoiceService
           .get(`/api/v1/${slug}/customer/invoices`, { params })
           .then((response) => {
             this.invoices = response.data.data
@@ -27,7 +27,7 @@ export const useInvoiceStore = defineStore('customerInvoiceStore', {
 
     fetchViewInvoice(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        invoiceService
           .get(`/api/v1/${slug}/customer/invoices/${params.id}`, {
             params,
           })
@@ -45,7 +45,7 @@ export const useInvoiceStore = defineStore('customerInvoiceStore', {
 
     searchInvoice(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        invoiceService
           .get(`/api/v1/${slug}/customer/invoices`, { params })
           .then((response) => {
             this.invoices = response.data

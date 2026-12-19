@@ -1,4 +1,4 @@
-import axios from 'axios'
+import * as backupService from '@/scripts/services/admin-backup'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -18,10 +18,18 @@ export const useBackupStore = (useWindow = false) => {
     }),
 
     actions: {
+      resetStore() {
+        this.$reset()
+      },
+
+      setSelectedDisk(disk) {
+        this.currentBackupData.selected_disk = disk
+      },
+
       fetchBackups(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/backups`, { params })
+          backupService
+            .fetchBackups(params)
             .then((response) => {
               this.backups = response.data.data
               resolve(response)
@@ -35,8 +43,8 @@ export const useBackupStore = (useWindow = false) => {
 
       createBackup(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/backups`, data)
+          backupService
+            .createBackup(data)
             .then((response) => {
               const notificationStore = useNotificationStore()
               notificationStore.showNotification({
@@ -54,8 +62,8 @@ export const useBackupStore = (useWindow = false) => {
 
       removeBackup(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .delete(`/api/v1/backups/${params.disk}`, { params })
+          backupService
+            .removeBackup(params)
             .then((response) => {
               const notificationStore = useNotificationStore()
               notificationStore.showNotification({

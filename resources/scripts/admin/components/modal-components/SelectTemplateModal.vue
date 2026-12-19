@@ -141,7 +141,7 @@ function closeModal() {
   modalStore.closeModal()
 
   setTimeout(() => {
-    modalStore.$reset()
+    modalStore.resetStore()
   }, 300)
 }
 </script>

@@ -203,10 +203,7 @@ async function removeEstimate(id) {
             if (res.data) {
               router.push('/admin/estimates')
             }
-            estimateStore.$patch((state) => {
-              state.selectedEstimates = []
-              state.selectAllField = false
-            })
+            estimateStore.clearSelectedEstimates()
           }
         })
       }

@@ -131,12 +131,12 @@ function closeItemUnitModal() {
   modalStore.closeModal()
 
   setTimeout(() => {
-    itemStore.currentItemUnit = {
+    itemStore.setCurrentItemUnit({
       id: null,
       name: '',
-    }
+    })
 
-    modalStore.$reset()
+    modalStore.resetStore()
     v$.value.$reset()
   }, 300)
 }

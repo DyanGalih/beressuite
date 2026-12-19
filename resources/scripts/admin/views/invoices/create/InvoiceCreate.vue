@@ -329,10 +329,11 @@ watch(
     }
 
     if (newVal && newVal.currency) {
-      invoiceStore.newInvoice.selectedCurrency = newVal.currency
+      invoiceStore.updateNewInvoice({ selectedCurrency: newVal.currency })
     } else {
-      invoiceStore.newInvoice.selectedCurrency =
-        companyStore.selectedCompanyCurrency
+      invoiceStore.updateNewInvoice({
+        selectedCurrency: companyStore.selectedCompanyCurrency,
+      })
     }
   }
 )

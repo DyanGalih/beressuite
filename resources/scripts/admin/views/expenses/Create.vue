@@ -325,6 +325,7 @@ import { useModalStore } from '@/scripts/stores/modal'
 import ExpenseCustomFields from '@/scripts/admin/components/custom-fields/CreateCustomFields.vue'
 import CategoryModal from '@/scripts/admin/components/modal-components/CategoryModal.vue'
 import ExchangeRateConverter from '@/scripts/admin/components/estimate-invoice-common/ExchangeRateConverter.vue'
+import { downloadExpenseReceipt } from '@/scripts/services/admin-expense'
 import { useGlobalStore } from '@/scripts/admin/stores/global'
 import { useDialogStore } from '@/scripts/stores/dialog'
 import { useNotificationStore } from '@/scripts/stores/notification'
@@ -401,7 +402,7 @@ const v$ = useVuelidate(rules, expenseStore, {
 const amountData = computed({
   get: () => expenseStore.currentExpense.amount / 100,
   set: (value) => {
-    expenseStore.currentExpense.amount = Math.round(value * 100)
+    expenseStore.updateCurrentExpense({ amount: Math.round(value * 100) })
   },
 })
 
@@ -423,9 +424,7 @@ async function downloadReceipt() {
   isDownloadingReceipt.value = true
 
   try {
-    const response = await window.axios.get(receiptDownloadUrl.value, {
-      responseType: 'blob',
-    })
+    const response = await downloadExpenseReceipt(route.params.id)
     const url = window.URL.createObjectURL(response.data)
     const link = document.createElement('a')
     const filename = response.headers['content-disposition']?.match(
@@ -512,11 +511,11 @@ function discardDraft() {
 }
 
 function onFileInputChange(fileName, file) {
-  expenseStore.currentExpense.attachment_receipt = file
+  expenseStore.updateCurrentExpense({ attachment_receipt: file })
 }
 
 function onFileInputRemove() {
-  expenseStore.currentExpense.attachment_receipt = null
+  expenseStore.updateCurrentExpense({ attachment_receipt: null })
   isAttachmentReceiptRemoved.value = true
 }
 
@@ -529,9 +528,9 @@ function openCategoryModal() {
 }
 
 function onCurrencyChange(v) {
-  expenseStore.currentExpense.selectedCurrency = globalStore.currencies.find(
-    (c) => c.id === v
-  )
+  expenseStore.updateCurrentExpense({
+    selectedCurrency: globalStore.currencies.find((c) => c.id === v),
+  })
 }
 
 async function searchCategory(search) {
@@ -560,10 +559,10 @@ async function searchCustomer(search) {
 
 async function loadData() {
   if (!isEdit.value) {
-    expenseStore.currentExpense.currency_id =
-      companyStore.selectedCompanyCurrency.id
-    expenseStore.currentExpense.selectedCurrency =
-      companyStore.selectedCompanyCurrency
+    expenseStore.updateCurrentExpense({
+      currency_id: companyStore.selectedCompanyCurrency.id,
+      selectedCurrency: companyStore.selectedCompanyCurrency,
+    })
   }
 
   isFetchingInitialData.value = true
@@ -572,21 +571,22 @@ async function loadData() {
   if (isEdit.value) {
     const expenseData = await expenseStore.fetchExpense(route.params.id)
 
-    expenseStore.currentExpense.currency_id =
-      expenseStore.currentExpense.selectedCurrency.id
+    expenseStore.updateCurrentExpense({
+      currency_id: expenseStore.currentExpense.selectedCurrency.id,
+    })
 
     if(expenseData.data) {
       if(!categoryStore.editCategory && expenseData.data.data.expense_category) {
-        categoryStore.editCategory = expenseData.data.data.expense_category
+        categoryStore.setEditCategory(expenseData.data.data.expense_category)
       }
 
       if(!customerStore.editCustomer && expenseData.data.data.customer) {
-        customerStore.editCustomer = expenseData.data.data.customer
+        customerStore.setEditCustomer(expenseData.data.data.customer)
       }
     }
 
   } else if (route.query.customer) {
-    expenseStore.currentExpense.customer_id = route.query.customer
+    expenseStore.updateCurrentExpense({ customer_id: route.query.customer })
   }
 
   isFetchingInitialData.value = false
@@ -619,7 +619,7 @@ async function submitForm() {
     // that the unmount hook then persists over the key clear() just removed,
     // which would make a saved expense reappear as unsaved work.
     withSuppressedWrite(() => {
-      expenseStore.currentExpense.attachment_receipt = null
+      expenseStore.updateCurrentExpense({ attachment_receipt: null })
       isAttachmentReceiptRemoved.value = false
       clear()
     })
@@ -633,7 +633,7 @@ async function submitForm() {
 
 onBeforeUnmount(() => {
   expenseStore.resetCurrentExpenseData()
-  customerStore.editCustomer = null
-  categoryStore.editCategory = null
+  customerStore.setEditCustomer(null)
+  categoryStore.setEditCategory(null)
 })
 </script>

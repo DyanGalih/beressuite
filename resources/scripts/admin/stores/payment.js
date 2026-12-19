@@ -1,4 +1,4 @@
-import axios from 'axios'
+import paymentService from '@/scripts/services/admin-payment'
 import moment from 'moment'
 import { defineStore } from 'pinia'
 import { useRoute } from 'vue-router'
@@ -54,6 +54,22 @@ export const usePaymentStore = (useWindow = false) => {
     },
 
     actions: {
+      updateCurrentPayment(data) {
+        Object.assign(this.currentPayment, data)
+      },
+
+      updateFormData(storeProp, data) {
+        Object.assign(this[storeProp], data)
+      },
+
+      setShowExchangeRate(value) {
+        this.showExchangeRate = value
+      },
+
+      setCurrentPaymentMode(data) {
+        this.currentPaymentMode = data
+      },
+
       fetchPaymentInitialData(isEdit, context = null) {
         const companyStore = useCompanyStore()
 
@@ -97,7 +113,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       fetchPayments(params) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .get(`/api/v1/payments`, { params })
             .then((response) => {
               this.payments = response.data.data
@@ -113,7 +129,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       fetchPayment(id) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .get(`/api/v1/payments/${id}`)
             .then((response) => {
               Object.assign(this.currentPayment, response.data.data)
@@ -128,7 +144,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       addPayment(data) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .post('/api/v1/payments', data)
             .then((response) => {
               this.payments.push(response.data)
@@ -148,7 +164,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       updatePayment(data) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .put(`/api/v1/payments/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -180,7 +196,7 @@ export const usePaymentStore = (useWindow = false) => {
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .post(`/api/v1/payments/delete`, { ids })
             .then((response) => {
               this.payments = this.payments.filter(
@@ -206,7 +222,7 @@ export const usePaymentStore = (useWindow = false) => {
           typeof payment === 'object' ? payment.id : payment
         )
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .post(`/api/v1/payments/delete`, { ids })
             .then((response) => {
               this.payments = this.payments.filter(
@@ -260,7 +276,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       searchPayment(params) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .get(`/api/v1/payments`, { params })
             .then((response) => {
               this.payments = response.data
@@ -275,7 +291,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       previewPayment(params) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .get(`/api/v1/payments/${params.id}/send/preview`, { params })
             .then((response) => {
               resolve(response)
@@ -289,7 +305,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       sendEmail(data) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .post(`/api/v1/payments/${data.id}/send`, data)
             .then((response) => {
               const notificationStore = useNotificationStore()
@@ -308,7 +324,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       getNextNumber(params) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .get(`/api/v1/next-number?key=payment`, { params })
             .then((response) => {
               resolve(response)
@@ -331,7 +347,7 @@ export const usePaymentStore = (useWindow = false) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/payment-methods`, params)
-              : axios.get(`/api/v1/payment-methods`, { params })
+              : paymentService.get(`/api/v1/payment-methods`, { params })
 
           request
             .then((response) => {
@@ -347,7 +363,7 @@ export const usePaymentStore = (useWindow = false) => {
 
       fetchPaymentMode(id) {
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .get(`/api/v1/payment-methods/${id}`)
             .then((response) => {
               this.currentPaymentMode = response.data.data
@@ -363,7 +379,7 @@ export const usePaymentStore = (useWindow = false) => {
       addPaymentMode(data) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .post(`/api/v1/payment-methods`, data)
             .then((response) => {
               this.paymentModes.push(response.data.data)
@@ -383,7 +399,7 @@ export const usePaymentStore = (useWindow = false) => {
       updatePaymentMode(data) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .put(`/api/v1/payment-methods/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -411,7 +427,7 @@ export const usePaymentStore = (useWindow = false) => {
         const notificationStore = useNotificationStore()
 
         return new Promise((resolve, reject) => {
-          axios
+          paymentService
             .delete(`/api/v1/payment-methods/${id}`)
             .then((response) => {
               let index = this.paymentModes.findIndex(

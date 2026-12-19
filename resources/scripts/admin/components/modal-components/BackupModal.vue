@@ -166,7 +166,7 @@ async function createNewBackup() {
 async function loadData() {
   isFetchingInitialData.value = true
   let res = await diskStore.fetchDisks({ all: true })
-  backupStore.currentBackupData.selected_disk = res.data.data[0]
+  backupStore.setSelectedDisk(res.data.data[0])
   isFetchingInitialData.value = false
 }
 
@@ -175,7 +175,7 @@ function onCancel() {
 
   setTimeout(() => {
     v$.value.$reset()
-    backupStore.$reset()
+    backupStore.resetStore()
   })
 }
 </script>

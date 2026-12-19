@@ -1,4 +1,4 @@
-import axios from 'axios'
+import estimateService from '@/scripts/services/admin-estimate'
 import moment from 'moment'
 import _ from 'lodash'
 import { defineStore } from 'pinia'
@@ -139,6 +139,53 @@ export const useEstimateStore = (useWindow = false) => {
     },
 
     actions: {
+      clearSelectedEstimates() {
+        this.selectedEstimates = []
+        this.selectAllField = false
+      },
+
+      updateNewEstimate(data) {
+        Object.assign(this.newEstimate, data)
+      },
+
+      updateFormData(storeProp, data) {
+        Object.assign(this[storeProp], data)
+      },
+
+      setShowExchangeRate(value) {
+        this.showExchangeRate = value
+      },
+
+      updateItemTax({ storeProp, itemIndex, taxIndex, item }) {
+        this[storeProp].items[itemIndex].taxes[taxIndex] = item
+      },
+
+      addItemTax({ storeProp, itemIndex, item }) {
+        this[storeProp].items[itemIndex].taxes.push(item)
+      },
+
+      removeItemTax({ storeProp, itemIndex, taxIndex }) {
+        this[storeProp].items[itemIndex].taxes.splice(taxIndex, 1)
+      },
+
+      addDocumentTax(storeProp, tax) {
+        this[storeProp].taxes.push(tax)
+      },
+
+      updateDocumentTax(storeProp, id, tax) {
+        const currentTax = this[storeProp].taxes.find((item) => item.id === id)
+        if (currentTax) {
+          Object.assign(currentTax, tax)
+        }
+      },
+
+      removeDocumentTax(storeProp, id) {
+        const index = this[storeProp].taxes.findIndex((item) => item.id === id)
+        if (index !== -1) {
+          this[storeProp].taxes.splice(index, 1)
+        }
+      },
+
       resetCurrentEstimate() {
         this.newEstimate = {
           ...estimateStub(),
@@ -147,7 +194,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       previewEstimate(params) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/estimates/${params.id}/send/preview`, { params })
             .then((response) => {
               resolve(response)
@@ -161,7 +208,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       fetchEstimates(params) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/estimates`, { params })
             .then((response) => {
               this.estimates = response.data.data
@@ -177,7 +224,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       getNextNumber(params) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/next-number?key=estimate`, { params })
             .then((response) => {
               resolve(response)
@@ -191,7 +238,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       fetchEstimate(id) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/estimates/${id}`)
             .then((response) => {
               Object.assign(this.newEstimate, response.data.data)
@@ -217,7 +264,7 @@ export const useEstimateStore = (useWindow = false) => {
             }
           }
           salesTax.id = found.tax_type_id
-          taxTypeStore.taxTypes.push(salesTax)
+          taxTypeStore.addTaxType(salesTax)
         }
       },
 
@@ -225,7 +272,7 @@ export const useEstimateStore = (useWindow = false) => {
         const notificationStore = useNotificationStore()
 
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/${data.id}/send`, data)
             .then((response) => {
               if (!data.is_preview) {
@@ -245,7 +292,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       addEstimate(data) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(
               '/api/v1/estimates',
               JSON.stringify(buildEstimateCreatePayload(data)),
@@ -281,7 +328,7 @@ export const useEstimateStore = (useWindow = false) => {
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/delete`, { ids })
             .then((response) => {
               this.estimates = this.estimates.filter(
@@ -308,7 +355,7 @@ export const useEstimateStore = (useWindow = false) => {
         )
 
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/delete`, { ids })
             .then((response) => {
               this.estimates = this.estimates.filter(
@@ -331,7 +378,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       updateEstimate(data) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .put(`/api/v1/estimates/${data.id}`, data)
             .then((response) => {
               let pos = this.estimates.findIndex(
@@ -354,7 +401,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       markAsAccepted(data) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/${data.id}/status`, data)
             .then((response) => {
               let pos = this.estimates.findIndex(
@@ -381,7 +428,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       markAsRejected(data) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/${data.id}/status`, data)
             .then((response) => {
               const notificationStore = useNotificationStore()
@@ -401,7 +448,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       markAsSent(data) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/${data.id}/status`, data)
             .then((response) => {
               let pos = this.estimates.findIndex(
@@ -429,7 +476,7 @@ export const useEstimateStore = (useWindow = false) => {
       convertToInvoice(id) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .post(`/api/v1/estimates/${id}/convert-to-invoice`)
             .then((response) => {
               notificationStore.showNotification({
@@ -447,7 +494,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       searchEstimate(data) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/estimates?${data}`)
             .then((response) => {
               resolve(response)
@@ -481,7 +528,7 @@ export const useEstimateStore = (useWindow = false) => {
 
       selectCustomer(id) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/customers/${id}`)
             .then((response) => {
               this.newEstimate.customer = response.data.data
@@ -496,7 +543,7 @@ export const useEstimateStore = (useWindow = false) => {
       },
       fetchEstimateTemplates(params) {
         return new Promise((resolve, reject) => {
-          axios
+          estimateService
             .get(`/api/v1/estimates/templates`, { params })
             .then((response) => {
               this.templates = response.data.estimateTemplates
@@ -537,6 +584,10 @@ export const useEstimateStore = (useWindow = false) => {
 
       updateItem(data) {
         Object.assign(this.newEstimate.items[data.index], { ...data })
+      },
+
+      updateItems(storeProp, items) {
+        this[storeProp].items = items
       },
 
       removeItem(index) {
@@ -609,7 +660,7 @@ export const useEstimateStore = (useWindow = false) => {
           }),
           this.resetSelectedNote(),
           this.fetchEstimateTemplates(),
-          taxTypeStore.fetchTaxTypes({ all: true }),
+          taxTypeStore.fetchTaxTypes({ limit: 'all' }),
           ...editActions,
         ])
           .then(async ([res1, res2, res3, res4, res5, res6]) => {

@@ -2,7 +2,7 @@ import { handleError } from '@/scripts/customer/helpers/error-handling'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import stubs from '@/scripts/customer/stubs/address'
-import axios from 'axios'
+import userService from '@/scripts/services/customer-user'
 import { useGlobalStore } from '@/scripts/customer/stores/global'
 
 export const useUserStore = defineStore('customerUserStore', {
@@ -26,6 +26,15 @@ export const useUserStore = defineStore('customerUserStore', {
   }),
 
   actions: {
+    updateUserForm(data) {
+      Object.assign(this.userForm, data)
+    },
+
+    clearPasswordFields() {
+      this.userForm.password = ''
+      this.userForm.confirm_password = ''
+    },
+
     copyAddress() {
       this.userForm.shipping = {
         ...this.userForm.billing,
@@ -36,7 +45,7 @@ export const useUserStore = defineStore('customerUserStore', {
     fetchCurrentUser() {
       const globalStore = useGlobalStore()
       return new Promise((resolve, reject) => {
-        axios
+        userService
           .get(`/api/v1/${globalStore.companySlug}/customer/me`)
           .then((response) => {
             Object.assign(this.userForm, response.data.data)
@@ -52,11 +61,11 @@ export const useUserStore = defineStore('customerUserStore', {
     updateCurrentUser({ data, message }) {
       const globalStore = useGlobalStore()
       return new Promise((resolve, reject) => {
-        axios
+        userService
           .post(`/api/v1/${globalStore.companySlug}/customer/profile`, data)
           .then((response) => {
             this.userForm = response.data.data
-            globalStore.currentUser = response.data.data
+            globalStore.setCurrentUser(response.data.data)
             resolve(response)
 
             if (message) {

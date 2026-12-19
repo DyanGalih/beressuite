@@ -163,11 +163,11 @@ watch(
 
 onMounted(() => {
   if (route.name === 'estimates.create') {
-    noteStore.currentNote.type = 'Estimate'
+    noteStore.updateCurrentNote({ type: 'Estimate' })
   } else if (route.name === 'invoices.create') {
-    noteStore.currentNote.type = 'Invoice'
+    noteStore.updateCurrentNote({ type: 'Invoice' })
   } else {
-    noteStore.currentNote.type = 'Payment'
+    noteStore.updateCurrentNote({ type: 'Payment' })
   }
 })
 

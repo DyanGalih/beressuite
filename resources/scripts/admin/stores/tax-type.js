@@ -1,4 +1,4 @@
-import axios from 'axios'
+import taxTypeService from '@/scripts/services/admin-tax-type'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -27,6 +27,10 @@ export const useTaxTypeStore = (useWindow = false) => {
     },
 
     actions: {
+      addTaxType(taxType) {
+        this.taxTypes.push(taxType)
+      },
+
       resetCurrentTaxType() {
         this.currentTaxType = {
           id: null,
@@ -41,9 +45,9 @@ export const useTaxTypeStore = (useWindow = false) => {
       fetchTaxTypes(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.all === true
+            params?.limit === 'all' || params?.all === true
               ? fetchAllPages(`/api/v1/tax-types`, params)
-              : axios.get(`/api/v1/tax-types`, { params })
+              : taxTypeService.get(`/api/v1/tax-types`, { params })
 
           request
             .then((response) => {
@@ -59,7 +63,7 @@ export const useTaxTypeStore = (useWindow = false) => {
 
       fetchTaxType(id) {
         return new Promise((resolve, reject) => {
-          axios
+          taxTypeService
             .get(`/api/v1/tax-types/${id}`)
             .then((response) => {
               this.currentTaxType = response.data.data
@@ -75,7 +79,7 @@ export const useTaxTypeStore = (useWindow = false) => {
       addTaxType(data) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          taxTypeService
             .post('/api/v1/tax-types', data)
             .then((response) => {
               this.taxTypes.push(response.data.data)
@@ -95,7 +99,7 @@ export const useTaxTypeStore = (useWindow = false) => {
       updateTaxType(data) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          taxTypeService
             .put(`/api/v1/tax-types/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -119,7 +123,7 @@ export const useTaxTypeStore = (useWindow = false) => {
 
       deleteTaxType(id) {
         return new Promise((resolve, reject) => {
-          axios
+          taxTypeService
             .delete(`/api/v1/tax-types/${id}`)
             .then((response) => {
               if (response.data.success) {

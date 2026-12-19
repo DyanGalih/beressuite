@@ -1,4 +1,4 @@
-import axios from 'axios'
+import * as authService from '@/scripts/services/admin-auth'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -25,10 +25,10 @@ export const useAuthStore = (useWindow = false) => {
     actions: {
       login(data) {
         return new Promise((resolve, reject) => {
-          axios.get('/sanctum/csrf-cookie').then((response) => {
+          authService.fetchCsrfCookie().then((response) => {
             if (response) {
-              axios
-                .post('/login', data)
+              authService
+                .login(data)
                 .then((response) => {
                   // Draft keys are scoped by company rather than by user, so a
                   // session that expired without logout would otherwise leave
@@ -65,8 +65,8 @@ export const useAuthStore = (useWindow = false) => {
           invalidateDraftWriters()
           clearAllDrafts()
 
-          axios
-            .post('/auth/logout')
+          authService
+            .logout()
             .then((response) => {
               const notificationStore = useNotificationStore()
               notificationStore.showNotification({

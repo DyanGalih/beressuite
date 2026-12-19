@@ -1,6 +1,6 @@
 import { handleError } from '@/scripts/customer/helpers/error-handling'
 const { defineStore } = window.pinia
-import axios from 'axios'
+import paymentService from '@/scripts/services/customer-payment'
 
 export const usePaymentStore = defineStore('customerPaymentStore', {
   state: () => ({
@@ -12,7 +12,7 @@ export const usePaymentStore = defineStore('customerPaymentStore', {
   actions: {
     fetchPayments(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        paymentService
           .get(`/api/v1/${slug}/customer/payments`, { params })
           .then((response) => {
             this.payments = response.data.data
@@ -28,7 +28,7 @@ export const usePaymentStore = defineStore('customerPaymentStore', {
 
     fetchViewPayment(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        paymentService
           .get(`/api/v1/${slug}/customer/payments/${params.id}`)
 
           .then((response) => {
@@ -44,7 +44,7 @@ export const usePaymentStore = defineStore('customerPaymentStore', {
 
     searchPayment(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        paymentService
           .get(`/api/v1/${slug}/customer/payments`, { params })
           .then((response) => {
             this.payments = response.data
@@ -59,7 +59,7 @@ export const usePaymentStore = defineStore('customerPaymentStore', {
 
     fetchPaymentModes(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        paymentService
           .get(`/api/v1/${slug}/customer/payment-method`, { params })
           .then((response) => {
             resolve(response)

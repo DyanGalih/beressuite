@@ -115,8 +115,7 @@ export default {
     const selected_driver = computed({
       get: () => diskStore.selected_driver,
       set: (value) => {
-        diskStore.selected_driver = value
-        diskStore.localDiskConfig.selected_driver = value
+        diskStore.setSelectedDriver(value, 'localDiskConfig')
       },
     })
 
@@ -142,11 +141,7 @@ export default {
     )
 
     onBeforeUnmount(() => {
-      diskStore.localDiskConfig = {
-        name: null,
-        selected_driver: 'local',
-        root: null,
-      }
+      diskStore.resetLocalDiskConfig()
     })
 
     loadData()
@@ -159,8 +154,10 @@ export default {
       })
 
       if (props.isEdit) {
-        Object.assign(diskStore.localDiskConfig, modalStore.data)
-        diskStore.localDiskConfig.root = modalStore.data.credentials
+        diskStore.updateLocalDiskConfig({
+          ...modalStore.data,
+          root: modalStore.data.credentials,
+        })
         set_as_default.value = modalStore.data.set_as_default
 
         if (set_as_default.value) {
@@ -168,7 +165,7 @@ export default {
         }
       } else {
         let diskData = await diskStore.fetchDiskEnv(data)
-        Object.assign(diskStore.localDiskConfig, diskData.data)
+        diskStore.updateLocalDiskConfig(diskData.data)
       }
 
       selected_disk.value = props.disks.find((v) => v.value == 'local')

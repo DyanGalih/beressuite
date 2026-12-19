@@ -217,23 +217,21 @@ const totalDiscount = computed({
     return props.store[props.storeProp].discount
   },
   set: (newValue) => {
-    if (props.store[props.storeProp].discount_type === 'percentage') {
-      props.store[props.storeProp].discount_val = Math.round(
-        (props.store.getSubTotal * newValue) / 100,
-      )
-    } else {
-      props.store[props.storeProp].discount_val = Math.round(newValue * 100)
+    const discountData = {
+      discount: newValue,
+      discount_val:
+        props.store[props.storeProp].discount_type === 'percentage'
+          ? Math.round((props.store.getSubTotal * newValue) / 100)
+          : Math.round(newValue * 100),
     }
-    props.store[props.storeProp].discount = newValue
+    props.store.updateFormData(props.storeProp, discountData)
   },
 })
 
 const taxes = computed({
   get: () => props.store[props.storeProp].taxes,
   set: (value) => {
-    props.store.$patch((state) => {
-      state[props.storeProp].taxes = value
-    })
+    props.store.updateFormData(props.storeProp, { taxes: value })
   },
 })
 
@@ -273,19 +271,21 @@ function selectFixed() {
   if (props.store[props.storeProp].discount_type === 'fixed') {
     return
   }
-  props.store[props.storeProp].discount_val = Math.round(
-    props.store[props.storeProp].discount * 100,
-  )
-  props.store[props.storeProp].discount_type = 'fixed'
+  props.store.updateFormData(props.storeProp, {
+    discount_val: Math.round(props.store[props.storeProp].discount * 100),
+    discount_type: 'fixed',
+  })
 }
 
 function selectPercentage() {
   if (props.store[props.storeProp].discount_type === 'percentage') {
     return
   }
-  props.store[props.storeProp].discount_val =
-    (props.store.getSubTotal * props.store[props.storeProp].discount) / 100
-  props.store[props.storeProp].discount_type = 'percentage'
+  props.store.updateFormData(props.storeProp, {
+    discount_val:
+      (props.store.getSubTotal * props.store[props.storeProp].discount) / 100,
+    discount_type: 'percentage',
+  })
 }
 
 function onSelectTax(selectedTax) {
@@ -312,18 +312,14 @@ function onSelectTax(selectedTax) {
     tax_type_id: selectedTax.id,
     amount,
   }
-  props.store.$patch((state) => {
-    state[props.storeProp].taxes.push({ ...data })
-  })
+  props.store.addDocumentTax(props.storeProp, { ...data })
 }
 
 function updateTax(data) {
   const tax = props.store[props.storeProp].taxes.find(
     (tax) => tax.id === data.id,
   )
-  if (tax) {
-    Object.assign(tax, { ...data })
-  }
+  if (tax) props.store.updateDocumentTax(props.storeProp, data.id, data)
 }
 
 function removeTax(id) {
@@ -335,8 +331,6 @@ function removeTax(id) {
     return
   }
 
-  props.store.$patch((state) => {
-    state[props.storeProp].taxes.splice(index, 1)
-  })
+  props.store.removeDocumentTax(props.storeProp, id)
 }
 </script>

@@ -348,10 +348,13 @@ watch(
   () => recurringInvoiceStore.newRecurringInvoice.customer,
   (newVal) => {
     if (newVal && newVal.currency) {
-      recurringInvoiceStore.newRecurringInvoice.currency = newVal.currency
+      recurringInvoiceStore.updateNewRecurringInvoice({
+        currency: newVal.currency,
+      })
     } else {
-      recurringInvoiceStore.newRecurringInvoice.currency =
-        companyStore.selectedCompanyCurrency
+      recurringInvoiceStore.updateNewRecurringInvoice({
+        currency: companyStore.selectedCompanyCurrency,
+      })
     }
   }
 )

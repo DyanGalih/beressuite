@@ -21,7 +21,7 @@
       </div>
     </template>
     <BaseInput
-      v-model="store[storeProp].exchange_rate"
+      v-model="exchangeRate"
       :content-loading="isFetching && !isEdit"
       :addon="`1 ${selectedCurrency.code} =`"
       :disabled="isFetching"
@@ -96,6 +96,13 @@ const selectedCurrency = computed(() => {
   )
 })
 
+const exchangeRate = computed({
+  get: () => props.store[props.storeProp].exchange_rate,
+  set: (value) => {
+    props.store.updateFormData(props.storeProp, { exchange_rate: value })
+  },
+})
+
 const isCurrencyDiffrent = computed(() => {
   return companyCurrency.value.id !== props.customerCurrency
 })
@@ -145,9 +152,13 @@ function checkForActiveProvider() {
 
 function setCustomerCurrency(v) {
   if (v) {
-    props.store[props.storeProp].currency_id = v.currency.id
+    props.store.updateFormData(props.storeProp, {
+      currency_id: v.currency.id,
+    })
   } else {
-    props.store[props.storeProp].currency_id = companyCurrency.value.id
+    props.store.updateFormData(props.storeProp, {
+      currency_id: companyCurrency.value.id,
+    })
   }
 }
 
@@ -160,9 +171,9 @@ async function onChangeCurrency(v) {
       await getCurrenctExchangeRate(v)
     }
 
-    props.store.showExchangeRate = true
+    props.store.setShowExchangeRate(true)
   } else {
-    props.store.showExchangeRate = false
+    props.store.setShowExchangeRate(false)
   }
 }
 
@@ -172,9 +183,11 @@ function getCurrenctExchangeRate(v) {
     .getCurrentExchangeRate(v)
     .then((res) => {
       if (res.data && !res.data.error) {
-        props.store[props.storeProp].exchange_rate = res.data.exchangeRate[0]
+        props.store.updateFormData(props.storeProp, {
+          exchange_rate: res.data.exchangeRate[0],
+        })
       } else {
-        props.store[props.storeProp].exchange_rate = ''
+        props.store.updateFormData(props.storeProp, { exchange_rate: '' })
       }
       isFetching.value = false
     })
@@ -184,6 +197,6 @@ function getCurrenctExchangeRate(v) {
 }
 
 onBeforeUnmount(() => {
-  props.store.showExchangeRate = false
+  props.store.setShowExchangeRate(false)
 })
 </script>

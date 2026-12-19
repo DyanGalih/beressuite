@@ -1,4 +1,4 @@
-import axios from 'axios'
+import * as invoiceService from '@/scripts/services/admin-invoice'
 import moment from 'moment'
 import _ from 'lodash'
 import { defineStore } from 'pinia'
@@ -180,6 +180,53 @@ export const useInvoiceStore = (useWindow = false) => {
     },
 
     actions: {
+      clearSelectedInvoices() {
+        this.selectedInvoices = []
+        this.selectAllField = false
+      },
+
+      updateNewInvoice(data) {
+        Object.assign(this.newInvoice, data)
+      },
+
+      updateFormData(storeProp, data) {
+        Object.assign(this[storeProp], data)
+      },
+
+      setShowExchangeRate(value) {
+        this.showExchangeRate = value
+      },
+
+      updateItemTax({ storeProp, itemIndex, taxIndex, item }) {
+        this[storeProp].items[itemIndex].taxes[taxIndex] = item
+      },
+
+      addItemTax({ storeProp, itemIndex, item }) {
+        this[storeProp].items[itemIndex].taxes.push(item)
+      },
+
+      removeItemTax({ storeProp, itemIndex, taxIndex }) {
+        this[storeProp].items[itemIndex].taxes.splice(taxIndex, 1)
+      },
+
+      addDocumentTax(storeProp, tax) {
+        this[storeProp].taxes.push(tax)
+      },
+
+      updateDocumentTax(storeProp, id, tax) {
+        const currentTax = this[storeProp].taxes.find((item) => item.id === id)
+        if (currentTax) {
+          Object.assign(currentTax, tax)
+        }
+      },
+
+      removeDocumentTax(storeProp, id) {
+        const index = this[storeProp].taxes.findIndex((item) => item.id === id)
+        if (index !== -1) {
+          this[storeProp].taxes.splice(index, 1)
+        }
+      },
+
       resetCurrentInvoice() {
         this.newInvoice = {
           ...invoiceStub(),
@@ -188,8 +235,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       previewInvoice(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/invoices/${params.id}/send/preview`, { params })
+          invoiceService
+            .previewInvoice(params)
             .then((response) => {
               resolve(response)
             })
@@ -205,7 +252,7 @@ export const useInvoiceStore = (useWindow = false) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/invoices`, params)
-              : axios.get(`/api/v1/invoices`, { params })
+              : invoiceService.fetchInvoices(params)
 
           request
             .then((response) => {
@@ -222,8 +269,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       fetchInvoice(id) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/invoices/${id}`)
+          invoiceService
+            .fetchInvoice(id)
             .then((response) => {
               Object.assign(this.newInvoice, response.data.data)
               this.newInvoice.customer = response.data.data.customer
@@ -249,14 +296,14 @@ export const useInvoiceStore = (useWindow = false) => {
             }
           }
           salesTax.id = found.tax_type_id
-          taxTypeStore.taxTypes.push(salesTax)
+          taxTypeStore.addTaxType(salesTax)
         }
       },
 
       sendInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/invoices/${data.id}/send`, data)
+          invoiceService
+            .sendInvoice(data)
             .then((response) => {
               notificationStore.showNotification({
                 type: 'success',
@@ -273,8 +320,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       addInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .post('/api/v1/invoices', JSON.stringify(_.pick(data, INVOICE_CREATE_FIELDS)), {
+          invoiceService
+            .createInvoice(JSON.stringify(_.pick(data, INVOICE_CREATE_FIELDS)), {
               headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
@@ -302,8 +349,8 @@ export const useInvoiceStore = (useWindow = false) => {
           ? id.map((item) => (typeof item === 'object' ? item.id : item))
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/invoices/delete`, { ids })
+          invoiceService
+            .deleteInvoices(ids)
             .then((response) => {
               this.invoices = this.invoices.filter(
                 (invoice) => !ids.includes(invoice.id),
@@ -327,8 +374,8 @@ export const useInvoiceStore = (useWindow = false) => {
           typeof invoice === 'object' ? invoice.id : invoice,
         )
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/invoices/delete`, { ids })
+          invoiceService
+            .deleteInvoices(ids)
             .then((response) => {
               this.invoices = this.invoices.filter(
                 (invoice) => !ids.includes(invoice.id),
@@ -350,8 +397,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       updateInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .put(`/api/v1/invoices/${data.id}`, data)
+          invoiceService
+            .updateInvoice(data)
             .then((response) => {
               let pos = this.invoices.findIndex(
                 (invoice) => invoice.id === response.data.data.id,
@@ -374,8 +421,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       cloneInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/invoices/${data.id}/clone`, data)
+          invoiceService
+            .cloneInvoice(data)
             .then((response) => {
               notificationStore.showNotification({
                 type: 'success',
@@ -392,8 +439,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       markAsSent(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/invoices/${data.id}/status`, data)
+          invoiceService
+            .updateInvoiceStatus(data)
             .then((response) => {
               let pos = this.invoices.findIndex(
                 (invoices) => invoices.id === data.id,
@@ -418,8 +465,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       getNextNumber(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/next-number?key=invoice`, { params })
+          invoiceService
+            .fetchNextNumber(params)
             .then((response) => {
               resolve(response)
             })
@@ -432,8 +479,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       searchInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/invoices?${data}`)
+          invoiceService
+            .searchInvoices(data)
             .then((response) => {
               resolve(response)
             })
@@ -466,8 +513,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       selectCustomer(id) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/customers/${id}`)
+          invoiceService
+            .fetchCustomer(id)
             .then((response) => {
               this.newInvoice.customer = response.data.data
               this.newInvoice.customer_id = response.data.data.id
@@ -482,8 +529,8 @@ export const useInvoiceStore = (useWindow = false) => {
 
       fetchInvoiceTemplates(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/invoices/templates`, { params })
+          invoiceService
+            .fetchInvoiceTemplates(params)
             .then((response) => {
               this.templates = response.data.invoiceTemplates
               resolve(response)
@@ -519,6 +566,10 @@ export const useInvoiceStore = (useWindow = false) => {
 
       updateItem(data) {
         Object.assign(this.newInvoice.items[data.index], { ...data })
+      },
+
+      updateItems(storeProp, items) {
+        this[storeProp].items = items
       },
 
       removeItem(index) {
@@ -632,7 +683,7 @@ export const useInvoiceStore = (useWindow = false) => {
 
         try {
           const payload = buildExportPayload(filters)
-          const createResponse = await axios.post('/api/v1/invoices/export', payload)
+          const createResponse = await invoiceService.createInvoiceExport(payload)
           let exportRecord = createResponse.data?.data ?? createResponse.data
 
           // ponytail: client polling caps at 30s; upgrade to an exports history page or push notification if multi-minute exports are needed.
@@ -645,9 +696,10 @@ export const useInvoiceStore = (useWindow = false) => {
             const remainingMs = pollDeadline - Date.now()
             if (remainingMs <= 0) break
             await new Promise((resolve) => setTimeout(resolve, Math.min(EXPORT_POLL_INTERVAL_MS, remainingMs)))
-            const statusResponse = await axios.get(`/api/v1/invoices/export/${exportRecord.id}`, {
-              timeout: Math.max(1000, remainingMs),
-            })
+            const statusResponse = await invoiceService.getInvoiceExport(
+              exportRecord.id,
+              { timeout: Math.max(1000, remainingMs) },
+            )
             exportRecord = statusResponse.data?.data ?? statusResponse.data
           }
 
@@ -667,9 +719,9 @@ export const useInvoiceStore = (useWindow = false) => {
             return exportRecord
           }
 
-          const downloadResponse = await axios.get(
-            `/api/v1/invoices/export/${exportRecord.id}/download`,
-            { responseType: 'blob' }
+          const downloadResponse = await invoiceService.downloadInvoiceExport(
+            exportRecord.id,
+            { responseType: 'blob' },
           )
 
           triggerBlobDownload(downloadResponse.data, exportRecord.file_name)

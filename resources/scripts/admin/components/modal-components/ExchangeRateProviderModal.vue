@@ -311,32 +311,31 @@ function removeUsedSelectedCurrencies() {
 }
 
 function resetCurrency() {
-  exchangeRateStore.currentExchangeRate.key = null
-  exchangeRateStore.currentExchangeRate.currencies = []
-  exchangeRateStore.supportedCurrencies = []
+  exchangeRateStore.updateCurrentExchangeRate({ key: null, currencies: [] })
+  exchangeRateStore.setSupportedCurrencies([])
 }
 
 function resetModalData() {
-  exchangeRateStore.supportedCurrencies = []
+  exchangeRateStore.setSupportedCurrencies([])
   currenctPorivderOldCurrencies.value = []
-  exchangeRateStore.currentExchangeRate = {
+  exchangeRateStore.setCurrentExchangeRate({
     id: null,
     name: '',
     driver: '',
     key: '',
     active: true,
     currencies: [],
-  }
+  })
 
-  exchangeRateStore.currencyConverter = {
+  exchangeRateStore.setCurrencyConverter({
     type: '',
     url: '',
-  }
+  })
   currenciesAlredayInUsed.value = []
 }
 
 async function fetchInitialData() {
-  exchangeRateStore.currentExchangeRate.driver = 'currency_converter'
+  exchangeRateStore.updateCurrentExchangeRate({ driver: 'currency_converter' })
   let params = {}
   if (exchangeRateStore.isEdit) {
     params.provider_id = exchangeRateStore.currentExchangeRate.id
@@ -428,7 +427,7 @@ async function submitExchangeRate() {
 async function fetchServers() {
   let res = await exchangeRateStore.getCurrencyConverterServers()
   serverOptions.value = res.data.currency_converter_servers
-  exchangeRateStore.currencyConverter.type = 'FREE'
+  exchangeRateStore.updateCurrencyConverter({ type: 'FREE' })
 }
 
 function fetchCurrencies() {

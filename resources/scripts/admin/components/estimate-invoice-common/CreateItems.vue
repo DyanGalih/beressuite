@@ -111,10 +111,11 @@
       </tr>
     </thead>
     <draggable
-      v-model="store[storeProp].items"
+      :model-value="store[storeProp].items"
       item-key="id"
       tag="tbody"
       handle=".handle"
+      @update:model-value="updateItems"
     >
       <template #item="{ element, index }">
         <Item
@@ -181,6 +182,10 @@ const props = defineProps({
     default: '',
   },
 })
+
+function updateItems(items) {
+  props.store.updateItems(props.storeProp, items)
+}
 
 const companyStore = useCompanyStore()
 

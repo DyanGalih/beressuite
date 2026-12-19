@@ -1,7 +1,7 @@
 import { handleError } from '@/scripts/customer/helpers/error-handling'
 import { useUserStore } from './user'
 import { defineStore } from 'pinia'
-import axios from 'axios'
+import globalService from '@/scripts/services/customer-global'
 export const useGlobalStore = defineStore('CustomerPortalGlobalStore', {
   state: () => ({
     languages: [],
@@ -16,18 +16,26 @@ export const useGlobalStore = defineStore('CustomerPortalGlobalStore', {
   }),
 
   actions: {
+    setCurrentUser(currentUser) {
+      this.currentUser = currentUser
+    },
+
+    setDashboardDataLoaded(isLoaded) {
+      this.getDashboardDataLoaded = isLoaded
+    },
+
     bootstrap(data) {
       this.companySlug = data
       const userStore = useUserStore()
       return new Promise((resolve, reject) => {
-        axios
+        globalService
           .get(`/api/v1/${data}/customer/bootstrap`)
           .then((response) => {
             this.currentUser = response.data.data
             this.mainMenu = response.data.meta.menu
             this.currency = response.data.data.currency
             this.enabledModules = response.data.meta.modules
-            Object.assign(userStore.userForm, response.data.data)
+            userStore.updateUserForm(response.data.data)
             window.i18n.locale = response.data.default_language
             this.isAppLoaded = true
             resolve(response)
@@ -44,7 +52,7 @@ export const useGlobalStore = defineStore('CustomerPortalGlobalStore', {
         if (this.countries.length) {
           resolve(this.countries)
         } else {
-          axios
+          globalService
             .get(`/api/v1/${this.companySlug}/customer/countries`)
             .then((response) => {
               this.countries = response.data.data

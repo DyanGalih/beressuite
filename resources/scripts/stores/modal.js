@@ -25,6 +25,10 @@ export const useModalStore = (useWindow = false) => {
     },
 
     actions: {
+      resetStore() {
+        this.$reset()
+      },
+
       openModal(payload) {
         this.componentName = payload.componentName
         this.active = true
