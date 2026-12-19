@@ -2,6 +2,9 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 
+process.env.E2E_DEMO = '1'
+process.env.E2E_DEMO_PAUSE = process.env.E2E_DEMO_PAUSE || '500'
+
 const require = createRequire(import.meta.url)
 const {
   attestLocalTerminal,
@@ -9,9 +12,6 @@ const {
   composeEvidencePath,
   ensureEvidenceDir,
 } = require('../e2e/helpers/demo.js')
-
-process.env.E2E_DEMO = '1'
-process.env.E2E_DEMO_PAUSE = process.env.E2E_DEMO_PAUSE || '500'
 
 attestLocalTerminal()
 assertDemoAllowed()

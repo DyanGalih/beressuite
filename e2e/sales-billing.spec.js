@@ -230,15 +230,17 @@ test.describe('e2e-sales-billing: Full UI CRUD & Negative Flows', () => {
         headers,
       })
       expect(invRes.status()).toBe(201)
-      invoiceId = (await invRes.json()).data.id
+      const invoice = (await invRes.json()).data
+      invoiceId = invoice.id
+      const invoiceNumber = invoice.invoice_number
 
       // Positive UI: List, filter, view, edit
       await page.goto('/admin/invoices')
-      await filterListBy(page, 'input[name="invoice_number"]', nextNum)
-      await expect(page.locator('tbody')).toContainText(nextNum)
+      await filterListBy(page, 'label:has-text("Invoice Number") + div input', invoiceNumber)
+      await expect(page.locator('tbody')).toContainText(invoiceNumber)
 
       await page.goto(`/admin/invoices/${invoiceId}/view`)
-      await expect(page.getByText(nextNum).first()).toBeVisible()
+      await expect(page.getByText(invoiceNumber).first()).toBeVisible()
       await page.goto(`/admin/invoices/${invoiceId}/edit`)
       await expect(page).toHaveURL(new RegExp(`/admin/invoices/${invoiceId}/edit`))
 
@@ -250,11 +252,11 @@ test.describe('e2e-sales-billing: Full UI CRUD & Negative Flows', () => {
 
       // Positive UI: Delete invoice from list
       await page.goto('/admin/invoices')
-      await filterListBy(page, 'input[name="invoice_number"]', nextNum)
+      await filterListBy(page, 'label:has-text("Invoice Number") + div input', invoiceNumber)
       const deletePromise = page.waitForResponse(
         (res) => res.url().endsWith('/api/v1/invoices/delete') && res.request().method() === 'POST'
       )
-      await clickRowAction(page, nextNum, /^delete$/i)
+      await clickRowAction(page, invoiceNumber, /^delete$/i)
       await confirmDeleteDialog(page)
       expect((await deletePromise).status()).toBe(200)
       invoiceId = null
@@ -357,25 +359,27 @@ test.describe('e2e-sales-billing: Full UI CRUD & Negative Flows', () => {
         headers,
       })
       expect(estRes.status()).toBe(201)
-      estimateId = (await estRes.json()).data.id
+      const estimate = (await estRes.json()).data
+      estimateId = estimate.id
+      const estimateNumber = estimate.estimate_number
 
       await page.goto('/admin/estimates')
-      await filterListBy(page, 'input[name="estimate_number"]', nextNum)
-      await expect(page.locator('tbody')).toContainText(nextNum)
+      await filterListBy(page, 'label:has-text("Estimate Number") + div input', estimateNumber)
+      await expect(page.locator('tbody')).toContainText(estimateNumber)
 
       await page.goto(`/admin/estimates/${estimateId}/view`)
-      await expect(page.getByText(nextNum).first()).toBeVisible()
+      await expect(page.getByText(estimateNumber).first()).toBeVisible()
       await page.goto(`/admin/estimates/${estimateId}/edit`)
       await expect(page).toHaveURL(new RegExp(`/admin/estimates/${estimateId}/edit`))
 
       expect((await page.request.post(`/api/v1/estimates/${estimateId}/status`, { data: { status: 'SENT' }, headers })).status()).toBe(200)
 
       await page.goto('/admin/estimates')
-      await filterListBy(page, 'input[name="estimate_number"]', nextNum)
+      await filterListBy(page, 'label:has-text("Estimate Number") + div input', estimateNumber)
       const deletePromise = page.waitForResponse(
         (res) => res.url().endsWith('/api/v1/estimates/delete') && res.request().method() === 'POST'
       )
-      await clickRowAction(page, nextNum, /^delete$/i)
+      await clickRowAction(page, estimateNumber, /^delete$/i)
       await confirmDeleteDialog(page)
       expect((await deletePromise).status()).toBe(200)
       estimateId = null
@@ -404,23 +408,25 @@ test.describe('e2e-sales-billing: Full UI CRUD & Negative Flows', () => {
         headers,
       })
       expect(payRes.status()).toBe(201)
-      paymentId = (await payRes.json()).data.id
+      const payment = (await payRes.json()).data
+      paymentId = payment.id
+      const paymentNumber = payment.payment_number
 
       await page.goto('/admin/payments')
-      await filterListBy(page, 'input[name="payment_number"]', nextNum)
-      await expect(page.locator('tbody')).toContainText(nextNum)
+      await filterListBy(page, 'label:has-text("Payment Number") + div input', paymentNumber)
+      await expect(page.locator('tbody')).toContainText(paymentNumber)
 
       await page.goto(`/admin/payments/${paymentId}/view`)
-      await expect(page.getByText(nextNum).first()).toBeVisible()
+      await expect(page.getByText(paymentNumber).first()).toBeVisible()
       await page.goto(`/admin/payments/${paymentId}/edit`)
       await expect(page).toHaveURL(new RegExp(`/admin/payments/${paymentId}/edit`))
 
       await page.goto('/admin/payments')
-      await filterListBy(page, 'input[name="payment_number"]', nextNum)
+      await filterListBy(page, 'label:has-text("Payment Number") + div input', paymentNumber)
       const deletePromise = page.waitForResponse(
         (res) => res.url().endsWith('/api/v1/payments/delete') && res.request().method() === 'POST'
       )
-      await clickRowAction(page, nextNum, /^delete$/i)
+      await clickRowAction(page, paymentNumber, /^delete$/i)
       await confirmDeleteDialog(page)
       expect((await deletePromise).status()).toBe(200)
       paymentId = null
