@@ -1,4 +1,9 @@
 const { defineConfig, devices } = require('@playwright/test')
+const fs = require('node:fs')
+
+if (typeof process.loadEnvFile === 'function' && fs.existsSync('.env.e2e')) {
+  process.loadEnvFile('.env.e2e')
+}
 
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8000'
 const serverUrl = new URL(baseURL)

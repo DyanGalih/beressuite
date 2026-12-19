@@ -104,6 +104,67 @@ assert.match(
   'user role selection must request the bounded role set'
 )
 
+const estimateStore = await read('resources/scripts/admin/stores/estimate.js')
+const estimateCreateFields = estimateStore.match(
+  /const ESTIMATE_CREATE_FIELDS = \[([\s\S]*?)\n\]/,
+)
+assert.ok(estimateCreateFields, 'estimate creation must define an allowlist')
+for (const field of [
+  'estimate_date',
+  'expiry_date',
+  'customer_id',
+  'exchange_rate',
+  'discount',
+  'discount_val',
+  'sub_total',
+  'total',
+  'tax',
+  'template_name',
+  'items',
+  'estimate_number',
+  'use_custom_number',
+  'discount_type',
+  'currency_id',
+  'reference_number',
+  'notes',
+  'sales_tax_type',
+  'sales_tax_address_type',
+  'taxes',
+  'customFields',
+  'estimateSend',
+  'subject',
+  'body',
+]) {
+  assert.match(
+    estimateCreateFields[1],
+    new RegExp(`['"]${field}['"]`),
+    `estimate creation allowlist must preserve ${field}`,
+  )
+}
+for (const field of [
+  'id',
+  'customer',
+  'fields',
+  'selectedNote',
+  'selectedCurrency',
+]) {
+  assert.doesNotMatch(
+    estimateCreateFields[1],
+    new RegExp(`['"]${field}['"]`),
+    `estimate creation must not send hydrated/UI-only ${field} data`,
+  )
+}
+assert.match(
+  estimateStore,
+  /\.post\(\s*['"]\/api\/v1\/estimates['"],\s*JSON\.stringify\(buildEstimateCreatePayload\(data\)\),\s*\{\s*headers:\s*\{\s*Accept:\s*['"]application\/json['"],\s*['"]Content-Type['"]:\s*['"]application\/json['"]/s,
+  'estimate creation must send an allowlisted root JSON body',
+)
+assert.match(
+  estimateStore,
+  /function buildEstimateCreatePayload\(data\)[\s\S]*removeEmptyTaxPlaceholders\(payload\.taxes\)[\s\S]*removeEmptyTaxPlaceholders\(item\.taxes\)/s,
+  'estimate creation must remove empty tax placeholders before sending the payload',
+)
+
 const expenseCreate = await read(
   'resources/scripts/admin/views/expenses/Create.vue'
 )
