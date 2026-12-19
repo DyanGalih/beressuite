@@ -46,6 +46,8 @@ test.describe('e2e-demo: Narrated Walkthrough', () => {
         'AC5: Customers list & creation view',
         'AC6: Items list & creation view',
         'AC7: Invoices list & creation view',
+        'AC1: Invoice customer selection',
+        'AC2: Estimate customer selection',
         'AC12: Reports overview',
       ],
     })
@@ -98,12 +100,40 @@ test.describe('e2e-demo: Narrated Walkthrough', () => {
     await reattach(page)
     await beat()
 
+    // Scenario S1 (AC1): show the invoice customer picker used by the creation test.
+    await page.goto('/admin/invoices/create')
+    const invoiceCustomerButton = page.getByRole('button', { name: /new customer/i })
+    await showStep(
+      page,
+      invoiceCustomerButton,
+      'Step 5 (AC1): Open invoice customer search; the existing full-name title identifies the result even when visible text is truncated.',
+      true
+    )
+    await invoiceCustomerButton.click()
+    await expect(page.locator('input[placeholder="Search"][icon="search"]')).toBeVisible()
+    await reattach(page)
+    await beat()
+
+    // Scenario S2 (AC2): show the estimate customer picker used by the creation test.
+    await page.goto('/admin/estimates/create')
+    const estimateCustomerButton = page.getByRole('button', { name: /new customer/i })
+    await showStep(
+      page,
+      estimateCustomerButton,
+      'Step 6 (AC2): Open estimate customer search; the selection remains a real UI interaction and uses the existing title-backed result.',
+      true
+    )
+    await estimateCustomerButton.click()
+    await expect(page.locator('input[placeholder="Search"][icon="search"]')).toBeVisible()
+    await reattach(page)
+    await beat()
+
     // Step 5: Reports
     const reportsLink = page.getByRole('link', { name: 'Reports' }).first()
     await showStep(
       page,
       reportsLink,
-      'Step 5 (AC12): Navigate to Reports overview.',
+      'Step 7 (AC12): Navigate to Reports overview.',
       true
     )
     await reportsLink.click()
@@ -116,6 +146,8 @@ test.describe('e2e-demo: Narrated Walkthrough', () => {
       'Verified Customers navigation (AC5)',
       'Verified Items navigation (AC6)',
       'Verified Invoices navigation (AC7)',
+      'Verified Invoice customer selection surface (AC1)',
+      'Verified Estimate customer selection surface (AC2)',
       'Verified Reports navigation (AC12)',
     ])
     await beat()
