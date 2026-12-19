@@ -34,6 +34,10 @@ export const useExpenseStore = (useWindow = false) => {
         Object.assign(this.currentExpense, data)
       },
 
+      updateFormData(storeProp, data) {
+        Object.assign(this[storeProp], data)
+      },
+
       setShowExchangeRate(value) {
         this.showExchangeRate = value
       },

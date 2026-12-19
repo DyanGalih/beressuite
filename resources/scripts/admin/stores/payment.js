@@ -58,6 +58,10 @@ export const usePaymentStore = (useWindow = false) => {
         Object.assign(this.currentPayment, data)
       },
 
+      updateFormData(storeProp, data) {
+        Object.assign(this[storeProp], data)
+      },
+
       setShowExchangeRate(value) {
         this.showExchangeRate = value
       },

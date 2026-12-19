@@ -1558,5 +1558,23 @@ assert.equal(
   true,
   'estimate complete-list callers must preserve the limit=all request contract',
 )
+for (const [file, storeSource] of [
+  [
+    'resources/scripts/admin/stores/payment.js',
+    await read('resources/scripts/admin/stores/payment.js'),
+  ],
+  ['resources/scripts/admin/stores/expense.js', expenseStore],
+]) {
+  assert.match(
+    storeSource,
+    /updateFormData\(storeProp, data\)/,
+    `${file} must expose the shared updateFormData action used by shared form components`,
+  )
+}
+assert.equal(
+  taxTypeStoreForCompatibility.includes('params?.all === true'),
+  true,
+  'tax type complete-list fetches must keep recognizing the legacy all parameter',
+)
 
 console.log('Frontend regression checks passed')

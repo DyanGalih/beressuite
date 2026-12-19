@@ -45,7 +45,7 @@ export const useTaxTypeStore = (useWindow = false) => {
       fetchTaxTypes(params) {
         return new Promise((resolve, reject) => {
           const request =
-            params?.limit === 'all'
+            params?.limit === 'all' || params?.all === true
               ? fetchAllPages(`/api/v1/tax-types`, params)
               : taxTypeService.get(`/api/v1/tax-types`, { params })
 
