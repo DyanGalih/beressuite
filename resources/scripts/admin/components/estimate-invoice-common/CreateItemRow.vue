@@ -379,18 +379,23 @@ const v$ = useVuelidate(
 )
 
 function updateTax(data) {
-  props.store.$patch((state) => {
-    state[props.storeProp].items[props.index]['taxes'][data.index] = data.item
+  props.store.updateItemTax({
+    storeProp: props.storeProp,
+    itemIndex: props.index,
+    taxIndex: data.index,
+    item: data.item,
   })
 
   let lastTax = props.itemData.taxes[props.itemData.taxes.length - 1]
 
   if (lastTax?.tax_type_id !== 0) {
-    props.store.$patch((state) => {
-      state[props.storeProp].items[props.index].taxes.push({
+    props.store.addItemTax({
+      storeProp: props.storeProp,
+      itemIndex: props.index,
+      item: {
         ...TaxStub,
         id: createUuid(),
-      })
+      },
     })
   }
 
@@ -402,30 +407,28 @@ function searchVal(val) {
 }
 
 function onSelectItem(itm) {
-  props.store.$patch((state) => {
-    state[props.storeProp].items[props.index].name = itm.name
-    state[props.storeProp].items[props.index].price = itm.price
-    state[props.storeProp].items[props.index].item_id = itm.id
-    state[props.storeProp].items[props.index].description = itm.description
+  const item = {
+    ...props.itemData,
+    name: itm.name,
+    price: props.store[props.storeProp].exchange_rate
+      ? itm.price / props.store[props.storeProp].exchange_rate
+      : itm.price,
+    item_id: itm.id,
+    description: itm.description,
+    ...(itm.unit ? { unit_name: itm.unit.name } : {}),
+  }
+  props.store.updateItem({ ...item, index: props.index })
 
-    if (itm.unit) {
-      state[props.storeProp].items[props.index].unit_name = itm.unit.name
-    }
-
-    if (props.store[props.storeProp].tax_per_item === 'YES' && itm.taxes) {
-      let index = 0
-
-      itm.taxes.forEach((tax) => {
-        updateTax({ index, item: { ...tax } })
-        index++
+  if (props.store[props.storeProp].tax_per_item === 'YES' && itm.taxes) {
+    itm.taxes.forEach((tax, index) => {
+      props.store.updateItemTax({
+        storeProp: props.storeProp,
+        itemIndex: props.index,
+        taxIndex: index,
+        item: { ...tax },
       })
-    }
-
-    if (state[props.storeProp].exchange_rate) {
-      state[props.storeProp].items[props.index].price /=
-        state[props.storeProp].exchange_rate
-    }
-  })
+    })
+  }
 
   itemStore.fetchItems()
   syncItemToStore()
@@ -476,9 +479,7 @@ function syncItemToStore() {
 }
 
 function updateItemAttribute(attribute, value) {
-  props.store.$patch((state) => {
-    state[props.storeProp].items[props.index][attribute] = value
-  })
+  props.store.updateItem({ index: props.index, [attribute]: value })
 
   syncItemToStore()
 }

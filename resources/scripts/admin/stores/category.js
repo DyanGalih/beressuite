@@ -1,4 +1,4 @@
-import axios from 'axios'
+import categoryService from '@/scripts/services/admin-category'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -25,12 +25,20 @@ export const useCategoryStore = (useWindow = false) => {
     },
 
     actions: {
+      resetStore() {
+        this.$reset()
+      },
+
+      setEditCategory(editCategory) {
+        this.editCategory = editCategory
+      },
+
       fetchCategories(params) {
         return new Promise((resolve, reject) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/categories`, params)
-              : axios.get(`/api/v1/categories`, { params })
+              : categoryService.get(`/api/v1/categories`, { params })
 
           request
             .then((response) => {
@@ -46,7 +54,7 @@ export const useCategoryStore = (useWindow = false) => {
 
       fetchCategory(id) {
         return new Promise((resolve, reject) => {
-          axios
+          categoryService
             .get(`/api/v1/categories/${id}`)
             .then((response) => {
               this.currentCategory = response.data.data
@@ -61,7 +69,7 @@ export const useCategoryStore = (useWindow = false) => {
 
       addCategory(data) {
         return new Promise((resolve, reject) => {
-          axios
+          categoryService
             .post('/api/v1/categories', data)
             .then((response) => {
               this.categories.push(response.data.data)
@@ -81,7 +89,7 @@ export const useCategoryStore = (useWindow = false) => {
 
       updateCategory(data) {
         return new Promise((resolve, reject) => {
-          axios
+          categoryService
             .put(`/api/v1/categories/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -108,7 +116,7 @@ export const useCategoryStore = (useWindow = false) => {
 
       deleteCategory(id) {
         return new Promise((resolve) => {
-          axios
+          categoryService
             .delete(`/api/v1/categories/${id}`)
             .then((response) => {
               let index = this.categories.findIndex(

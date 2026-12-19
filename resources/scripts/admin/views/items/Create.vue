@@ -167,13 +167,13 @@ const taxPerItem = ref(companyStore.selectedCompanySettings.tax_per_item)
 
 let isFetchingInitialData = ref(false)
 
-itemStore.$reset()
+itemStore.resetStore()
 loadData()
 
 const price = computed({
   get: () => itemStore.currentItem.price / 100,
   set: (value) => {
-    itemStore.currentItem.price = Math.round(value * 100)
+    itemStore.updateCurrentItem({ price: Math.round(value * 100) })
   },
 })
 
@@ -189,7 +189,7 @@ const taxes = computed({
       }
     }),
   set: (value) => {
-    itemStore.currentItem.taxes = value
+    itemStore.updateCurrentItem({ taxes: value })
   },
 })
 
@@ -302,7 +302,7 @@ async function submitItem() {
     modalStore.closeModal()
     setTimeout(() => {
       itemStore.resetCurrentItem()
-      modalStore.$reset()
+      modalStore.resetStore()
       v$.value.$reset()
     }, 300)
   }

@@ -75,6 +75,7 @@ import { useDiskStore } from '@/scripts/admin/stores/disk'
 import { useDialogStore } from '@/scripts/stores/dialog'
 import { useModalStore } from '@/scripts/stores/modal'
 import BackupModal from '@/scripts/admin/components/modal-components/BackupModal.vue'
+import { downloadBackup } from '@/scripts/services/admin-backup'
 
 const dialogStore = useDialogStore()
 const backupStore = useBackupStore()
@@ -203,17 +204,11 @@ async function onCreateNewBackup() {
 
 async function onDownloadBckup(backup) {
   isFetchingInitialData.value = true
-  window
-    .axios({
-      method: 'GET',
-      url: '/api/v1/download-backup',
-      responseType: 'blob',
-      params: {
-        disk: filters.selected_disk.driver,
-        file_disk_id: filters.selected_disk.id,
-        path: backup.path,
-      },
-    })
+  downloadBackup({
+    disk: filters.selected_disk.driver,
+    file_disk_id: filters.selected_disk.id,
+    path: backup.path,
+  })
     .then((response) => {
       const url = window.URL.createObjectURL(new Blob([response.data]))
       const link = document.createElement('a')

@@ -1,4 +1,4 @@
-import axios from 'axios'
+import apiTokenService from '@/scripts/services/admin-api-token'
 import { defineStore } from 'pinia'
 import { handleError } from '@/scripts/helpers/error-handling'
 import Ls from '@/scripts/services/ls'
@@ -28,7 +28,7 @@ export const useApiTokenStore = (useWindow = false) => {
         }
 
         return new Promise((resolve, reject) => {
-          axios
+          apiTokenService
             .get('/api/v1/api-tokens')
             .then((response) => {
               if (
@@ -51,7 +51,7 @@ export const useApiTokenStore = (useWindow = false) => {
 
       createApiToken(data) {
         return new Promise((resolve, reject) => {
-          axios
+          apiTokenService
             .post('/api/v1/api-tokens', data)
             .then((response) => {
               resolve(response)
@@ -65,7 +65,7 @@ export const useApiTokenStore = (useWindow = false) => {
 
       rotateApiToken(id) {
         return new Promise((resolve, reject) => {
-          axios
+          apiTokenService
             .post(`/api/v1/api-tokens/${id}/rotate`)
             .then((response) => {
               resolve(response)
@@ -79,7 +79,7 @@ export const useApiTokenStore = (useWindow = false) => {
 
       revokeApiToken(id) {
         return new Promise((resolve, reject) => {
-          axios
+          apiTokenService
             .delete(`/api/v1/api-tokens/${id}`)
             .then((response) => {
               this.apiTokens = this.apiTokens.filter((token) => token.id !== id)

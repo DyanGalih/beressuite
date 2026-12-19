@@ -279,7 +279,7 @@ const isRequiredField = computed({
   get: () => customFieldStore.currentCustomField.is_required === 1,
   set: (value) => {
     const intVal = value ? 1 : 0
-    customFieldStore.currentCustomField.is_required = intVal
+    customFieldStore.updateCurrentCustomField({ is_required: intVal })
   },
 })
 
@@ -320,9 +320,10 @@ function setData() {
       (type) => type.value == customFieldStore.currentCustomField.type
     )
   } else {
-    customFieldStore.currentCustomField.model_type = modelTypes[0]
-
-    customFieldStore.currentCustomField.type = dataTypes[0].value
+    customFieldStore.updateCurrentCustomField({
+      model_type: modelTypes[0],
+      type: dataTypes[0].value,
+    })
     selectedType.value = dataTypes[0]
   }
 }
@@ -377,10 +378,12 @@ async function submitCustomFieldData() {
 }
 
 function addNewOption(option) {
-  customFieldStore.currentCustomField.options = [
-    { name: option },
-    ...customFieldStore.currentCustomField.options,
-  ]
+  customFieldStore.updateCurrentCustomField({
+    options: [
+      { name: option },
+      ...customFieldStore.currentCustomField.options,
+    ],
+  })
 }
 
 function removeOption(index) {
@@ -391,25 +394,29 @@ function removeOption(index) {
   const option = customFieldStore.currentCustomField.options[index]
 
   if (option.name === customFieldStore.currentCustomField.default_answer) {
-    customFieldStore.currentCustomField.default_answer = null
+    customFieldStore.updateCurrentCustomField({ default_answer: null })
   }
 
-  customFieldStore.currentCustomField.options.splice(index, 1)
+  customFieldStore.updateCurrentCustomField({
+    options: customFieldStore.currentCustomField.options.filter(
+      (_, optionIndex) => optionIndex !== index,
+    ),
+  })
 }
 
 function onChangeReset() {
-  customFieldStore.$patch((state) => {
-    state.currentCustomField.default_answer = null
-    state.currentCustomField.is_required = false
-    state.currentCustomField.placeholder = null
-    state.currentCustomField.options = []
+  customFieldStore.updateCurrentCustomField({
+    default_answer: null,
+    is_required: false,
+    placeholder: null,
+    options: [],
   })
 
   v$.value.$reset()
 }
 
 function onSelectedTypeChange(data) {
-  customFieldStore.currentCustomField.type = data.value
+  customFieldStore.updateCurrentCustomField({ type: data.value })
 }
 
 function closeCustomFieldModal() {

@@ -218,8 +218,10 @@ function openTaxModal() {
 }
 
 function removeTax(index) {
-  props.store.$patch((state) => {
-    state[props.storeProp].items[props.itemIndex].taxes.splice(index, 1)
+  props.store.removeItemTax({
+    storeProp: props.storeProp,
+    itemIndex: props.itemIndex,
+    taxIndex: index,
   })
 }
 </script>

@@ -1,4 +1,4 @@
-import axios from 'axios'
+import noteService from '@/scripts/services/admin-note'
 import { defineStore } from 'pinia'
 import { handleError } from '@/scripts/helpers/error-handling'
 
@@ -23,6 +23,10 @@ export const useNotesStore = (useWindow = false) => {
     },
 
     actions: {
+      updateCurrentNote(data) {
+        Object.assign(this.currentNote, data)
+      },
+
       resetCurrentNote() {
         this.currentNote = {
           type: '',
@@ -33,7 +37,7 @@ export const useNotesStore = (useWindow = false) => {
 
       fetchNotes(params) {
         return new Promise((resolve, reject) => {
-          axios
+          noteService
             .get(`/api/v1/notes`, { params })
             .then((response) => {
               this.notes = response.data.data
@@ -48,7 +52,7 @@ export const useNotesStore = (useWindow = false) => {
 
       fetchNote(id) {
         return new Promise((resolve, reject) => {
-          axios
+          noteService
             .get(`/api/v1/notes/${id}`)
             .then((response) => {
               this.currentNote = response.data.data
@@ -63,7 +67,7 @@ export const useNotesStore = (useWindow = false) => {
 
       addNote(data) {
         return new Promise((resolve, reject) => {
-          axios
+          noteService
             .post('/api/v1/notes', data)
             .then((response) => {
               this.notes.push(response.data)
@@ -78,7 +82,7 @@ export const useNotesStore = (useWindow = false) => {
 
       updateNote(data) {
         return new Promise((resolve, reject) => {
-          axios
+          noteService
             .put(`/api/v1/notes/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -98,7 +102,7 @@ export const useNotesStore = (useWindow = false) => {
 
       deleteNote(id) {
         return new Promise((resolve, reject) => {
-          axios
+          noteService
             .delete(`/api/v1/notes/${id}`)
             .then((response) => {
               let index = this.notes.findIndex((note) => note.id === id)

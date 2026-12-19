@@ -185,8 +185,7 @@ export default {
     const selected_driver = computed({
       get: () => diskStore.selected_driver,
       set: (value) => {
-        diskStore.selected_driver = value
-        diskStore.s3DiskConfigData.selected_driver = value
+        diskStore.setSelectedDriver(value, 's3DiskConfigData')
       },
     })
 
@@ -224,15 +223,7 @@ export default {
     )
 
     onBeforeUnmount(() => {
-      diskStore.s3DiskConfigData = {
-        name: null,
-        selected_driver: 's3',
-        key: null,
-        secret: null,
-        region: null,
-        bucket: null,
-        root: null,
-      }
+      diskStore.resetS3DiskConfig()
     })
 
     loadData()
@@ -244,7 +235,7 @@ export default {
       })
 
       if (props.isEdit) {
-        Object.assign(diskStore.s3DiskConfigData, modalStore.data)
+        diskStore.updateS3DiskConfig(modalStore.data)
         set_as_default.value = modalStore.data.set_as_default
 
         if (set_as_default.value) {
@@ -252,7 +243,7 @@ export default {
         }
       } else {
         let diskData = await diskStore.fetchDiskEnv(data)
-        Object.assign(diskStore.s3DiskConfigData, diskData.data)
+        diskStore.updateS3DiskConfig(diskData.data)
       }
       selected_disk.value = props.disks.find((v) => v.value == 's3')
       isLoading.value = false

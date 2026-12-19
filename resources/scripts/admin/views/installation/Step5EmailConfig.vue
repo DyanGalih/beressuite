@@ -41,12 +41,12 @@ export default {
 
     const mailDriverStore = useMailDriverStore()
 
-    mailDriverStore.mail_driver = 'mail'
+    mailDriverStore.setMailDriver('mail')
 
     loadData()
 
     function changeDriver(value) {
-      mailDriverStore.mail_driver = value
+      mailDriverStore.setMailDriver(value)
     }
 
     async function loadData() {

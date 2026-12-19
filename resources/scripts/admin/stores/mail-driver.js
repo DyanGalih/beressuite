@@ -1,4 +1,4 @@
-import axios from 'axios'
+import mailDriverService from '@/scripts/services/admin-mail-driver'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -54,9 +54,20 @@ export const useMailDriverStore = (useWindow = false) => {
     }),
 
     actions: {
+      setMailDriver(mailDriver) {
+        this.mail_driver = mailDriver
+        if (this.mailConfigData) {
+          this.mailConfigData.mail_driver = mailDriver
+        }
+      },
+
+      updateBasicMailConfig(data) {
+        Object.assign(this.basicMailConfig, data)
+      },
+
       fetchMailDrivers() {
         return new Promise((resolve, reject) => {
-          axios
+          mailDriverService
             .get('/api/v1/mail/drivers')
             .then((response) => {
               if (response.data) {
@@ -73,7 +84,7 @@ export const useMailDriverStore = (useWindow = false) => {
 
       fetchMailConfig() {
         return new Promise((resolve, reject) => {
-          axios
+          mailDriverService
             .get('/api/v1/mail/config')
             .then((response) => {
               if (response.data) {
@@ -91,7 +102,7 @@ export const useMailDriverStore = (useWindow = false) => {
 
       updateMailConfig(data) {
         return new Promise((resolve, reject) => {
-          axios
+          mailDriverService
             .post('/api/v1/mail/config', data)
             .then((response) => {
               const notificationStore = useNotificationStore()
@@ -117,7 +128,7 @@ export const useMailDriverStore = (useWindow = false) => {
 
       sendTestMail(data) {
         return new Promise((resolve, reject) => {
-          axios
+          mailDriverService
             .post('/api/v1/mail/test', data)
             .then((response) => {
               const notificationStore = useNotificationStore()

@@ -184,10 +184,7 @@ async function removeInvoice(id) {
             router.push('/admin/invoices')
             props.table && props.table.refresh()
 
-            invoiceStore.$patch((state) => {
-              state.selectedInvoices = []
-              state.selectAllField = false
-            })
+            invoiceStore.clearSelectedInvoices()
           }
         })
       }

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import axios from 'axios'
+import recurringInvoiceService from '@/scripts/services/admin-recurring-invoice'
 import recurringInvoiceStub from '@/scripts/admin/stub/recurring-invoice'
 import recurringInvoiceItemStub from '@/scripts/admin/stub/recurring-invoice-item'
 import TaxStub from '../stub/tax'
@@ -104,6 +104,53 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
     },
 
     actions: {
+      clearSelectedRecurringInvoices() {
+        this.selectedRecurringInvoices = []
+        this.selectAllField = false
+      },
+
+      updateNewRecurringInvoice(data) {
+        Object.assign(this.newRecurringInvoice, data)
+      },
+
+      updateFormData(storeProp, data) {
+        Object.assign(this[storeProp], data)
+      },
+
+      setShowExchangeRate(value) {
+        this.showExchangeRate = value
+      },
+
+      updateItemTax({ storeProp, itemIndex, taxIndex, item }) {
+        this[storeProp].items[itemIndex].taxes[taxIndex] = item
+      },
+
+      addItemTax({ storeProp, itemIndex, item }) {
+        this[storeProp].items[itemIndex].taxes.push(item)
+      },
+
+      removeItemTax({ storeProp, itemIndex, taxIndex }) {
+        this[storeProp].items[itemIndex].taxes.splice(taxIndex, 1)
+      },
+
+      addDocumentTax(storeProp, tax) {
+        this[storeProp].taxes.push(tax)
+      },
+
+      updateDocumentTax(storeProp, id, tax) {
+        const currentTax = this[storeProp].taxes.find((item) => item.id === id)
+        if (currentTax) {
+          Object.assign(currentTax, tax)
+        }
+      },
+
+      removeDocumentTax(storeProp, id) {
+        const index = this[storeProp].taxes.findIndex((item) => item.id === id)
+        if (index !== -1) {
+          this[storeProp].taxes.splice(index, 1)
+        }
+      },
+
       resetCurrentRecurringInvoice() {
         this.newRecurringInvoice = {
           ...recurringInvoiceStub(),
@@ -120,7 +167,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       addRecurringInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .post('/api/v1/recurring-invoices', data)
             .then((response) => {
               this.recurringInvoices = [
@@ -145,7 +192,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
       fetchRecurringInvoice(id) {
         return new Promise((resolve, reject) => {
           this.isFetchingViewData = true
-          axios
+          recurringInvoiceService
             .get(`/api/v1/recurring-invoices/${id}`)
             .then((response) => {
               Object.assign(this.newRecurringInvoice, response.data.data)
@@ -165,7 +212,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       updateRecurringInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .put(`/api/v1/recurring-invoices/${data.id}`, data)
             .then((response) => {
               resolve(response)
@@ -192,7 +239,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       selectCustomer(id) {
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .get(`/api/v1/customers/${id}`)
             .then((response) => {
               this.newRecurringInvoice.customer = response.data.data
@@ -208,7 +255,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       searchRecurringInvoice(data) {
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .get(`/api/v1/recurring-invoices?${data}`)
             .then((response) => {
               resolve(response)
@@ -222,7 +269,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       fetchRecurringInvoices(params) {
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .get(`/api/v1/recurring-invoices`, { params })
             .then((response) => {
               this.recurringInvoices = response.data.data
@@ -243,7 +290,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
           ? id.map((item) => (typeof item === 'object' ? item.id : item))
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .post(`/api/v1/recurring-invoices/delete`, { ids })
             .then((response) => {
               this.recurringInvoices = this.recurringInvoices.filter(
@@ -268,7 +315,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
               typeof invoice === 'object' ? invoice.id : invoice,
             )
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .post(`/api/v1/recurring-invoices/delete`, {
               ids: selectedIds,
             })
@@ -333,6 +380,10 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       updateItem(data) {
         Object.assign(this.newRecurringInvoice.items[data.index], { ...data })
+      },
+
+      updateItems(storeProp, items) {
+        this[storeProp].items = items
       },
 
       async fetchRecurringInvoiceInitialSettings(isEdit, context = null) {
@@ -428,7 +479,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
             }
           }
           salesTax.id = found.tax_type_id
-          taxTypeStore.taxTypes.push(salesTax)
+          taxTypeStore.addTaxType(salesTax)
         }
       },
 
@@ -454,7 +505,7 @@ export const useRecurringInvoiceStore = (useWindow = false) => {
 
       fetchRecurringInvoiceFrequencyDate(params) {
         return new Promise((resolve, reject) => {
-          axios
+          recurringInvoiceService
             .get('/api/v1/recurring-invoice-frequency', { params })
             .then((response) => {
               this.newRecurringInvoice.next_invoice_at =

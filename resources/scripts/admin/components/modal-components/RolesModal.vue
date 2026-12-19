@@ -231,7 +231,7 @@ function onUpdateAbility(currentAbility) {
           )
 
           if (!found) {
-            roleStore.currentRole.abilities.push(_a)
+            roleStore.addRoleAbility(_a)
           }
         }
       })
@@ -252,11 +252,11 @@ function setSelectAll(checked) {
       if (dependList.includes(_a.ability)) {
         checked ? (_a.disabled = true) : (_a.disabled = false)
       }
-      roleStore.currentRole.abilities.push(_a)
+       roleStore.addRoleAbility(_a)
     })
   })
 
-  if (!checked) roleStore.currentRole.abilities = []
+  if (!checked) roleStore.setRoleAbilities([])
 }
 
 function enableAbilities(ability) {
@@ -280,11 +280,11 @@ function closeRolesModal() {
   modalStore.closeModal()
 
   setTimeout(() => {
-    roleStore.currentRole = {
+    roleStore.setCurrentRole({
       id: null,
       name: '',
       abilities: [],
-    }
+    })
 
     // Enable all disabled ability
     Object.keys(roleStore.abilitiesList).forEach((group) => {

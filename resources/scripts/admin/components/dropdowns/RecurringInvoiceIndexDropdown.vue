@@ -110,10 +110,7 @@ async function removeMultipleRecurringInvoices(id = null) {
           .then((res) => {
             if (res.data.success) {
               props.table && props.table.refresh()
-              recurringInvoiceStore.$patch((state) => {
-                state.selectedRecurringInvoices = []
-                state.selectAllField = false
-              })
+              recurringInvoiceStore.clearSelectedRecurringInvoices()
               notificationStore.showNotification({
                 type: 'success',
                 message: t('recurring_invoices.deleted_message', 2),

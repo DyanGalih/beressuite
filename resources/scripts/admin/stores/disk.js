@@ -1,4 +1,4 @@
-import axios from 'axios'
+import diskService from '@/scripts/services/admin-disk'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -58,9 +58,80 @@ export const useDiskStore = (useWindow = false) => {
     },
 
     actions: {
+      setSelectedDriver(value, configKey = null) {
+        this.selected_driver = value
+        if (configKey && this[configKey]) {
+          this[configKey].selected_driver = value
+        }
+      },
+
+      setDiskConfigData(data) {
+        Object.assign(this.diskConfigData, data)
+      },
+
+      updateS3DiskConfig(data) {
+        Object.assign(this.s3DiskConfigData, data)
+      },
+
+      resetS3DiskConfig() {
+        this.s3DiskConfigData = {
+          name: null,
+          selected_driver: 's3',
+          key: null,
+          secret: null,
+          region: null,
+          bucket: null,
+          root: null,
+        }
+      },
+
+      updateDropboxDiskConfig(data) {
+        Object.assign(this.dropBoxDiskConfig, data)
+      },
+
+      resetDropboxDiskConfig() {
+        this.dropBoxDiskConfig = {
+          name: null,
+          selected_driver: 'dropbox',
+          token: null,
+          key: null,
+          secret: null,
+          app: null,
+        }
+      },
+
+      updateDoSpacesDiskConfig(data) {
+        Object.assign(this.doSpaceDiskConfig, data)
+      },
+
+      resetDoSpacesDiskConfig() {
+        this.doSpaceDiskConfig = {
+          name: null,
+          selected_driver: 'doSpaces',
+          key: null,
+          secret: null,
+          region: null,
+          bucket: null,
+          endpoint: null,
+          root: null,
+        }
+      },
+
+      updateLocalDiskConfig(data) {
+        Object.assign(this.localDiskConfig, data)
+      },
+
+      resetLocalDiskConfig() {
+        this.localDiskConfig = {
+          name: null,
+          selected_driver: 'local',
+          root: null,
+        }
+      },
+
       fetchDiskEnv(data) {
         return new Promise((resolve, reject) => {
-          axios
+          diskService
             .get(`/api/v1/disks/${data.disk}`)
             .then((response) => {
               resolve(response)
@@ -77,7 +148,7 @@ export const useDiskStore = (useWindow = false) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/disks`, params)
-              : axios.get(`/api/v1/disks`, { params })
+              : diskService.get(`/api/v1/disks`, { params })
 
           request
             .then((response) => {
@@ -93,7 +164,7 @@ export const useDiskStore = (useWindow = false) => {
 
       fetchDiskDrivers() {
         return new Promise((resolve, reject) => {
-          axios
+          diskService
             .get(`/api/v1/disk/drivers`)
             .then((response) => {
               this.diskConfigData = response.data
@@ -109,7 +180,7 @@ export const useDiskStore = (useWindow = false) => {
 
       deleteFileDisk(id) {
         return new Promise((resolve, reject) => {
-          axios
+          diskService
             .delete(`/api/v1/disks/${id}`)
             .then((response) => {
               if (response.data.success) {
@@ -134,7 +205,7 @@ export const useDiskStore = (useWindow = false) => {
 
       updateDisk(data) {
         return new Promise((resolve, reject) => {
-          axios
+          diskService
             .put(`/api/v1/disks/${data.id}`, data)
             .then((response) => {
               if (response.data) {
@@ -159,7 +230,7 @@ export const useDiskStore = (useWindow = false) => {
 
       createDisk(data) {
         return new Promise((resolve, reject) => {
-          axios
+          diskService
             .post(`/api/v1/disks`, data)
             .then((response) => {
               if (response.data) {

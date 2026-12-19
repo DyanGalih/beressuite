@@ -244,9 +244,11 @@ watch(
       !draftStore.isRestoring
     ) {
       if (newValue && newValue.value !== 'CUSTOM') {
-        recurringInvoiceStore.newRecurringInvoice.frequency = newValue.value
+        recurringInvoiceStore.updateNewRecurringInvoice({
+          frequency: newValue.value,
+        })
       } else {
-        recurringInvoiceStore.newRecurringInvoice.frequency = null
+        recurringInvoiceStore.updateNewRecurringInvoice({ frequency: null })
       }
     }
   }

@@ -1,4 +1,4 @@
-import axios from 'axios'
+import * as expenseService from '@/scripts/services/admin-expense'
 import { defineStore } from 'pinia'
 import { handleError } from '@/scripts/helpers/error-handling'
 import { useNotificationStore } from '@/scripts/stores/notification'
@@ -30,6 +30,14 @@ export const useExpenseStore = (useWindow = false) => {
     },
 
     actions: {
+      updateCurrentExpense(data) {
+        Object.assign(this.currentExpense, data)
+      },
+
+      setShowExchangeRate(value) {
+        this.showExchangeRate = value
+      },
+
       resetCurrentExpenseData() {
         const image = this.currentExpense.receiptFiles?.[0]?.image
         if (image?.startsWith('blob:')) {
@@ -43,8 +51,8 @@ export const useExpenseStore = (useWindow = false) => {
 
       fetchExpenses(params) {
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/expenses`, { params })
+          expenseService
+            .fetchExpenses(params)
             .then((response) => {
               this.expenses = response.data.data
               this.totalExpenses = response.data.meta.expense_total_count
@@ -62,8 +70,8 @@ export const useExpenseStore = (useWindow = false) => {
         this.latestReceiptRequestId = requestId
 
         return new Promise((resolve, reject) => {
-          axios
-            .get(`/api/v1/expenses/${id}`)
+          expenseService
+            .fetchExpense(id)
             .then(async (response) => {
               if (requestId !== this.latestReceiptRequestId) {
                 resolve(response)
@@ -94,10 +102,10 @@ export const useExpenseStore = (useWindow = false) => {
                       this.currentExpense.attachment_receipt === receiptAtRequest &&
                       this.currentExpense.receiptFiles?.[0]?.image === previewAtRequest
                     try {
-                      const receiptResponse = await axios.get(
-                        `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}`,
-                        { responseType: 'blob' }
-                      )
+                      const receiptResponse =
+                        await expenseService.fetchExpenseReceipt(
+                          `/reports/expenses/${id}/receipt?${response.data.data.attachment_receipt_meta.uuid}`,
+                        )
                       if (
                         requestId !== this.latestReceiptRequestId ||
                         !receiptUnchanged()
@@ -154,8 +162,8 @@ export const useExpenseStore = (useWindow = false) => {
         const formData = utils.toFormData(data)
 
         return new Promise((resolve, reject) => {
-          axios
-            .post('/api/v1/expenses', formData)
+          expenseService
+            .createExpense(formData)
             .then((response) => {
               this.expenses.push(response.data)
 
@@ -183,8 +191,8 @@ export const useExpenseStore = (useWindow = false) => {
         formData.append('_method', 'PUT')
         formData.append('is_attachment_receipt_removed', isAttachmentReceiptRemoved)
 
-        return axios
-          .post(`/api/v1/expenses/${id}`, formData)
+        return expenseService
+          .updateExpense(id, formData)
           .then((response) => {
             const updatedExpense = response.data.data || response.data
             const pos = this.expenses.findIndex(
@@ -239,8 +247,8 @@ export const useExpenseStore = (useWindow = false) => {
           : id?.ids ?? [typeof id === 'object' ? id.id : id]
 
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/expenses/delete`, { ids })
+          expenseService
+            .deleteExpenses(ids)
             .then((response) => {
               this.expenses = this.expenses.filter(
                 (expense) => !ids.includes(expense.id)
@@ -266,8 +274,8 @@ export const useExpenseStore = (useWindow = false) => {
         )
 
         return new Promise((resolve, reject) => {
-          axios
-            .post(`/api/v1/expenses/delete`, { ids })
+          expenseService
+            .deleteExpenses(ids)
             .then((response) => {
               this.expenses = this.expenses.filter(
                 (expense) => !ids.includes(expense.id)
@@ -289,7 +297,7 @@ export const useExpenseStore = (useWindow = false) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/payment-methods`, params)
-              : axios.get(`/api/v1/payment-methods`, { params })
+              : expenseService.fetchPaymentModes(params)
 
           request
             .then((response) => {

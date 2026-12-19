@@ -101,15 +101,15 @@ export default {
       isLoading.value = true
       let res = await diskStore.fetchDiskDrivers()
       if (isEdit.value) {
-        diskStore.selected_driver = modalStore.data.driver
+        diskStore.setSelectedDriver(modalStore.data.driver)
       } else {
-        diskStore.selected_driver = res.data.drivers[0].value
+        diskStore.setSelectedDriver(res.data.drivers[0].value)
       }
       isLoading.value = false
     }
 
     async function createNewDisk(data) {
-      Object.assign(diskStore.diskConfigData, data)
+      diskStore.setDiskConfigData(data)
       isLoading.value = true
 
       let formData = {
@@ -130,8 +130,8 @@ export default {
     }
 
     function diskChange(value) {
-      diskStore.selected_driver = value
-      diskStore.diskConfigData.selected_driver = value
+      diskStore.setSelectedDriver(value)
+      diskStore.setDiskConfigData({ selected_driver: value })
     }
 
     return {

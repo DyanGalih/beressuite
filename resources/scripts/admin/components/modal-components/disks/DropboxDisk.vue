@@ -183,8 +183,7 @@ export default {
     const selected_driver = computed({
       get: () => diskStore.selected_driver,
       set: (value) => {
-        diskStore.selected_driver = value
-        diskStore.dropBoxDiskConfig.selected_driver = value
+        diskStore.setSelectedDriver(value, 'dropBoxDiskConfig')
       },
     })
 
@@ -222,14 +221,7 @@ export default {
     )
 
     onBeforeUnmount(() => {
-      diskStore.dropBoxDiskConfig = {
-        name: null,
-        selected_driver: 'dropbox',
-        token: null,
-        key: null,
-        secret: null,
-        app: null,
-      }
+      diskStore.resetDropboxDiskConfig()
     })
 
     loadData()
@@ -241,7 +233,7 @@ export default {
       })
 
       if (props.isEdit) {
-        Object.assign(diskStore.dropBoxDiskConfig, modalStore.data)
+        diskStore.updateDropboxDiskConfig(modalStore.data)
         set_as_default.value = modalStore.data.set_as_default
 
         if (set_as_default.value) {
@@ -249,7 +241,7 @@ export default {
         }
       } else {
         let diskData = await diskStore.fetchDiskEnv(data)
-        Object.assign(diskStore.dropBoxDiskConfig, diskData.data)
+        diskStore.updateDropboxDiskConfig(diskData.data)
       }
       selected_disk.value = props.disks.find((v) => v.value == 'dropbox')
       isLoading.value = false

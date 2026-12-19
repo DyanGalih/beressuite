@@ -402,10 +402,7 @@ function setStatusFilter(val) {
 }
 
 function setFilters() {
-  estimateStore.$patch((state) => {
-    state.selectedEstimates = []
-    state.selectAllField = false
-  })
+  estimateStore.clearSelectedEstimates()
 
   refreshTable()
 }
@@ -444,10 +441,7 @@ async function removeMultipleEstimates() {
         estimateStore.deleteMultipleEstimates().then((res) => {
           refreshTable()
           if (res.data) {
-            estimateStore.$patch((state) => {
-              state.selectedEstimates = []
-              state.selectAllField = false
-            })
+            estimateStore.clearSelectedEstimates()
           }
         })
       }

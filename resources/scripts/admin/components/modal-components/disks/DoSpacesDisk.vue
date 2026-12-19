@@ -204,8 +204,7 @@ export default {
     const selected_driver = computed({
       get: () => diskStore.selected_driver,
       set: (value) => {
-        diskStore.selected_driver = value
-        diskStore.doSpaceDiskConfig.selected_driver = value
+        diskStore.setSelectedDriver(value, 'doSpaceDiskConfig')
       },
     })
 
@@ -248,16 +247,7 @@ export default {
     )
 
     onBeforeUnmount(() => {
-      diskStore.doSpaceDiskConfig = {
-        name: null,
-        selected_driver: 'doSpaces',
-        key: null,
-        secret: null,
-        region: null,
-        bucket: null,
-        endpoint: null,
-        root: null,
-      }
+      diskStore.resetDoSpacesDiskConfig()
     })
 
     loadData()
@@ -273,7 +263,7 @@ export default {
           typeof modalStore.data.credentials === 'string'
             ? JSON.parse(modalStore.data.credentials)
             : modalStore.data.credentials
-        Object.assign(diskStore.doSpaceDiskConfig, credentials)
+        diskStore.updateDoSpacesDiskConfig(credentials)
         set_as_default.value = modalStore.data.set_as_default
 
         if (set_as_default.value) {
@@ -281,7 +271,7 @@ export default {
         }
       } else {
         let diskData = await diskStore.fetchDiskEnv(data)
-        Object.assign(diskStore.doSpaceDiskConfig, diskData.data)
+        diskStore.updateDoSpacesDiskConfig(diskData.data)
       }
       selected_disk.value = props.disks.find((v) => v.value == 'doSpaces')
       isLoading.value = false

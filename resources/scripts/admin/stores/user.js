@@ -1,4 +1,4 @@
-import axios from 'axios'
+import userService from '@/scripts/services/admin-user'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import { handleError } from '@/scripts/helpers/error-handling'
@@ -28,9 +28,21 @@ export const useUserStore = (useWindow = false) => {
     },
 
     actions: {
+      setCurrentUser(currentUser) {
+        this.currentUser = currentUser
+      },
+
+      setCurrentUserSettings(currentUserSettings) {
+        this.currentUserSettings = currentUserSettings
+      },
+
+      setCurrentAbilities(currentAbilities) {
+        this.currentAbilities = currentAbilities
+      },
+
       updateCurrentUser(data) {
         return new Promise((resolve, reject) => {
-          axios
+          userService
             .put('/api/v1/me', data)
             .then((response) => {
               this.currentUser = response.data.data
@@ -51,7 +63,7 @@ export const useUserStore = (useWindow = false) => {
 
       fetchCurrentUser(params) {
         return new Promise((resolve, reject) => {
-          axios
+          userService
             .get(`/api/v1/me`, params)
             .then((response) => {
               this.currentUser = response.data.data
@@ -67,7 +79,7 @@ export const useUserStore = (useWindow = false) => {
 
       uploadAvatar(data) {
         return new Promise((resolve, reject) => {
-          axios
+          userService
             .post('/api/v1/me/upload-avatar', data)
             .then((response) => {
               this.currentUser.avatar = response.data.data.avatar
@@ -82,7 +94,7 @@ export const useUserStore = (useWindow = false) => {
 
       fetchUserSettings(settings) {
         return new Promise((resolve, reject) => {
-          axios
+          userService
             .get('/api/v1/me/settings', {
               params: {
                 settings,
@@ -100,7 +112,7 @@ export const useUserStore = (useWindow = false) => {
 
       updateUserSettings(data) {
         return new Promise((resolve, reject) => {
-          axios
+          userService
             .put('/api/v1/me/settings', data)
             .then((response) => {
               if (data.settings.language) {

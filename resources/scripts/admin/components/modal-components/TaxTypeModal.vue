@@ -220,9 +220,7 @@ function SelectTax(taxData) {
     tax_type_id: taxData.id,
     amount,
   }
-  estimateStore.$patch((state) => {
-    state.newEstimate.taxes.push({ ...data })
-  })
+  estimateStore.addDocumentTax('newEstimate', { ...data })
 }
 
 function selectItemTax(taxData) {

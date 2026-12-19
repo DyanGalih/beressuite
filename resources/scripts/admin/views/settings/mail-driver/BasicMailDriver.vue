@@ -136,9 +136,7 @@ const v$ = useVuelidate(
 onMounted(() => {
   for (const key in mailDriverStore.basicMailConfig) {
     if (props.configData.hasOwnProperty(key)) {
-      mailDriverStore.$patch((state) => {
-        state.basicMailConfig[key] = props.configData[key]
-      })
+      mailDriverStore.updateBasicMailConfig({ [key]: props.configData[key] })
     }
   }
 })

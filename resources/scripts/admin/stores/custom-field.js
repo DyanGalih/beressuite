@@ -1,4 +1,4 @@
-import axios from 'axios'
+import customFieldService from '@/scripts/services/admin-custom-field'
 import { defineStore } from 'pinia'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import customFieldStub from '@/scripts/admin/stub/custom-field'
@@ -39,12 +39,16 @@ export const useCustomFieldStore = (useWindow = false) => {
         }
       },
 
+      updateCurrentCustomField(data) {
+        Object.assign(this.currentCustomField, data)
+      },
+
       fetchCustomFields(params) {
         return new Promise((resolve, reject) => {
           const request =
             params?.all === true
               ? fetchAllPages(`/api/v1/custom-fields`, params)
-              : axios.get(`/api/v1/custom-fields`, { params })
+              : customFieldService.get(`/api/v1/custom-fields`, { params })
 
           request
             .then((response) => {
@@ -67,7 +71,7 @@ export const useCustomFieldStore = (useWindow = false) => {
 
           this.isRequestOngoing = true
 
-          axios
+          customFieldService
             .get(`/api/v1/custom-fields`, { params })
             .then((response) => {
               this.customFields = response.data.data
@@ -84,7 +88,7 @@ export const useCustomFieldStore = (useWindow = false) => {
 
       fetchCustomField(id) {
         return new Promise((resolve, reject) => {
-          axios
+          customFieldService
             .get(`/api/v1/custom-fields/${id}`)
             .then((response) => {
               this.currentCustomField = response.data.data
@@ -111,7 +115,7 @@ export const useCustomFieldStore = (useWindow = false) => {
       addCustomField(params) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          customFieldService
             .post(`/api/v1/custom-fields`, params)
             .then((response) => {
               let data = {
@@ -143,7 +147,7 @@ export const useCustomFieldStore = (useWindow = false) => {
         const notificationStore = useNotificationStore()
 
         return new Promise((resolve, reject) => {
-          axios
+          customFieldService
             .put(`/api/v1/custom-fields/${params.id}`, params)
             .then((response) => {
               let data = {
@@ -178,7 +182,7 @@ export const useCustomFieldStore = (useWindow = false) => {
       deleteCustomFields(id) {
         const notificationStore = useNotificationStore()
         return new Promise((resolve, reject) => {
-          axios
+          customFieldService
             .delete(`/api/v1/custom-fields/${id}`)
             .then((response) => {
               let index = this.customFields.findIndex(

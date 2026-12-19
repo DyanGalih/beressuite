@@ -158,7 +158,7 @@ const modalActive = computed(
 const price = computed({
   get: () => itemStore.currentItem.price / 100,
   set: (value) => {
-    itemStore.currentItem.price = Math.round(value * 100)
+    itemStore.updateCurrentItem({ price: Math.round(value * 100) })
   },
 })
 
@@ -174,9 +174,7 @@ const taxes = computed({
       }
     }),
   set: (value) => {
-    itemStore.$patch((state) => {
-      state.currentItem.taxes = value
-    })
+    itemStore.updateCurrentItem({ taxes: value })
   },
 })
 
@@ -258,7 +256,7 @@ function closeItemModal() {
   modalStore.closeModal()
   setTimeout(() => {
     itemStore.resetCurrentItem()
-    modalStore.$reset()
+    modalStore.resetStore()
     v$.value.$reset()
   }, 300)
 }

@@ -49,8 +49,7 @@ const { t } = useI18n()
 
 loadData()
 function changeDriver(value) {
-  mailDriverStore.mail_driver = value
-  mailDriverStore.mailConfigData.mail_driver = value
+  mailDriverStore.setMailDriver(value)
 }
 
 async function loadData() {
