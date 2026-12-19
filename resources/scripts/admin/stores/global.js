@@ -55,7 +55,7 @@ export const useGlobalStore = (useWindow = false) => {
             .then((response) => {
               const companyStore = useCompanyStore()
               const userStore = useUserStore()
-              const moduleStore = useModuleStore()
+              const moduleStore = useModuleStore()()
 
               this.mainMenu = response.data.main_menu
               this.settingMenu = response.data.setting_menu

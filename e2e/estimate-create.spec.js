@@ -30,7 +30,7 @@ test.describe('estimate creation', () => {
   }) => {
     const headers = await apiHeaders(page)
     const customerResponse = await page.request.get(
-      '/api/v1/customers?limit=1',
+      '/api/v1/customers?limit=100',
       { headers }
     )
     const itemResponse = await page.request.get('/api/v1/items?limit=1', {
@@ -40,7 +40,9 @@ test.describe('estimate creation', () => {
     expect(customerResponse.ok()).toBeTruthy()
     expect(itemResponse.ok()).toBeTruthy()
 
-    const customer = (await customerResponse.json()).data[0]
+    const customer = (await customerResponse.json()).data.find(
+      (candidate) => candidate.currency_id
+    )
     const item = (await itemResponse.json()).data[0]
 
     expect(customer).toBeTruthy()
@@ -52,19 +54,37 @@ test.describe('estimate creation', () => {
     await page.addInitScript((id) => {
       window.localStorage.setItem('selectedCompany', id)
     }, companyId)
+    const bootstrapResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/v1/bootstrap') && response.ok()
+    )
     await page.goto('/admin/estimates/create')
+    await bootstrapResponse
     await page.getByRole('button', { name: /new customer/i }).click()
     await page
       .locator('input[placeholder="Search"][icon="search"]')
       .fill(customer.name)
-    await expect(page.getByText(customer.name, { exact: true }).last()).toBeVisible()
-    await page.getByText(customer.name, { exact: true }).last().click()
+    const customerOption = page
+      .getByRole('listitem')
+      .filter({ has: page.getByTitle(customer.name, { exact: true }) })
+      .last()
+    await expect(customerOption).toBeVisible()
+    await customerOption.click()
 
     const itemSearch = page.locator('table.item-table input').first()
     await itemSearch.click()
     await itemSearch.fill(item.name)
     await expect(page.getByText(item.name, { exact: true }).last()).toBeVisible()
     await page.getByText(item.name, { exact: true }).last().click()
+    const itemPrice = page
+      .locator('table.item-table table tbody > tr')
+      .first()
+      .locator('td')
+      .nth(2)
+      .getByRole('textbox')
+    await itemPrice.fill('0')
+    await itemPrice.fill('100')
+    await itemPrice.press('Tab')
 
     const requestPromise = page.waitForRequest(
       (request) =>

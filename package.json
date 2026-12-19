@@ -5,7 +5,8 @@
     "build": "vite build",
     "serve": "vite preview",
     "test": "eslint ./resources/scripts --ext .js,.vue && npm run test:regressions",
-    "test:regressions": "node scripts/frontend-regressions.mjs"
+    "test:regressions": "node scripts/frontend-regressions.mjs",
+    "e2e:demo": "node scripts/e2e-demo.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
