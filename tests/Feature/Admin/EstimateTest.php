@@ -43,7 +43,14 @@ test('create estimate', function () {
         'use_custom_number' => true,
         'estimate_number' => 'EST-000006',
         'items' => [
-            EstimateItem::factory()->raw(),
+            array_merge(EstimateItem::factory()->raw(), [
+                'taxes' => [
+                    [
+                        'tax_type_id' => 0,
+                        'amount' => null,
+                    ],
+                ],
+            ]),
         ],
         'taxes' => [
             Tax::factory()->raw(),
