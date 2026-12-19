@@ -1,5 +1,5 @@
 const { defineStore } = window.pinia
-import axios from 'axios'
+import authService from '@/scripts/services/customer-auth'
 import { useNotificationStore } from '@/scripts/stores/notification'
 import router from '@/scripts/router'
 import { handleError } from '@/scripts/customer/helpers/error-handling'
@@ -16,12 +16,16 @@ export const useAuthStore = defineStore('customerAuth', {
   }),
 
   actions: {
+    resetStore() {
+      this.$reset()
+    },
+
     login(data) {
       const notificationStore = useNotificationStore(true)
       return new Promise((resolve, reject) => {
-        axios.get('/sanctum/csrf-cookie').then((response) => {
+        authService.get('/sanctum/csrf-cookie').then((response) => {
           if (response) {
-            axios
+            authService
               .post(`/${data.company}/customer/login`, data)
               .then((response) => {
                 notificationStore.showNotification({
@@ -46,7 +50,7 @@ export const useAuthStore = defineStore('customerAuth', {
     forgotPassword(data) {
       const notificationStore = useNotificationStore(true)
       return new Promise((resolve, reject) => {
-        axios
+        authService
           .post(`/api/v1/${data.company}/customer/auth/password/email`, data)
 
           .then((response) => {
@@ -74,7 +78,7 @@ export const useAuthStore = defineStore('customerAuth', {
 
     resetPassword(data, company) {
       return new Promise((resolve, reject) => {
-        axios
+        authService
           .post(`/api/v1/${company}/customer/auth/reset/password`, data)
 
           .then((response) => {
@@ -101,7 +105,7 @@ export const useAuthStore = defineStore('customerAuth', {
 
     logout(data) {
       return new Promise((resolve, reject) => {
-        axios
+        authService
           .post(`/${data}/customer/logout`)
           .then((response) => {
             const notificationStore = useNotificationStore()

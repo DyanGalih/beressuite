@@ -158,7 +158,7 @@ const taxAmount = computed(() => {
 const description = computed({
   get: () => props.item.description,
   set: (value) => {
-    props.store[props.storeProp].items[props.index].description = value
+    props.store.updateItem({ index: props.index, description: value })
   },
 })
 

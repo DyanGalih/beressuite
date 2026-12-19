@@ -242,10 +242,7 @@ function updateCustomerData() {
     .then((res) => {
       if (res.data.data) {
         isSaving.value = false
-        userStore.$patch((state) => {
-          state.userForm.password = ''
-          state.userForm.confirm_password = ''
-        })
+        userStore.clearPasswordFields()
         avatarFileBlob.value = null
         isCustomerAvatarRemoved.value = false
       }

@@ -1,6 +1,6 @@
 const { defineStore } = window.pinia
 import { useNotificationStore } from '@/scripts/stores/notification'
-import axios from 'axios'
+import estimateService from '@/scripts/services/customer-estimate'
 import { handleError } from '@/scripts/customer/helpers/error-handling'
 
 export const useEstimateStore = defineStore('customerEstimateStore', {
@@ -12,7 +12,7 @@ export const useEstimateStore = defineStore('customerEstimateStore', {
   actions: {
     fetchEstimate(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        estimateService
           .get(`/api/v1/${slug}/customer/estimates`, { params })
           .then((response) => {
             this.estimates = response.data.data
@@ -28,7 +28,7 @@ export const useEstimateStore = defineStore('customerEstimateStore', {
 
     fetchViewEstimate(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        estimateService
           .get(`/api/v1/${slug}/customer/estimates/${params.id}`, {
             params,
           })
@@ -46,7 +46,7 @@ export const useEstimateStore = defineStore('customerEstimateStore', {
 
     searchEstimate(params, slug) {
       return new Promise((resolve, reject) => {
-        axios
+        estimateService
           .get(`/api/v1/${slug}/customer/estimates`, { params })
           .then((response) => {
             this.estimates = response.data
@@ -61,7 +61,7 @@ export const useEstimateStore = defineStore('customerEstimateStore', {
     acceptEstimate({ slug, id, status }) {
 
       return new Promise((resolve, reject) => {
-        axios
+        estimateService
           .post(`/api/v1/${slug}/customer/estimate/${id}/status`, { status })
           .then((response) => {
             let pos = this.estimates.findIndex(
@@ -88,7 +88,7 @@ export const useEstimateStore = defineStore('customerEstimateStore', {
     rejectEstimate({ slug, id, status }) {
 
       return new Promise((resolve, reject) => {
-        axios
+        estimateService
           .post(`/api/v1/${slug}/customer/estimate/${id}/status`, { status })
           .then((response) => {
             let pos = this.estimates.findIndex(

@@ -18,5 +18,11 @@ export const useDraftStore = (useWindow = false) => {
     state: () => ({
       isRestoring: false,
     }),
+
+    actions: {
+      setRestoring(isRestoring) {
+        this.isRestoring = isRestoring
+      },
+    },
   })()
 }
