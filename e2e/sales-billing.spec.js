@@ -8,10 +8,26 @@ function uniqueSuffix() {
   return Math.random().toString(36).slice(2, 8)
 }
 
+const pageErrorsByPage = new WeakMap()
+
+function assertNoOnUnmountedReferenceError(errors) {
+  expect(errors.filter((error) => error.name === 'ReferenceError')).toEqual([])
+  expect(
+    errors.filter((error) => `${error.name}: ${error.message}` === 'ReferenceError: onUnmounted is not defined')
+  ).toEqual([])
+}
+
 test.describe('e2e-sales-billing: Full UI CRUD & Negative Flows', () => {
   test.beforeEach(async ({ page }) => {
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error))
+    pageErrorsByPage.set(page, errors)
     test.skip(!companyId, 'E2E_COMPANY_ID is required for admin API/UI tests.')
     await seedCompany(page, companyId)
+  })
+
+  test.afterEach(async ({ page }) => {
+    assertNoOnUnmountedReferenceError(pageErrorsByPage.get(page) ?? [])
   })
 
   test('S6 (AC4) positive & negative: dashboard widgets, header global search UI & unauth check', async ({
