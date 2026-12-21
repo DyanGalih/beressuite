@@ -25,6 +25,7 @@ trait GeneratesPdfTrait
             return response()->make(file_get_contents($pdf['path']), 200, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => 'inline; filename="'.$pdf['file_name'].'"',
+                'Cache-Control' => 'private, no-store',
             ]);
         }
 
@@ -37,6 +38,7 @@ trait GeneratesPdfTrait
         return response()->make($pdf->stream(), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$this[$collection_name.'_number'].'.pdf"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
