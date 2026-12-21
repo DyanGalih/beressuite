@@ -85,10 +85,14 @@ test('renders current invoice PDF through admin and EmailLog routes while regene
 
     expect($adminResponse->status())->toBe(200)
         ->and($adminResponse->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and($adminResponse->headers->get('Cache-Control'))->toContain('private')
+        ->and($adminResponse->headers->get('Cache-Control'))->toContain('no-store')
         ->and($adminResponse->headers->get('Content-Disposition'))->toContain('INV-FRESH-UPDATED.pdf')
         ->and($adminResponse->getContent())->not->toContain($oldPdfContent);
     expect($emailResponse->status())->toBe(200)
         ->and($emailResponse->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and($emailResponse->headers->get('Cache-Control'))->toContain('private')
+        ->and($emailResponse->headers->get('Cache-Control'))->toContain('no-store')
         ->and($emailResponse->headers->get('Content-Disposition'))->toContain('INV-FRESH-UPDATED.pdf')
         ->and($emailResponse->getContent())->not->toContain($oldPdfContent);
 });
@@ -106,7 +110,9 @@ test('viewing an invoice does not invalidate its stored PDF', function () {
     $response = $this->withHeaders(['company' => (string) $company->id])
         ->get("/customer/invoices/view/{$emailLog->token}?pdf=1");
 
-    expect($response->getContent())->toContain('OLD-STORED-INVOICE-PDF')
+    expect($response->headers->get('Cache-Control'))->toContain('private')
+        ->and($response->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($response->getContent())->toContain('OLD-STORED-INVOICE-PDF')
         ->and($invoice->fresh()->getMedia('invoice'))->toHaveCount(1)
         ->and($invoice->fresh()->getMedia('invoice')->first()->hasCustomProperty('pdf_invalidated_at'))->toBeFalse();
 });
